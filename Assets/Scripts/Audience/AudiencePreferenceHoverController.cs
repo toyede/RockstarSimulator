@@ -1,3 +1,4 @@
+using GameJamKit;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -20,12 +21,16 @@ namespace ContextStage
         [SerializeField] AudienceHoverDialogueView dialogueView;
 
         AudienceMemberActor _hoveredActor;
+        bool _dismissedUntilPointerMoves;
+        Vector2 _lastPointerPosition;
+        Vector2 _dismissedAt;
         float _hoverElapsed;
         bool _revealed;
         bool _dialogueShown;
         bool _revealAllPreferences;
         AudienceId _lastDialogueActor;
         int _lastDialogueIndex = -1;
+        AudienceThoughtFocus _thoughtFocus;
 
         /// <summary>[튜토리얼 전용] 현재 테두리가 표시된 대상. 없으면 null.</summary>
         public AudienceMemberActor RevealedActor => _revealed ? _hoveredActor : null;
@@ -44,6 +49,7 @@ namespace ContextStage
             if (dialogueView == null)
                 dialogueView = gameObject.AddComponent<AudienceHoverDialogueView>();
             dialogueView.Configure(config, worldCamera);
+            _thoughtFocus = gameObject.AddComponent<AudienceThoughtFocus>();
 
             if (config != null && presenter != null)
             {
@@ -68,16 +74,29 @@ namespace ContextStage
                 presenter.SetAllPreferencesRevealed(revealed, config);
         }
 
+        void OnEnable() => EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
+
         void OnDisable()
         {
+            EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
             if (presenter != null)
                 presenter.SetAllPreferencesRevealed(false, config);
+            _dismissedUntilPointerMoves = false;
             ClearHover();
             if (dialogueView != null) dialogueView.Hide(immediate: true);
         }
 
         void Update()
         {
+            // ESC can be consumed by another popup, and a direct Main test may not
+            // have an active PausePopup. Dismiss the thought even without Paused.
+            if (_hoveredActor != null && EscapePressed())
+            {
+                _dismissedAt = _lastPointerPosition;
+                _dismissedUntilPointerMoves = true;
+                ClearHover();
+                return;
+            }
             if (!CanInspectAudience() ||
                 !TryReadPointerPosition(
                     out Vector2 screenPosition,
@@ -89,6 +108,13 @@ namespace ContextStage
                 ClearHover();
                 return;
             }
+
+            if (_dismissedUntilPointerMoves)
+            {
+                if ((screenPosition - _dismissedAt).sqrMagnitude < 16f) return;
+                _dismissedUntilPointerMoves = false;
+            }
+            _lastPointerPosition = screenPosition;
 
             float depth = worldCamera.WorldToScreenPoint(
                 presenter.MemberRoot.position).z;
@@ -115,7 +141,7 @@ namespace ContextStage
                 _hoveredActor.SetInspectionHold(true);
             }
 
-            _hoverElapsed += Time.deltaTime;
+            _hoverElapsed += Time.unscaledDeltaTime;
             if (!_revealed && _hoverElapsed >= config.RevealDelay)
             {
                 _revealed = true;
@@ -141,6 +167,8 @@ namespace ContextStage
             _dialogueShown = true;
             _lastDialogueActor = _hoveredActor.BoundId;
             _lastDialogueIndex = selectedIndex;
+            if (!string.IsNullOrWhiteSpace(dialogue))
+                _thoughtFocus.Begin(worldCamera, _hoveredActor);
             dialogueView.Show(
                 _hoveredActor,
                 dialogue,
@@ -161,6 +189,21 @@ namespace ContextStage
             return true;
         }
 
+        static bool EscapePressed()
+        {
+#if ENABLE_INPUT_SYSTEM
+            return Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+#else
+            return Input.GetKeyDown(KeyCode.Escape);
+#endif
+        }
+
+        void OnGameStateChanged(GameStateChanged change)
+        {
+            if (change.Current != GameState.Playing && _hoveredActor != null)
+                ClearHover();
+        }
+
         static bool IsPointerOverUI(int pointerId, bool isTouch)
         {
             if (EventSystem.current == null) return false;
@@ -172,6 +215,7 @@ namespace ContextStage
 
         void ClearHover()
         {
+            _thoughtFocus?.End();
             if (_hoveredActor != null) _hoveredActor.SetInspectionHold(false);
             if (_hoveredActor != null && !_revealAllPreferences)
                 _hoveredActor.SetPreferenceReveal(false, default, 0f);

@@ -88,8 +88,10 @@ namespace ContextStage
         [SerializeField, Tooltip("흥분(Excited) 상태로 만들 값")] float excitedEngagement = 88f;
 
         [Header("최종 미니 공연")]
-        [SerializeField, Tooltip("제한 시간(초)")] float finalDuration = 10f;
-        [SerializeField, Tooltip("목표 총 반응 점수")] int finalScoreGoal = 400;
+        [SerializeField, Tooltip("켜면 점수 대신 '피버를 직접 한 번 발동'이 완료 조건이다. 시간 초과로 실패하지 않는다")]
+        bool finalRequiresFever = true;
+        [SerializeField, Tooltip("제한 시간(초). 피버 조건일 때는 쓰지 않는다")] float finalDuration = 10f;
+        [SerializeField, Tooltip("목표 총 반응 점수 (피버 조건이 꺼졌을 때만)")] int finalScoreGoal = 400;
 
         [Header("관객 Hover 학습")]
         [SerializeField, Min(0.5f), Tooltip("테두리와 말풍선을 읽도록 Hover를 유지해야 하는 시간(초)")]
@@ -98,6 +100,21 @@ namespace ContextStage
         /// <summary>튜토리얼 진행 중인가. (TutorialTips 가 이때는 조용히 있는다)</summary>
         public static bool IsRunning { get; private set; }
         public static bool IsOutfitFocusActive { get; private set; }
+
+        /// <summary>
+        /// 지금 화면이 요구하는 단 하나의 행동. UI(하이라이트·버튼 표시)는 이 값만 보면 된다.
+        /// 클릭 화면에서는 카드가 막히고, 카드·Hover 화면에서는 클릭이 무시된다.
+        /// </summary>
+        public enum StepAction { None, Click, PlayCard, Inspect }
+
+        /// <summary>현재 단계가 요구하는 행동 (튜토리얼이 꺼져 있으면 None).</summary>
+        public static StepAction CurrentAction { get; private set; }
+
+        /// <summary>현재 단계 ID (디버그·UI 표시용). 꺼져 있으면 "Idle".</summary>
+        public static string CurrentStepId { get; private set; } = "Idle";
+
+        /// <summary>단계 또는 요구 행동이 바뀌었다.</summary>
+        public static event System.Action StepChanged;
 
         Phase _phase = Phase.Idle;
         float _phaseTimer;
@@ -130,6 +147,7 @@ namespace ContextStage
         {
             EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
             EventBus.Subscribe<CardResolved>(OnCardResolved);
+            EventBus.Subscribe<FeverStateChanged>(OnFeverChanged);
             CardInput.UseBlocked += OnCardBlocked;
 
             if (overlay != null)
@@ -144,6 +162,7 @@ namespace ContextStage
             _pendingStartAt = -1f;
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
             EventBus.Unsubscribe<CardResolved>(OnCardResolved);
+            EventBus.Unsubscribe<FeverStateChanged>(OnFeverChanged);
             CardInput.UseBlocked -= OnCardBlocked;
 
             if (overlay != null)
@@ -189,6 +208,7 @@ namespace ContextStage
                         if (_hoverInspectionTimer >= hoverInspectionDuration)
                         {
                             _hoverTaught = true;
+                            RefreshStepAction(); // Inspect → Click
                             _dragGuide?.Hide();
                             overlay?.ShowMessage(
                                 L("새 관객의 정보를 확인했습니다.", "You checked the new fan."),
@@ -213,6 +233,7 @@ namespace ContextStage
                         if (_hoverInspectionTimer >= hoverInspectionDuration)
                         {
                             _hoverTaught = true;
+                            RefreshStepAction(); // Inspect → Click
                             _dragGuide?.Hide();
                             overlay?.ShowMessage(
                                 L("관객의 힌트를 확인했습니다.", "You spotted the crowd clues."),
@@ -234,6 +255,15 @@ namespace ContextStage
                 case Phase.SpecialIntro:
                 case Phase.SpecialUse:
                     // 요청 타이머는 Manager가 보류한다. 반복 재생성하지 않는다.
+                    break;
+
+                case Phase.FinalRun when finalRequiresFever:
+                    // 시간 초과로 실패하지 않는다. 피버 직접 발동(OnFeverChanged)이 유일한 완료 조건이다.
+                    int feverInterval = FeverInterval();
+                    int combo = ComboSystem.HasInstance ? ComboSystem.Instance.CurrentCombo : 0;
+                    overlay?.FlashSub(
+                        L($"COMBO {combo % feverInterval} / {feverInterval} · 좋은 반응을 이어 FEVER를 터뜨리세요",
+                          $"COMBO {combo % feverInterval} / {feverInterval} · Keep positive reactions going to trigger FEVER"));
                     break;
 
                 case Phase.FinalRun:
@@ -362,6 +392,7 @@ namespace ContextStage
             EndInspection();
             IsRunning = false;
             IsOutfitFocusActive = false;
+            RefreshStepAction(); // → None
 
             if (AudienceRosterSystem.HasInstance)
             {
@@ -534,7 +565,8 @@ namespace ContextStage
 
         bool FilterCard(int handIndex)
         {
-            if (_phase == Phase.HoverHint || _phase == Phase.CrowdChange) return false;
+            // 한 화면에 행동 하나: 클릭·Hover 화면에서는 카드를 받지 않는다 (소모 없이 손패로 복귀)
+            if (CurrentAction != StepAction.PlayCard) return false;
             if (_specialLesson && _phase != Phase.SpecialUse) return false;
             if (_allowAllCards) return true;
             if (!CardSystem.HasInstance) return true;
@@ -556,7 +588,7 @@ namespace ContextStage
 
         bool FilterRequest(int handIndex, SpecialCardRequest request)
         {
-            if (_phase == Phase.HoverHint || _phase == Phase.CrowdChange) return false;
+            if (CurrentAction != StepAction.PlayCard) return false;
             if (!_specialLesson) return true;
             return _phase == Phase.SpecialUse && request.IsActive &&
                    request.RequestedStage == SpecialLessons[_specialLessonIndex].stage &&
@@ -585,6 +617,7 @@ namespace ContextStage
         {
             if (IsRunning) PlaytestMetrics.RecordTutorialBlock();
             if (!IsRunning || string.IsNullOrEmpty(_blockedHint)) return;
+            if (CurrentAction == StepAction.Click) return; // 이전 단계의 카드 힌트가 클릭 화면에 섞이지 않게
             overlay?.FlashSub(_blockedHint);
         }
 
@@ -593,7 +626,7 @@ namespace ContextStage
         void OnContinueClicked()
         {
             if (!IsRunning) return;
-            if ((_phase == Phase.HoverHint || _phase == Phase.CrowdChange) && !_hoverTaught) return;
+            if (CurrentAction != StepAction.Click) return; // 카드·Hover 화면에서는 클릭으로 넘어가지 않는다
             switch (_phase)
             {
                 case Phase.Intro:        EnterPrefMosh(); break;
@@ -652,6 +685,42 @@ namespace ContextStage
             _phaseTimer = 0f;
             IsOutfitFocusActive = phase is Phase.Intro or Phase.PrefMosh or Phase.PrefSingalong or
                 Phase.PrefChill or Phase.HoverHint or Phase.CrowdChange;
+            RefreshStepAction();
+        }
+
+        /// <summary>단계별 요구 행동을 하나로 정한다. Hover 단계는 확인 전 Inspect, 확인 후 Click.</summary>
+        StepAction ResolveStepAction()
+        {
+            if (!IsRunning) return StepAction.None;
+            switch (_phase)
+            {
+                case Phase.Idle:
+                    return StepAction.None;
+                case Phase.HoverHint:
+                case Phase.CrowdChange:
+                    return _hoverTaught ? StepAction.Click : StepAction.Inspect;
+                case Phase.PrefMosh:
+                case Phase.PrefSingalong:
+                case Phase.PrefChill:
+                case Phase.CrossUse:
+                case Phase.Excitement:
+                case Phase.FeverIntro:
+                case Phase.SpecialUse:
+                case Phase.FinalRun:
+                    return StepAction.PlayCard;
+                default:
+                    return StepAction.Click;
+            }
+        }
+
+        void RefreshStepAction()
+        {
+            StepAction action = ResolveStepAction();
+            string id = IsRunning ? _phase.ToString() : "Idle";
+            if (action == CurrentAction && id == CurrentStepId) return;
+            CurrentAction = action;
+            CurrentStepId = id;
+            StepChanged?.Invoke();
         }
 
         // ---------------- 각 단계 ----------------
@@ -713,6 +782,7 @@ namespace ContextStage
         {
             SetPhase(Phase.HoverHint);
             _hoverTaught = false;
+            RefreshStepAction();
             _hoverInspectionTimer = 0f;
             // 직전 카드의 점프·반동이 남은 관객 대신 새 관객으로 확인을 연습한다.
             _blockedHint = L("카드는 잠시 기다려주세요. 새 관객 위에서 2초 동안 마음을 확인하세요.", "Hold off on cards. Inspect the new fan first.");
@@ -789,6 +859,7 @@ namespace ContextStage
             SetPhase(Phase.CrowdChange);
             _allowAllCards = true;
             _hoverTaught = false;
+            RefreshStepAction();
             _hoverInspectionTimer = 0f;
             _blockedHint = L("새로 들어온 SINGALONG 관객 위에서 2초 동안 마음을 확인하세요.", "Inspect the new SINGALONG fan first.");
 
@@ -1014,6 +1085,19 @@ namespace ContextStage
 
             overlay?.SetDim(false);
             overlay?.Spotlight(null);
+            if (finalRequiresFever)
+            {
+                // 앞 단계 콤보가 남아 있으면 한 장 만에 피버가 터져 "직접" 만든 경험이 되지 않는다
+                if (ComboSystem.HasInstance) ComboSystem.Instance.ResetCombo();
+                int interval = FeverInterval();
+                // [문구 초안 — 최종 문구·배치는 Codex 몫]
+                overlay?.ShowMessage(
+                    L("마지막 미니 공연: FEVER를 직접 터뜨리세요.", "Final mini-show: trigger FEVER yourself."),
+                    L($"총 반응이 1점 이상인 카드를 {interval}번 연속으로 내면 FEVER TIME이 시작됩니다. 시간 제한은 없습니다. (클릭해서 시작)",
+                      $"Play {interval} cards in a row with a positive total response to start FEVER TIME. No time limit. (Click to start)"),
+                    true);
+                return;
+            }
             overlay?.ShowMessage(
                 L($"{finalDuration:0}초 안에 {finalScoreGoal:N0}점을 획득하세요.", $"Score {finalScoreGoal:N0} points in {finalDuration:0}s."),
                 L("관객의 옷차림·움직임·조명·말풍선을 확인하고, 총 반응이 높은 카드를 선택하세요. 목표 점수에 도달하지 못하면 실패합니다. (클릭해서 시작)",
@@ -1025,8 +1109,33 @@ namespace ContextStage
         {
             SetPhase(Phase.FinalRun);
             _finalScore = 0;
+            if (finalRequiresFever)
+            {
+                // 자동 피버가 꺼져 있으면 완료 조건을 만들 수 없다 (FeverExplain 에서 이미 켜지만 한 번 더 보장)
+                if (FeverSystem.HasInstance) FeverSystem.Instance.SetAutomaticTriggerEnabled(true);
+                overlay?.ShowMessage(L("미니 공연 진행 중", "Mini-show in progress"),
+                    L("관객 구성을 읽고 좋은 반응을 이어 가세요.", "Read the crowd and keep the positive reactions going."), false);
+                return;
+            }
             overlay?.ShowMessage(L("미니 공연 진행 중", "Mini-show in progress"),
                 L("관객 구성을 읽고 총 반응이 높은 카드를 선택하세요.", "Read the crowd and aim for a strong total response."), false);
+        }
+
+        int FeverInterval() =>
+            FeverSystem.HasInstance && FeverSystem.Instance.Config != null
+                ? Mathf.Max(1, FeverSystem.Instance.Config.FeverComboInterval)
+                : 5;
+
+        /// <summary>마지막 미니 공연에서 플레이어가 콤보로 피버를 직접 발동하면 완료.</summary>
+        void OnFeverChanged(FeverStateChanged e)
+        {
+            if (!IsRunning || !finalRequiresFever || _phase != Phase.FinalRun || !e.IsActive) return;
+            SetPhase(Phase.Complete);
+            overlay?.ShowMessage(
+                L("튜토리얼 완료! FEVER를 직접 터뜨렸습니다.", "Tutorial complete! You triggered FEVER yourself."),
+                L("옷차림은 취향, 움직임은 현재 호응 상태, 조명은 다수 관객 성향을 알려줍니다. 좋은 반응을 이어 FEVER를 노리세요. (클릭해서 진짜 공연 시작)",
+                  "Outfits show taste, movement shows engagement, and lighting shows the majority. Chain good reactions for FEVER. (Click to start)"),
+                true);
         }
 
         void FinishFinalRun()

@@ -52,6 +52,7 @@ namespace ContextStage
         bool _resetEndingName;
 
         bool UsingSceneMap => _mapView != null;
+        const string MenuBgmId = "tour_menu_jungle_trip";
 
         void Awake()
         {
@@ -78,6 +79,7 @@ namespace ContextStage
 
         void OnDisable()
         {
+            StopMenuBgm();
             if (_manager != null) _manager.StateChanged -= Refresh;
             _augmentCoordinator?.Unbind();
             if (_augmentPopup != null) _augmentPopup.HideOwnedModal();
@@ -199,6 +201,7 @@ namespace ContextStage
 
             if (_manager == null || _manager.CurrentRun == null)
             {
+                StopMenuBgm();
                 if (_endingSummary != null) _endingSummary.Hide();
                 _mapScreen?.Hide();
                 _mapView?.Hide();
@@ -211,6 +214,15 @@ namespace ContextStage
             }
 
             TourRunState run = _manager.CurrentRun;
+            bool menuMusic = run.phase == RunPhase.Map || run.phase == RunPhase.Travel ||
+                run.phase == RunPhase.Dialogue || run.phase == RunPhase.Reward;
+            if (menuMusic)
+            {
+                if (Bgm.Current != MenuBgmId && AudioManager.HasInstance &&
+                    AudioManager.Instance.Library?.Find(MenuBgmId) != null)
+                    Bgm.Play(MenuBgmId, 0.45f);
+            }
+            else StopMenuBgm();
             if (run.phase == RunPhase.Map || run.phase == RunPhase.Travel || run.phase == RunPhase.Dialogue)
                 TourPerformanceWarmupAsset.Begin();
 
@@ -273,6 +285,11 @@ namespace ContextStage
 
         // 노드를 누른 뒤 도착 연출이 끝날 때까지도 Map 단계이므로 IsBusy를 함께 확인한다.
         void LateUpdate() => RefreshMapOwnedButton();
+
+        static void StopMenuBgm()
+        {
+            if (Bgm.Current == MenuBgmId) Bgm.Stop(0.35f);
+        }
 
         void RefreshMapOwnedButton()
         {

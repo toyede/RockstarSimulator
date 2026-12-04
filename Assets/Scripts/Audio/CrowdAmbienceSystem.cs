@@ -283,7 +283,7 @@ namespace ContextStage
             _weightA = Mathf.MoveTowards(_weightA, targetA, step);
             _weightB = Mathf.MoveTowards(_weightB, targetB, step);
 
-            float channel = EffectiveVolume; // 마스터/앰비언스 볼륨 변경이 매 프레임 반영된다
+            float channel = EffectiveVolume * (AudioManager.HasInstance ? AudioManager.Instance.FocusGain : 1f);
             ApplySource(_a, _weightA * _volA * channel);
             ApplySource(_b, _weightB * _volB * channel);
         }

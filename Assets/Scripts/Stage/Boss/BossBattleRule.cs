@@ -115,7 +115,7 @@ namespace ContextStage
             _pending = null;
             if (_active != null)
             {
-                _active.End(false);
+                _active.Cancel(); // 기본 구현은 End(false) 그대로. B2B 는 미션 도움 상태를 취소로 정리한다
                 _active = null;
             }
             if (presentation != null) presentation.End();

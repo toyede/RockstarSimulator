@@ -25,6 +25,9 @@ namespace ContextStage
         [SerializeField, Min(0f)] float chillWeight = 1f;
         [SerializeField, Min(0f)] float singalongWeight = 1f;
         [SerializeField, Min(0f)] float moshWeight = 1f;
+        // 기본 true: 1~5스테이지 모두 3:3:3 으로 맞추기로 결정 (2026-11-28). 기존 에셋에는 필드가 없어 이 기본값이 적용된다.
+        [SerializeField, Tooltip("켜면 시작 관객을 성향별 같은 수로 만든다 (9명 = 3:3:3). 끄면 기존처럼 가중치 추첨. 공연 중 유입은 항상 가중치 추첨")]
+        bool balancedInitialComposition = true;
 
         [Header("Engagement")]
         [SerializeField, Min(0f), Tooltip("시작 호응도 최소")] float initialEngagementMin = 45f;
@@ -92,7 +95,8 @@ namespace ContextStage
                 moshWeight,
                 randomSeed,
                 effectiveInterval,
-                arrivalChance);
+                arrivalChance,
+                balancedInitialComposition);
         }
 
         public bool TryValidate(AudienceEngagementConfig baseConfig, out string error)

@@ -170,7 +170,8 @@ namespace ContextStage
 
             _rerollsRemaining[slotIndex]--;
             _currentOffers[slotIndex] = TakeOffer(candidates, displayedDefinitions);
-            _popup.PlayReroll(CreateViewModel(slotIndex));
+            if (_popup.PlayReroll(CreateViewModel(slotIndex)))
+                GameJamKit.Sound.Play("augment_reroll_flip");
         }
 
         List<AugmentOffer> BuildAvailableOffers(TourRunState run)

@@ -40,6 +40,8 @@ namespace ContextStage
             if (!escPressed) return;
             // 보유 증강 창이 열려 있으면 ESC 는 그 창만 닫는다 (OwnedAugmentHudButton 이 처리).
             if (OwnedAugmentHudButton.IsModalOpen) return;
+            // 도감이 열려 있으면 ESC 는 도감 화면이 처리한다 (CompendiumState.Close). 아래 일시정지 메뉴까지 닫지 않는다.
+            if (CompendiumState.IsOpen) return;
 
             var options = UIManager.Instance.Get<OptionsPopup>();
             if (options != null && options.IsOpen)
@@ -54,6 +56,109 @@ namespace ContextStage
             {
                 UIManager.Instance.Open<PausePopup>();
             }
+        }
+    }
+
+    /// <summary>도감을 어디서 열었는지. 닫을 때 돌아갈 곳을 정한다.</summary>
+    public enum CompendiumOrigin
+    {
+        None,
+        Title,
+        TourMap,
+        /// <summary>공연 중 일시정지 메뉴에서 열었다. 닫으면 일시정지 메뉴로 돌아간다.</summary>
+        PauseMenu,
+        /// <summary>공연 중 일시정지 메뉴를 거치지 않고 열었다 (HUD 버튼 등). 닫으면 공연으로 돌아간다.</summary>
+        InGame,
+    }
+
+    /// <summary>도감 열림/닫힘. 상태가 반영된 뒤 EventBus 로 발행한다.</summary>
+    public readonly struct CompendiumStateChanged
+    {
+        public CompendiumStateChanged(bool isOpen, CompendiumOrigin origin, bool returnToPauseMenu)
+        {
+            IsOpen = isOpen;
+            Origin = origin;
+            ReturnToPauseMenu = returnToPauseMenu;
+        }
+
+        public bool IsOpen { get; }
+        public CompendiumOrigin Origin { get; }
+
+        /// <summary>닫힘 이벤트에서만 의미: true 면 UI 가 일시정지 메뉴를 다시 보여 줘야 한다 (게임은 여전히 Paused).</summary>
+        public bool ReturnToPauseMenu { get; }
+    }
+
+    /// <summary>
+    /// 도감 일시정지 상태 API. 화면(도감 UI)·투어맵/ESC 진입 연결은 UI 쪽이 맡고, 이 클래스는 상태만 가진다.
+    ///
+    ///   공연 중(Playing/Paused) 열면 GameManager.AcquirePause 로 자기 일시정지 소유권을 잡는다 →
+    ///   timeScale 0 이라 공연 타이머·피버·미션·스페셜 요청 시간이 흐르지 않는다.
+    ///   일시정지 메뉴가 이미 잡고 있는 소유권과 독립이라, 닫아도 일시정지 메뉴는 Paused 로 남는다.
+    ///   관객 속마음 슬로 모션(SetGameplayTimeScale)은 Playing 일 때만 적용되므로 일시정지를 덮어쓰지 않는다.
+    ///
+    ///   투어맵·타이틀에서는 시간을 멈추지 않는다 (공연이 없다). TourRunManager 상태는 건드리지 않는다.
+    ///   씬이 바뀌면 열린 상태를 조용히 정리한다 (닫힘 이벤트는 발행).
+    /// </summary>
+    public static class CompendiumState
+    {
+        static readonly object PauseOwner = new object();
+
+        public static bool IsOpen { get; private set; }
+        public static CompendiumOrigin Origin { get; private set; }
+
+        /// <summary>도감이 공연 일시정지 소유권을 잡고 있는가.</summary>
+        public static bool HoldsGameplayPause { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            IsOpen = false;
+            Origin = CompendiumOrigin.None;
+            HoldsGameplayPause = false;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        /// <summary>도감을 연다. 이미 열려 있으면 false.</summary>
+        public static bool Open(CompendiumOrigin origin)
+        {
+            if (IsOpen) return false;
+            IsOpen = true;
+            Origin = origin;
+
+            GameManager gm = GameManager.HasInstance ? GameManager.Instance : null;
+            if (gm != null && (gm.State == GameState.Playing || gm.State == GameState.Paused))
+            {
+                gm.AcquirePause(PauseOwner);
+                HoldsGameplayPause = true;
+            }
+
+            EventBus.Raise(new CompendiumStateChanged(true, origin, false));
+            return true;
+        }
+
+        /// <summary>도감을 닫는다. 일시정지 메뉴에서 열었으면 ReturnToPauseMenu = true 로 알린다.</summary>
+        public static void Close()
+        {
+            if (!IsOpen) return;
+            CompendiumOrigin origin = Origin;
+            IsOpen = false;
+            Origin = CompendiumOrigin.None;
+
+            GameManager gm = GameManager.HasInstance ? GameManager.Instance : null;
+            if (HoldsGameplayPause && gm != null) gm.ReleasePause(PauseOwner);
+            HoldsGameplayPause = false;
+
+            // 일시정지 메뉴의 소유권이 남아 있으면 여전히 Paused 다 → 메뉴로 돌아간다
+            bool returnToPause = origin == CompendiumOrigin.PauseMenu && gm != null && gm.State == GameState.Paused;
+            EventBus.Raise(new CompendiumStateChanged(false, origin, returnToPause));
+        }
+
+        static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            if (mode != UnityEngine.SceneManagement.LoadSceneMode.Single || !IsOpen) return;
+            // ResetGame 이 일시정지 소유권을 이미 비웠을 수 있다. ReleasePause 는 없는 소유권이면 아무것도 하지 않는다.
+            Close();
         }
     }
 }

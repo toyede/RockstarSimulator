@@ -37,6 +37,19 @@ namespace ContextStage
 
         public CardSlotUI GetView(int index) => index >= 0 && index < _activeViews.Count ? _activeViews[index] : null;
 
+        internal bool CanMarkMissionCard(int index, CardDefinition card)
+        {
+            if (card == null || !isActiveAndEnabled || IsStowed || cardInput == null ||
+                !cardInput.CanUseCard(index) || CardUseRestriction.IsBlocked(card) ||
+                (CardInput.UseFilter != null && !CardInput.UseFilter(index))) return false;
+
+            var filter = CardInput.RequestFilter;
+            if (filter == null || filter(index, SpecialCardRequest.None)) return true;
+            var request = SpecialAudience.CurrentRequest;
+            return card.Role == CardRole.Special && SpecialAudience.HasActiveRequest &&
+                filter(index, request);
+        }
+
         /// <summary>디졸브 중이라 손패에서 빠졌지만 아직 풀에 반납하지 않은 카드들.</summary>
         readonly List<CardSlotUI> _dissolvingViews = new List<CardSlotUI>();
         bool _feverActive;
@@ -84,6 +97,7 @@ namespace ContextStage
             EventBus.Subscribe<CardSelected>(OnCardSelected);
             EventBus.Subscribe<HandCardDiscarded>(OnHandCardDiscarded);
             EventBus.Subscribe<FeverStateChanged>(OnFeverStateChanged);
+            EventBus.Subscribe<AudienceThoughtFocusChanged>(OnThoughtFocusChanged);
             _feverActive = FeverSystem.HasInstance && FeverSystem.Instance.IsActive;
             Refresh();
         }
@@ -106,6 +120,7 @@ namespace ContextStage
             EventBus.Unsubscribe<CardSelected>(OnCardSelected);
             EventBus.Unsubscribe<HandCardDiscarded>(OnHandCardDiscarded);
             EventBus.Unsubscribe<FeverStateChanged>(OnFeverStateChanged);
+            EventBus.Unsubscribe<AudienceThoughtFocusChanged>(OnThoughtFocusChanged);
             ReleaseDissolvingViews();
             ReleaseViews();
             ResetHandSpacing();
@@ -133,6 +148,18 @@ namespace ContextStage
             Refresh();
             PlayPendingHandVisual();
             if (arrivals.Count > 0) StartCoroutine(SparkleNewCards(arrivals, _handVisualVersion));
+        }
+
+        void OnThoughtFocusChanged(AudienceThoughtFocusChanged e)
+        {
+            bool hasMatch = false;
+            for (int i = 0; i < _activeViews.Count; i++)
+            {
+                var view = _activeViews[i];
+                if (view != null) hasMatch = view.ApplyThoughtPreference(e.Preference) || hasMatch;
+            }
+            if (e.Preference.HasValue && hasMatch && !IsStowed && AudioManager.HasInstance)
+                AudioManager.Instance.PlayUnduckedSfx("ui_hover");
         }
 
         System.Collections.IEnumerator SparkleNewCards(List<int> arrivals, int version)
@@ -424,6 +451,7 @@ namespace ContextStage
 
                 view.Bind(card, i);
                 view.SetFeverVisual(_feverActive);
+                view.ApplyThoughtPreference(AudienceThoughtFocus.CurrentPreference);
                 dragHandler.Bind(i, cardInput, dragLayer, parent as RectTransform);
                 _activeViews.Add(view);
             }

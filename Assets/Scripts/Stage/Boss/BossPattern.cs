@@ -47,6 +47,9 @@ namespace ContextStage
         public virtual void Tick(float deltaTime) { }
         public virtual void End(bool success) { }
 
+        /// <summary>룰 해제로 결과 없이 끝날 때. 기본은 기존처럼 End(false) — 판정·보상 경로와 무관하다.</summary>
+        public virtual void Cancel() => End(false);
+
         public virtual void OnCardResolved(CardResolved e) { }
         public virtual void OnComboChanged(ComboChanged e) { }
         public virtual void OnFeverChanged(FeverStateChanged e) { }
@@ -72,6 +75,7 @@ namespace ContextStage
     {
         readonly List<CardDefinition> _targets = new List<CardDefinition>(2);
         readonly HashSet<string> _played = new HashSet<string>(StringComparer.Ordinal);
+        int _assistInstanceId; // 미션 도움 상태용. 0 = 진행 중인 B2B 없음
 
         public override string Id => "b2b";
         public override string Title => "B2B";
@@ -115,17 +119,55 @@ namespace ContextStage
                 candidates.RemoveAll(card => card.Id == pick.Id);
                 _targets.Add(pick);
             }
+
+            _assistInstanceId = MissionAssist.NextInstanceId();
+            PublishAssist(MissionAssistStatus.Active);
         }
 
         public override void OnCardResolved(CardResolved e)
         {
+            bool added = false;
             for (int i = 0; i < _targets.Count; i++)
             {
                 if (!string.Equals(_targets[i].Id, e.CardId, StringComparison.Ordinal)) continue;
-                _played.Add(e.CardId);
+                added = _played.Add(e.CardId);
                 break;
             }
             if (_targets.Count > 0 && _played.Count >= _targets.Count) Achieved = true;
+            if (added) PublishAssist(MissionAssistStatus.Active);
+        }
+
+        public override void End(bool success) =>
+            PublishAssist(success ? MissionAssistStatus.Succeeded : MissionAssistStatus.Failed);
+
+        public override void Cancel()
+        {
+            PublishAssist(MissionAssistStatus.Cancelled);
+            base.Cancel();
+        }
+
+        /// <summary>
+        /// 지목 카드 전체와 완료 여부를 미션 도움 계약으로 올린다. 순서 없음: 미완료 = Current(화살표 후보), 완료 = Completed.
+        /// 인정 조건은 OnCardResolved 와 같다: CardId 정확 일치 (역할 검사 없음, 지목 자체가 Normal·Special 만).
+        /// </summary>
+        void PublishAssist(MissionAssistStatus status)
+        {
+            if (_assistInstanceId == 0) return;
+            MissionAssistTarget[] targets = null;
+            if (status == MissionAssistStatus.Active)
+            {
+                targets = new MissionAssistTarget[_targets.Count];
+                for (int i = 0; i < _targets.Count; i++)
+                {
+                    string id = _targets[i].Id;
+                    MissionAssistTargetState state = _played.Contains(id)
+                        ? MissionAssistTargetState.Completed
+                        : MissionAssistTargetState.Current;
+                    targets[i] = new MissionAssistTarget(MissionAssistMatch.CardId, _targets[i].TargetPreference, id, false, state);
+                }
+            }
+            MissionAssist.Publish(new MissionAssistSnapshot(Id, _assistInstanceId, status, _played.Count, _targets.Count, targets));
+            if (status != MissionAssistStatus.Active) _assistInstanceId = 0;
         }
 
         /// <summary>덱(카드 풀)의 Normal·Special. 유틸리티(드로우·리롤)는 제외.</summary>

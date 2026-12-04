@@ -41,6 +41,8 @@ namespace ContextStage
         {
             if (!IsEventActive || e.Role == CardRole.Utility) return;
             _cards++;
+            // 피버를 발동시킨 카드와 이미 피버 중에 낸 카드를 구분한다.
+            if (e.PlayedDuringFever) return;
             if (e.Judgement == HypeJudgement.Miss || e.Judgement == HypeJudgement.RiskMiss) _missed = true;
         }
 

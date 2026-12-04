@@ -350,6 +350,7 @@ namespace ContextStage
             MissionDisplay primary = _pattern.Active ? _pattern : _standing.Active ? _standing :
                 _pattern.Visible ? _pattern : _standing.Visible ? _standing : null;
             _patternPanel.gameObject.SetActive(primary != null);
+            _missionView.SetAssistMission(primary != null && primary.Active ? primary.Id : null);
             if (primary == null) return;
             MissionDisplay other = primary == _pattern ? _standing : _pattern;
             _patternPanel.sizeDelta = new Vector2(patternPanelSize.x, other.Visible ? Mathf.Max(480f, patternPanelSize.y) :
@@ -375,6 +376,7 @@ namespace ContextStage
         {
             StopAllCoroutines(); _popupRoutine = null; _bigVersion++;
             _pattern.Clear(); _standing.Clear(); _paused = false;
+            if (_missionView != null) _missionView.SetAssistMission(null);
             if (clearBalance) { _targetRivalRatio = 1f; _revenge = false; _balanceInitialized = false; }
             _drainAccent = 0f;
             _fanFeedbackAge = -1f;

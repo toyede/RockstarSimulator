@@ -78,6 +78,7 @@ namespace ContextStage
             _view.SetProgress("");
             _view.SetSecondary("");
             _view.PlayEntrance();
+            _view.SetAssistMission(e.EventId);
 
             // 방송 사고 소리와 미션 알림이 같은 순간에 겹치지 않게 한다.
             if (e.EventId == BlackoutEventId)
@@ -105,6 +106,7 @@ namespace ContextStage
             _timer.text = "";
             _view.SetProgress("");
             _view.SetSecondary("");
+            _view.SetAssistMission(null);
             StopHide();
             StopIntroSound();
             _view.PlayStageMissionResult(e.Success);
@@ -152,6 +154,7 @@ namespace ContextStage
             StopIntroSound();
             _active = false;
             _eventId = null;
+            if (_view != null) _view.SetAssistMission(null);
             if (_panel != null) _panel.gameObject.SetActive(false);
         }
 

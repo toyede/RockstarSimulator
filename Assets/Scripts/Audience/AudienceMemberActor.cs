@@ -204,6 +204,7 @@ namespace ContextStage
 
         /// <summary>캐릭터 본체 렌더러. 정전 실루엣 등 연출이 색을 덮어쓸 때 쓴다 (되돌리는 것은 연출 담당 책임).</summary>
         public SpriteRenderer CharacterRenderer => characterRenderer;
+        internal void SetThoughtForeground(bool active) => preferenceOutline?.SetThoughtForeground(active);
         public AudienceReactionPopup ReactionPopup => reactionPopup;
         public AudienceReactionVFX ReactionVFX => reactionVFX;
         public Vector3 LayoutLocalPosition => _layoutPosition;

@@ -26,6 +26,7 @@ namespace ContextStage
         static readonly int BodyMaskTransformId = Shader.PropertyToID("_BodyMaskUVTransform");
         static readonly int BodyMaskRectId = Shader.PropertyToID("_BodyMaskUVRect");
         static readonly int BodyMaskSizeId = Shader.PropertyToID("_BodyMaskSize");
+        static readonly int ThoughtForegroundId = Shader.PropertyToID("_ThoughtForeground");
 
         const string ShaderName = "ContextStage/Special Audience Outline";
 
@@ -43,6 +44,7 @@ namespace ContextStage
         MaterialPropertyBlock _bodyProperties;
         bool _sourceSuppressed;
         bool _originalForceRenderingOff;
+        bool _thoughtForeground;
         static AudienceOutlineRegions _regions;
         static bool _regionsLoaded;
 
@@ -92,6 +94,7 @@ namespace ContextStage
 
         void OnDisable()
         {
+            _thoughtForeground = false;
             RestoreSource();
             _mode = AudienceOutlineMode.HoverOverlay;
         }
@@ -208,8 +211,7 @@ namespace ContextStage
             }
 
             _sortingGroup.enabled = true;
-            _sortingGroup.sortingLayerID = _sourceRenderer.sortingLayerID;
-            _sortingGroup.sortingOrder = _sourceRenderer.sortingOrder;
+            RefreshSourceSorting();
             _groupedBody.sortingLayerID = _sourceRenderer.sortingLayerID;
             _groupedBody.sortingOrder = 0;
             _outlineRenderer.sortingOrder = 1;
@@ -225,6 +227,7 @@ namespace ContextStage
             _groupedBody.enabled = _sourceRenderer.enabled;
             _groupedBody.forceRenderingOff = _originalForceRenderingOff;
             _sourceRenderer.GetPropertyBlock(_bodyProperties);
+            _bodyProperties.SetFloat(ThoughtForegroundId, _thoughtForeground ? 1f : 0f);
             _groupedBody.SetPropertyBlock(_bodyProperties);
             // 애니메이션은 원본 Renderer를 계속 갱신하고, 실제 그리기만 대체한다.
             _sourceRenderer.forceRenderingOff = true;
@@ -233,10 +236,20 @@ namespace ContextStage
         public void RefreshSourceSorting()
         {
             if (_sourceRenderer == null || _sortingGroup == null || !_sortingGroup.enabled) return;
-            _sortingGroup.sortingLayerID = _sourceRenderer.sortingLayerID;
-            _sortingGroup.sortingOrder = _sourceRenderer.sortingOrder;
+            _sortingGroup.sortingLayerID = _thoughtForeground
+                ? SortingLayer.NameToID(LocalScreenEffectShader.SortingLayerName)
+                : _sourceRenderer.sortingLayerID;
+            _sortingGroup.sortingOrder = _thoughtForeground
+                ? AudienceThoughtFocus.ForegroundOrder
+                : _sourceRenderer.sortingOrder;
             _groupedBody.sortingOrder = 0;
             _outlineRenderer.sortingOrder = 1;
+        }
+
+        internal void SetThoughtForeground(bool active)
+        {
+            _thoughtForeground = active;
+            RefreshSourceSorting();
         }
 
         void RestoreSource()

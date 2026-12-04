@@ -14,5 +14,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ContextStage.SpecialAudienceConfig
   firstSpawnDelay: 18
   spawnInterval: 24
-  requestDuration: 8
+  requestDuration: 10
   specialHitHoldDuration: 0.7

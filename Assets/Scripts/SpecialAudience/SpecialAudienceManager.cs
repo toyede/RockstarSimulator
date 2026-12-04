@@ -89,6 +89,14 @@ namespace ContextStage
         // ---------------- 공개 상태 ----------------
 
         public bool HasActiveRequest => _phase == Phase.Active;
+
+        /// <summary>
+        /// 지금 저격(드롭 히트)을 받을 수 있는가. 제한시간이 다 된 순간부터 false 다 —
+        /// Update 의 만료 처리보다 먼저 드롭이 들어와도, 사라지는(만료 연출 중인) 관객에게는 저격이 들어가지 않는다.
+        /// 드롭 하이라이트·화살표는 HasActiveRequest 대신 이 값을 보면 된다.
+        /// </summary>
+        public bool IsAcceptingHits =>
+            _phase == Phase.Active && (_tutorialHold || Time.time < _phaseDeadline);
         public HeatStage CurrentRequestType => _currentRequest;
         public SpecialAudienceConfig Config => config;
         public float RequestDuration => config != null ? config.RequestDuration : 0f;
@@ -184,7 +192,7 @@ namespace ContextStage
         /// <summary>드롭 순간의 확정 좌표로 현재 특별 관객 요청을 판정한다.</summary>
         public SpecialCardRequest ResolveDropRequest(Vector2 screenPosition, float radiusPixels)
         {
-            if (!HasActiveRequest) return SpecialCardRequest.None;
+            if (!IsAcceptingHits) return SpecialCardRequest.None;
             if (!requireDropOnTarget)
                 return new SpecialCardRequest(CurrentRequestType);
 
@@ -358,6 +366,7 @@ namespace ContextStage
         {
             // 만료된 프레임과 호출이 겹쳐도 여기서 걸린다 (Update 가 먼저 Phase 를 바꿨으면 Active 가 아니다)
             if (_phase != Phase.Active) return false;
+            if (!IsAcceptingHits) return false; // 제한시간이 다 된 프레임: 만료 처리 전이라도 판정은 이미 닫혔다
             if (playedType != _currentRequest) return false;
             if (_hitRaisedForCurrentRequest) return false; // 같은 프레임 중복 호출 방지
             return true;
@@ -668,6 +677,10 @@ namespace ContextStage
         public static float RemainingTime =>
             SpecialAudienceManager.HasInstance ? SpecialAudienceManager.Instance.RemainingTime : 0f;
 
+        /// <summary>지금 저격을 받을 수 있는가 (제한시간 0 이후·만료 연출 중에는 false).</summary>
+        public static bool IsAcceptingHits =>
+            SpecialAudienceManager.HasInstance && SpecialAudienceManager.Instance.IsAcceptingHits;
+
         /// <summary>
         /// [카드 판정용] 지금 살아 있는 요청을 카드 시스템이 비교할 수 있는 형태로 넘겨준다.
         ///
@@ -680,7 +693,7 @@ namespace ContextStage
         {
             get
             {
-                if (!HasActiveRequest) return SpecialCardRequest.None;
+                if (!IsAcceptingHits) return SpecialCardRequest.None;
 
                 var manager = SpecialAudienceManager.Instance;
                 if (manager.ShouldGateByDropTarget && !manager.IsPointerOverDropTarget)

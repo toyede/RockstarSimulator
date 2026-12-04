@@ -1,0 +1,99 @@
+RACCOON ROLL — Claude Code 인계 / 미션 도움 UI 1차
+==================================================
+
+이 파일은 실행 지시서 겸 Codex ↔ Claude Code 작업 경계다.
+Claude Code 담당: 기존 미션의 실제 상태를 UI에 전달하는 게임플레이 코드.
+Codex 담당: 도트 UI, 씬/프리팹 연결, 실제 Unity 화면 검증.
+
+1. 시작 — 별도 기준 커밋을 기다리지 말 것
+
+- 프로젝트: E:\UnityProjects\RockstarSimulator
+- 이 파일을 실제로 읽은 작업 트리에서 AGENTS.md와 git status --short --branch
+  --untracked-files=all, git rev-parse --show-toplevel, git rev-parse HEAD를 확인한다.
+- 인계 시점에 로컬 Minyoung2의 HEAD는 b1f1f82였고, 아래 Codex UI는 작업
+  트리에 있었다. 이 해시는 이력 참고용이지 체크아웃 대상이나 강제 조건이 아니다.
+  현재 HEAD와 실제 파일이 기준이며, Git 상태가 깨끗할 필요는 없다.
+- 아래 UI 파일이 같은 작업 트리에서 읽히면 이미 준비된 것이다. 아직 커밋되지
+  않은 UI를 되돌리거나 스테이징할 필요가 없다. 경로가 안 보이거나 다른 복제본에
+  있다면 먼저 그 사실을 보고한다. 브랜치 전환, reset/stash/정리, UI 재구현으로
+  해결하지 않는다. 본인 담당 파일에 겹치는 사용자 변경이 있으면 덮어쓰지 않는다.
+
+2. 이미 만든 UI — 읽기만
+
+Assets/Scripts/Stage/Events/MissionCueSheetView.cs
+  IsPresenting: 큐시트 등장/결과 연출 중인지.
+  GetOrCreateAssist(): 도움 UI를 필요할 때 생성한다.
+Assets/Scripts/Stage/Events/MissionAssistView.cs
+  Show(heading, chips, status): 성향 순서 또는 카드 썸네일+완료 체크를 표시한다.
+  SetCardMarkers(eligibleCards): 전달받은 RectTransform에만 화살표를 붙인다.
+  Clear(): 표시를 지운다.
+Assets/Scripts/Stage/Events/MissionAssistPixel.cs
+  픽셀 칩, 성향 모양, 체크, 화살표 렌더링.
+Assets/Scripts/Editor/MissionAssistPreview.cs
+  Play Mode > Tools > UI > Mission Assist Preview > Big Screen / B2B.
+  메뉴는 샘플 데이터 전용이며 실제 미션에 연결돼 있지 않다. Codex가 확인한다.
+
+위 파일 및 카드 슬롯 UI, BossBattleUI, StageEventNoticeUI, 씬/프리팹/에셋,
+관객 스프라이트와 기존 .meta에는 손대지 않는다. Claude는 상태 데이터에
+Unity UI 오브젝트, Sprite, RectTransform, 색, 한국어 문구를 넣지 않는다.
+
+3. 이번에 구현할 것 — 대형 스크린과 B2B만
+
+- 대형 스크린: Assets/Scripts/Stage/Events/BigScreenRule.cs, 키 arena_big_screen.
+  이미 결정된 전체 성향 순서와 현재 순번을 순서 그대로 읽을 수 있게 한다.
+  이전 칸은 완료, 현재 칸은 다음 목표, 이후 칸은 대기다. 오입력으로 진행도가
+  초기화되는 설정이면 다음 목표도 실제 진행도와 함께 초기화된다.
+  현재 OnCardResolved는 선호 성향을 비교한다. 안내를 구현하려고 새로운
+  카드 역할 필터를 실제 규칙에 넣지 말고, 카드 사용 경로를 확인한 뒤
+  인정되는 역할/필터를 계약에 정확히 표현한다. UI 추천 후보와 실제 인정
+  조건이 다르면 보고에 명시한다.
+- B2B: Assets/Scripts/Stage/Boss/BossPattern.cs 안의 B2BPattern, 키 b2b.
+  실제 지목된 전체 카드 ID와 각 완료 여부를 보여줄 수 있게 한다.
+  화살표 후보는 아직 완료하지 않은 목표만이다. 강화 패턴의 복수 목표,
+  같은 ID 반복 사용, 손패에 없는 지목 카드도 기존 규칙 그대로 처리한다.
+  손패에 없는 목표를 없애거나 다른 ID로 바꾸지 않는다.
+- 상태 타이밍 참고: 일반 미션 생명주기는 StageEventRule.cs 및
+  Stage/Events/StageEvents.cs, 보스 생명주기는 BossBattleRule.cs 및
+  BossEvents.cs에 있다. 예고만 한 시점에는 정답 힌트를 켜지 않는다.
+  성공·실패·취소·룰 비활성화·새 공연 시 이전 힌트를 정리한다.
+- 판정, 유지시간, 득점, 피버, 앙코르, 덱 및 랜덤 생성은 변경하지 않는다.
+  다른 미션, 관객, 튜토리얼, BGM, 서버 작업은 범위 밖이다.
+
+4. Codex가 받을 상태 계약
+
+먼저 저장소에 동일 역할의 구현이 있는지 확인하고 재사용한다. 없으면 작은
+불변 스냅샷 + 현재 상태 조회(TryGet 등) + 변경 알림을 추가한다. 아래 이름은
+예시다. 실제 공개 타입/메서드 이름과 C# 호출 예시를 인계 결과에 명시한다.
+
+- MissionKey: arena_big_screen 또는 b2b.
+- InstanceId: 같은 미션을 다시 시작한 경우를 구분할 수 있는 값.
+- 상태: 활성 / 성공·실패·취소·없음 등 종료 표현. 종료된 상태는 다음 미션의
+  활성 목표로 반환되지 않는다. 늦게 구독해도 현재 활성 상태를 조회할 수 있다.
+- Progress/Required: 화면 표시용 진행 및 목표.
+- 전체 목표 목록(순서 또는 지목 카드)과 각 항목의 완료/현재/대기 구분.
+  활성 목표가 없으면 빈 목록을 반환한다.
+- 카드 조건: CardId 정확 일치 또는 CrowdPreference와 실제 역할 제한.
+  상태에는 슬롯 번호 대신 안정적인 카드 조건을 전달한다. Codex가 현재
+  슬롯/카드 매핑을 붙일 수 있도록 손패·사용 제한 조회 지점도 보고한다.
+
+상태 조회는 읽기 전용이다. 조회나 이벤트로 점수·손패·RNG를 바꾸지 않는다.
+외부에 원본 mutable 배열/리스트를 노출하지 않는다. 알림은 상태가 반영된 뒤
+발행하며, 문구(Instruction, ProgressText) 파싱과 UI에서의 판정 재구현 금지.
+관객 ID/요청 타입을 나중에 붙일 여지는 두되, 이번에 구현하지 않는다.
+
+5. 검증과 인계
+
+가능한 기존 테스트를 사용해 다음을 확인한다.
+- 대형 스크린: 첫 순번 → 정상 카드로 다음 순번 → 기존 설정에 따른 오입력
+  리셋 → 성공/시간 만료 정리 → 2회차의 다른 인스턴스.
+- B2B: 강화 패턴의 두 목표 → 한 장을 써도 다른 목표는 남음 → 같은 ID를
+  다시 내도 중복 완료되지 않음 → 종료/다른 패턴/스테이지 이동에서 정리.
+- 상태 조회가 점수·손패·RNG에 부작용을 일으키지 않고, 늦게 열린 소비자가
+  현재 상태를 받는지 확인. 가능한 테스트와 미실행 검증을 구분한다.
+
+Claude Code는 Unity 에디터를 열거나 기존 플레이를 끊지 않는다. 에디터 없이
+검증을 다 할 수 없으면 확인한 근거와 Codex가 재현할 절차를 적는다.
+커밋/푸시/브랜치 전환 및 다른 사람 파일 정리는 하지 않는다.
+최종 답변: 확인한 분기/HEAD, 변경 파일, 공개 API와 구독·해제 예시, 조회와
+알림 순서, 카드 매칭 시 쓸 기존 API, 실행한 테스트와 미검증 사항을 보고한다.
+UI 연결 및 인게임 검증은 Codex가 이어서 한다.

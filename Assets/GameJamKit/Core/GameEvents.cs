@@ -166,6 +166,7 @@ namespace GameJamKit
         public float ComboMultiplier;
         public int FeverAudienceCount;
         public int FeverBonusScore;
+        public bool PlayedDuringFever;
     }
 
     // ------------------------------------------------------------------

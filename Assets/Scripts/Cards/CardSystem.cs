@@ -381,7 +381,8 @@ namespace ContextStage
                     ComboCount = combo.Combo,
                     ComboMultiplier = combo.Multiplier,
                     FeverAudienceCount = feverAudienceCount,
-                    FeverBonusScore = feverBonusScore
+                    FeverBonusScore = feverBonusScore,
+                    PlayedDuringFever = isFeverActive
                 });
 
                 ResolveHandEffect(

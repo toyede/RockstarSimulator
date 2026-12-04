@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GameJamKit;
 using UnityEngine;
 using UnityEngine.UI;
@@ -39,6 +40,52 @@ namespace ContextStage
         CardArrivalFeedback _arrivalFeedback;
         CardSealVisual _sealVisual;
         int _handIndex = -1;
+        bool _thoughtMuted;
+        Material _thoughtGray;
+        readonly List<Graphic> _thoughtGraphics = new(8);
+
+        internal bool ApplyThoughtPreference(CrowdPreference? preference)
+        {
+            bool matches = preference.HasValue && _boundCard != null &&
+                _boundCard.Role != CardRole.Utility && _boundCard.TargetPreference == preference.Value;
+            SetThoughtMuted(preference.HasValue && !matches);
+            return matches;
+        }
+
+        void SetThoughtMuted(bool muted)
+        {
+            if (_thoughtMuted == muted) return;
+            _thoughtMuted = muted;
+            if (!muted)
+            {
+                foreach (var graphic in _thoughtGraphics)
+                    if (graphic != null && graphic.material == _thoughtGray) graphic.material = null;
+                _thoughtGraphics.Clear();
+                return;
+            }
+            if (_thoughtGray == null) _thoughtGray = ThoughtGrayMaterial.Get();
+            if (_thoughtGray == null) return;
+            foreach (var graphic in GetComponentsInChildren<Graphic>(true))
+            {
+                // Preserve materials owned by card dissolve and other bespoke effects.
+                if (graphic.material != graphic.defaultMaterial || graphic is not (Image or Text)) continue;
+                graphic.material = _thoughtGray;
+                _thoughtGraphics.Add(graphic);
+            }
+        }
+
+        static class ThoughtGrayMaterial
+        {
+            static Material _shared;
+            internal static Material Get()
+            {
+                if (_shared != null) return _shared;
+                var shader = Resources.Load<Shader>("Effects/CardThoughtGrayscale");
+                if (shader != null && shader.isSupported)
+                    _shared = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                return _shared;
+            }
+        }
 
         void OnEnable()
         {
@@ -112,6 +159,7 @@ namespace ContextStage
 
         public void Bind(CardDefinition card, int handIndex = 0)
         {
+            SetThoughtMuted(false);
             if (_arrivalFeedback != null) _arrivalFeedback.Clear();
             if (card == null)
             {
@@ -165,6 +213,7 @@ namespace ContextStage
 
         public void PlayUpgradeUseFlash()
         {
+            SetThoughtMuted(false);
             if (_arrivalFeedback != null) _arrivalFeedback.Clear();
             if (_grantedCardVfx != null) _grantedCardVfx.PlayUseFlash();
         }
@@ -210,6 +259,7 @@ namespace ContextStage
 
         void OnDisable()
         {
+            SetThoughtMuted(false);
             KillSwitchPattern.SealPresentationChanged -= RefreshSeal;
             CardInput.UseBlocked -= OnUseBlocked;
             EventBus.Unsubscribe<ComboChanged>(OnComboChanged);

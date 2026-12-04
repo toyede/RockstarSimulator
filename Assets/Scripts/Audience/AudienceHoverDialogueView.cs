@@ -93,8 +93,9 @@ namespace ContextStage
             for (int i = 0; i < frames.Count; i++)
             {
                 _dialogueText.text = frames[i].Text;
-                if (frames[i].PlaySound && soundFrame++ % soundEvery == 0 && !string.IsNullOrEmpty(soundId))
-                    Sound.Play(soundId);
+                if (frames[i].PlaySound && soundFrame++ % soundEvery == 0 &&
+                    !string.IsNullOrEmpty(soundId) && AudioManager.HasInstance)
+                    AudioManager.Instance.PlayUnduckedSfx(soundId);
                 float wait = interval + frames[i].ExtraDelay;
                 if (wait > 0f) yield return new WaitForSecondsRealtime(wait);
             }

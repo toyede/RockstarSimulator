@@ -24,6 +24,9 @@ namespace ContextStage
 
         protected override string ProgressText => $"기존 관객 {CountSurvivors()}/{_startingAudience.Count}명 · 목표 {RequiredSurvivors}명";
 
+        // 비는 시작 즉시 내린다. 제한시간을 멈추면 감소 2배 구간만 길어지므로 읽기 정지를 쓰지 않는다.
+        protected override bool PauseTimerWhileReading => false;
+
         protected override bool CanBegin() => base.CanBegin() &&
             Context.AudienceRoster != null && Context.AudienceRoster.Count > 0;
 

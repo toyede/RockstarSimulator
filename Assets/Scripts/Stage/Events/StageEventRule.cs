@@ -21,6 +21,10 @@ namespace ContextStage
         [SerializeField, Tooltip("공연 경과 몇 초에 시작할지. 비우면 조건형")] protected float[] triggerTimes = new float[0];
         [SerializeField, Min(1f), Tooltip("판정 창(초)")] protected float window = 8f;
         [SerializeField, Tooltip("특별 관객 요청이 진행 중이면 그 요청이 끝날 때까지 미룬다")] protected bool waitForSpecialRequest = true;
+        [SerializeField, Min(0f), Tooltip("시작 직후 큐시트를 읽는 동안 제한시간을 멈추는 시간(초). 카드 판정은 그대로 받는다")]
+        protected float readHoldSeconds = 2f;
+        [SerializeField, Min(0f), Tooltip("피버 진입 직후 이 시간(공연 경과 초) 동안은 새 이벤트 시작을 미룬다")]
+        protected float deferAfterFeverStart = 2f;
 
         [Header("통계 (읽기 전용)")]
         [SerializeField] int eventsResolved;
@@ -30,10 +34,20 @@ namespace ContextStage
         static StageEventRule s_running;
 
         float _remaining;
+        float _readHoldRemaining;
+        float _lastFeverStartAt = float.NegativeInfinity;
         int _nextTriggerIndex;
 
         public bool IsEventActive => s_running == this;
         public float Remaining => _remaining;
+
+        /// <summary>큐시트 읽기 시간으로 제한시간이 멈춰 있는가.</summary>
+        public bool IsReadHold => IsEventActive && _readHoldRemaining > 0f;
+        public float ReadHoldRemaining => IsEventActive ? _readHoldRemaining : 0f;
+
+        /// <summary>피버 진입 직후라 새 이벤트 시작이 미뤄지는 중인가.</summary>
+        public bool IsDeferredByFever =>
+            deferAfterFeverStart > 0f && PerformanceTimer.Elapsed - _lastFeverStartAt < deferAfterFeverStart;
         public int EventsResolved => eventsResolved;
         public int EventsSucceeded => eventsSucceeded;
 
@@ -42,6 +56,12 @@ namespace ContextStage
 
         /// <summary>알림에 보여줄 지시문 (시작 시점 값).</summary>
         protected abstract string Instruction { get; }
+
+        /// <summary>
+        /// 시작 직후 읽기 시간 동안 제한시간을 멈출지. 버티기형(시간이 지날수록 불리한 이벤트)은 false 로 둔다 —
+        /// 멈추면 불리한 구간만 길어진다.
+        /// </summary>
+        protected virtual bool PauseTimerWhileReading => true;
 
         /// <summary>진행도 문구 (매 프레임). 없으면 빈 문자열.</summary>
         protected virtual string ProgressText => "";
@@ -52,11 +72,14 @@ namespace ContextStage
         {
             _nextTriggerIndex = 0;
             _remaining = 0f;
+            _readHoldRemaining = 0f;
+            _lastFeverStartAt = float.NegativeInfinity;
             eventsResolved = 0;
             eventsSucceeded = 0;
             if (!s_activeRules.Contains(this)) s_activeRules.Add(this);
             EventBus.Subscribe<CardResolved>(HandleCardResolved);
             EventBus.Subscribe<ComboChanged>(HandleComboChanged);
+            EventBus.Subscribe<FeverStateChanged>(HandleFeverChanged);
             OnEventRuleActivate(context);
         }
 
@@ -64,6 +87,7 @@ namespace ContextStage
         {
             EventBus.Unsubscribe<CardResolved>(HandleCardResolved);
             EventBus.Unsubscribe<ComboChanged>(HandleComboChanged);
+            EventBus.Unsubscribe<FeverStateChanged>(HandleFeverChanged);
             if (IsEventActive) Cancel();
             s_activeRules.Remove(this);
             OnEventRuleDeactivate();
@@ -82,7 +106,9 @@ namespace ContextStage
             if (IsEventActive)
             {
                 float dt = Time.deltaTime;
-                _remaining = Mathf.Max(0f, _remaining - dt);
+                // 큐시트를 처음 읽는 동안은 제한시간만 멈춘다 (판정·틱은 그대로)
+                if (_readHoldRemaining > 0f) _readHoldRemaining = Mathf.Max(0f, _readHoldRemaining - dt);
+                else _remaining = Mathf.Max(0f, _remaining - dt);
                 OnEventTick(dt);
                 EventBus.Raise(new StageEventProgress(RuleId, _remaining, window, ProgressText));
 
@@ -111,6 +137,7 @@ namespace ContextStage
         {
             if (s_running != null) return false;
             if (waitForSpecialRequest && SpecialAudience.HasActiveRequest) return false;
+            if (IsDeferredByFever) return false; // 피버 진입 연출과 미션 알림이 겹치지 않게
             return true;
         }
 
@@ -126,6 +153,7 @@ namespace ContextStage
         {
             s_running = this;
             _remaining = window;
+            _readHoldRemaining = PauseTimerWhileReading ? readHoldSeconds : 0f;
             OnEventBegin();
             Debug.Log($"[StageEvent] 시작: {title} ({RuleId}) · {window:0}s · {Instruction}", this);
             EventBus.Raise(new StageEventStarted(RuleId, title, Instruction, window));
@@ -167,6 +195,7 @@ namespace ContextStage
 
         void HandleCardResolved(CardResolved e) { if (IsActive) OnCardResolved(e); }
         void HandleComboChanged(ComboChanged e) { if (IsActive) OnComboChanged(e); }
+        void HandleFeverChanged(FeverStateChanged e) { if (IsActive && e.IsActive) _lastFeverStartAt = PerformanceTimer.Elapsed; }
 
         // ---------------- 도우미 ----------------
 

@@ -16,7 +16,7 @@ MonoBehaviour:
   initialAudienceCount: 9
   maximumAudienceCount: 12
   chillWeight: 1
-  singalongWeight: 1.2
+  singalongWeight: 1
   moshWeight: 1
   initialEngagementMin: 38
   initialEngagementMax: 52

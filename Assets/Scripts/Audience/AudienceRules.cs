@@ -101,8 +101,10 @@ namespace ContextStage
             float moshWeight,
             int randomSeed,
             float arrivalCheckInterval,
-            float arrivalChance)
+            float arrivalChance,
+            bool balancedInitialComposition = false)
         {
+            BalancedInitialComposition = balancedInitialComposition;
             InitialAudienceCount = initialAudienceCount;
             MaximumAudienceCount = maximumAudienceCount;
             ChillWeight = chillWeight;
@@ -121,6 +123,12 @@ namespace ContextStage
         public int RandomSeed { get; }
         public float ArrivalCheckInterval { get; }
         public float ArrivalChance { get; }
+
+        /// <summary>
+        /// true 면 시작 관객을 가중치 추첨 대신 성향별 같은 수(나머지는 무작위 성향에 1명씩)로 만든다.
+        /// 공연 중 유입은 이 값과 무관하게 가중치 추첨이다.
+        /// </summary>
+        public bool BalancedInitialComposition { get; }
 
         public bool TryValidate(out string error)
         {

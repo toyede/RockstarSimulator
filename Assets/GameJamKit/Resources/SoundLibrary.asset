@@ -395,3 +395,21 @@ MonoBehaviour:
     loop: 0
     minInterval: 0.02
     bus: 1
+  - id: tour_menu_jungle_trip
+    clips:
+    - {fileID: 8300000, guid: d67fd80e617b2e54495154861bf0f54a, type: 3}
+    volume: 0.5
+    pitchMin: 1
+    pitchMax: 1
+    loop: 1
+    minInterval: 0.02
+    bus: 3
+  - id: augment_reroll_flip
+    clips:
+    - {fileID: 8300000, guid: ef02304382f197a41a582391c15440c4, type: 3}
+    volume: 0.68
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 3

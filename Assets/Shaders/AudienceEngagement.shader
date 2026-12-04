@@ -7,6 +7,7 @@ Shader "ContextStage/Audience/Engagement Lit"
         _NormalMap("Normal Map", 2D) = "bump" {}
         _Color("Tint", Color) = (1,1,1,1)
         _AudienceSaturation("Engagement Saturation", Range(0,1)) = 1
+        [HideInInspector] _ThoughtForeground("Thought Focus Foreground", Float) = 0
     }
     SubShader
     {
@@ -30,6 +31,7 @@ Shader "ContextStage/Audience/Engagement Lit"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
                 half _AudienceSaturation;
+                half _ThoughtForeground;
             CBUFFER_END
             Varyings Vertex(Attributes input)
             {
@@ -44,8 +46,10 @@ Shader "ContextStage/Audience/Engagement Lit"
             {
                 half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
                 half luminance = dot(tex.rgb, half3(.2126, .7152, .0722));
-                tex.rgb = lerp(luminance.xxx, tex.rgb, _AudienceSaturation);
+                tex.rgb = lerp(luminance.xxx, tex.rgb, max(_AudienceSaturation, _ThoughtForeground));
                 half4 main = tex * input.color;
+                if (_ThoughtForeground > 0.5)
+                    return half4(tex.rgb, main.a); // Effects 정렬 레이어는 무대의 2D 빛을 받지 않는다.
                 half4 mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, input.uv);
                 half3 normalTS = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, input.uv));
                 SurfaceData2D surfaceData;
@@ -75,6 +79,7 @@ Shader "ContextStage/Audience/Engagement Lit"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Color;
                 half _AudienceSaturation;
+                half _ThoughtForeground;
             CBUFFER_END
             Varyings Vertex(Attributes input)
             {
