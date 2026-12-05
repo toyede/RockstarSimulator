@@ -7,7 +7,7 @@ namespace ContextStage
     /// <summary>
     /// 스테이지 배경 교체. (에셋 명세 §3 레이어 구조 / §13 StageVisualCatalog)
     ///
-    /// - Base 배경: 기존 night_city_ground SpriteRenderer 의 스프라이트를 바꾼다 (Order 0 유지)
+    /// - 불투명 Base 배경 → 익명 관객 그룹 → 무대 구조물·조명 순서로 그린다.
     /// - 조명 레이어: Base 위에 자식 SpriteRenderer 로 겹친다 (Order 1)
     /// - 전경 소품: 카메라 화면 좌우 하단 가장자리에 붙인다 (Order 46, 밴드 45 위)
     /// - 장식 관객: 공연장 전용 스프라이트가 있으면 DecorativeCrowd 에 교체 요청
@@ -18,6 +18,14 @@ namespace ContextStage
     [DisallowMultipleComponent]
     public sealed class StageBackgroundView : MonoBehaviour
     {
+        internal const int AnonymousCrowdOrder = -1;
+
+        static void PlaceBackdropBehindCrowd(SpriteRenderer backdrop)
+        {
+            if (backdrop != null)
+                backdrop.sortingOrder = Mathf.Min(backdrop.sortingOrder, AnonymousCrowdOrder - 1);
+        }
+
         [Header("기존 배경 (씬의 SpriteRenderer)")]
         [SerializeField, Tooltip("Base 배경. 스프라이트만 교체된다")]
         SpriteRenderer baseRenderer;
@@ -30,7 +38,7 @@ namespace ContextStage
 
         [Header("정렬")]
         [SerializeField] string sortingLayer = "Default";
-        [SerializeField, Tooltip("조명 레이어 Sorting Order (배경 0, 장식 관객 2~4 사이)")]
+        [SerializeField, Tooltip("무대 조명의 정렬 순서. 익명 관객 그룹(-1)보다 앞에 그린다.")]
         int lightOverlaySortingOrder = 1;
         [SerializeField, Tooltip("전경 소품 Sorting Order (밴드 45 위)")]
         int foregroundSortingOrder = 46;
@@ -57,6 +65,7 @@ namespace ContextStage
 
         public string AppliedStageId => _appliedStageId;
 
+        void Awake() => PlaceBackdropBehindCrowd(baseRenderer);
         void OnEnable() => EventBus.Subscribe<StageRuntimeApplied>(OnStageApplied);
         void OnDisable() => EventBus.Unsubscribe<StageRuntimeApplied>(OnStageApplied);
 
@@ -121,6 +130,7 @@ namespace ContextStage
             // 다른 스테이지로 돌아오면 공통 Base 렌더러도 반드시 복구한다.
             bool usesSceneBackground = set != null &&
                 set.SceneBackground != null && set.SceneBackground.sprite != null;
+            if (usesSceneBackground) PlaceBackdropBehindCrowd(set.SceneBackground);
             if (baseRenderer != null)
                 baseRenderer.enabled = !usesSceneBackground && _originalBaseEnabled;
             if (set != null)

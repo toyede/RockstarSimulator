@@ -1,0 +1,4 @@
+One-song trial, inferred chord chart (not human approved).
+Source note MIDI 57.27; solo: 121234 frames at 44100 Hz. Every variant has exactly the same sample count.
+Recognised 23 segments; 35.2s of 108.4s. Semitone variants: [-2]. Uncertain regions use the original.
+A/B excerpt: 42.0s to 50.0s. Onsets [0.45, 2.25, 4.25, 6.15]; shifts [0, -2, -2, -2].

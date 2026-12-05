@@ -84,7 +84,7 @@ namespace ContextStage
         {
             // 실행 순서상 CardSystem.Start(자동 시작)보다 먼저 불린다.
             if (!s_planned) return;
-            if (tutorial != null && tutorial.WillAutoRunOnStart) return; // 튜토리얼 뒤로 미룬다
+            if (tutorial != null && tutorial.WillAutoRunOnStart && StageRuntimeDirector.CurrentStage?.StageId == "stage_02") return; // 튜토리얼 뒤로 미룬다
             Begin();
         }
 

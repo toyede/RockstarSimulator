@@ -17,8 +17,8 @@ namespace ContextStage.EditorTools
     /// </summary>
     public static class TutorialSetupMenu
     {
-        const float FinalPerformanceDuration = 10f;
-        const int FinalPerformanceScoreGoal = 1000;
+
+
         const string ComboTip =
             "카드의 총 반응이 양수면 COMBO가 이어집니다. 콤보가 높을수록 점수 배율도 올라갑니다.";
         const string SpecialAudienceTip =
@@ -45,7 +45,7 @@ namespace ContextStage.EditorTools
             var flow = root.GetComponent<ContextStage.TutorialFlow>();
             if (flow == null) flow = Undo.AddComponent<ContextStage.TutorialFlow>(root);
             SetObjectField(flow, "overlay", overlay);
-            ApplyCurrentTutorialValues(flow);
+
 
             var tips = root.GetComponent<ContextStage.TutorialTips>();
             if (tips == null) tips = Undo.AddComponent<ContextStage.TutorialTips>(root);
@@ -73,20 +73,10 @@ namespace ContextStage.EditorTools
                 return false;
             }
 
-            ApplyCurrentTutorialValues(flow);
             var tips = flow.GetComponent<ContextStage.TutorialTips>();
             if (tips != null) ApplyCurrentTutorialTips(tips);
             EditorSceneManager.MarkSceneDirty(flow.gameObject.scene);
             return EditorSceneManager.SaveScene(flow.gameObject.scene);
-        }
-
-        static void ApplyCurrentTutorialValues(ContextStage.TutorialFlow flow)
-        {
-            var serialized = new SerializedObject(flow);
-            serialized.FindProperty("finalDuration").floatValue = FinalPerformanceDuration;
-            serialized.FindProperty("finalScoreGoal").intValue = FinalPerformanceScoreGoal;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-            EditorUtility.SetDirty(flow);
         }
 
         static void ApplyCurrentTutorialTips(ContextStage.TutorialTips tips)

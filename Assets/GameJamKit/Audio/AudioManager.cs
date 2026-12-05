@@ -3,6 +3,13 @@ using UnityEngine;
 
 namespace GameJamKit
 {
+    public readonly struct SfxVoiceChoice
+    {
+        public readonly AudioClip Clip;
+        public readonly UnityEngine.Audio.AudioMixerGroup Output;
+        public SfxVoiceChoice(AudioClip clip, UnityEngine.Audio.AudioMixerGroup output = null)
+        { Clip=clip; Output=output; }
+    }
     /// <summary>
     /// FMOD 없이 Unity 기본 AudioSource 만으로 동작하는 사운드 매니저.
     /// SFX 는 보이스 풀로 돌려쓰고, BGM 은 두 소스로 크로스페이드한다.
@@ -34,6 +41,17 @@ namespace GameJamKit
 
         public SoundLibrary Library => library;
         public string CurrentBgmId { get; private set; }
+        public bool TryGetBgmPosition(string id, out float seconds)
+        {
+            seconds = 0f;
+            if (CurrentBgmId != id || Active == null || !Active.isPlaying || Active.clip == null) return false;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            seconds = Active.time;
+#else
+            seconds = (float)((double)Active.timeSamples / Active.clip.frequency);
+#endif
+            return true;
+        }
 
         public float MasterVolume
         {
@@ -105,13 +123,24 @@ namespace GameJamKit
 
         public void PlayUnduckedSfx(string id) => PlaySfx(id, 1f, true);
 
-        void PlaySfx(string id, float volumeScale, bool unducked)
+        // Resolve the entry and pick its random clip only once. The optional mapper replaces
+        // that exact voice; bus, focus ducking, volume and the anti-repeat gate stay intact.
+        public void PlayMappedSfx(string id, float volumeScale, System.Func<AudioClip, SfxVoiceChoice> map)
+            => PlaySfx(id, volumeScale, false, map);
+
+        void PlaySfx(string id, float volumeScale, bool unducked, System.Func<AudioClip, SfxVoiceChoice> map = null)
         {
             var entry = Resolve(id);
             if (entry == null) return;
 
             var src = GetFreeVoice();
             ConfigureVoice(src, entry, volumeScale, unducked);
+            if (map != null && src.clip != null)
+            {
+                var voice=map(src.clip);
+                if (voice.Clip != null) src.clip=voice.Clip;
+                if (voice.Output != null) src.outputAudioMixerGroup=voice.Output;
+            }
             src.spatialBlend = 0f;
             src.Play();
         }

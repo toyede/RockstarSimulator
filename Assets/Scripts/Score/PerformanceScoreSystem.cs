@@ -3,6 +3,16 @@ using UnityEngine;
 
 namespace ContextStage
 {
+    /// <summary>One card only: the resolved judgement and the delta actually applied after augments.</summary>
+    public readonly struct CardScoreApplied
+    {
+        public readonly CardResolved Card;
+        public readonly float AugmentMultiplier;
+        public readonly int Delta;
+        public CardScoreApplied(CardResolved card, float multiplier, int delta)
+        { Card = card; AugmentMultiplier = multiplier; Delta = delta; }
+    }
+
     /// <summary>
     /// 공연 점수 누적 담당. CardSystem이 계산한 관객별 반응값 합계를 점수에 더한다.
     ///
@@ -41,13 +51,10 @@ namespace ContextStage
             if (!GameManager.HasInstance) return;
 
             // 고위험 증강의 점수 배율은 음수 점수도 같이 키운다.
-            if (e.GainedScore != 0)
-            {
-                int adjustedScore = Mathf.RoundToInt(
-                    e.GainedScore *
-                    AugmentRuntime.Current.PerformanceScoreMultiplier);
-                GameManager.Instance.AddScore(adjustedScore);
-            }
+            float multiplier = AugmentRuntime.Current.PerformanceScoreMultiplier;
+            int adjustedScore = Mathf.RoundToInt(e.GainedScore * multiplier);
+            if (e.GainedScore != 0) GameManager.Instance.AddScore(adjustedScore);
+            EventBus.Raise(new CardScoreApplied(e, multiplier, adjustedScore));
         }
 
         /// <summary>

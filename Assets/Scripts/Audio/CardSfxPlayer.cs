@@ -34,6 +34,11 @@ namespace ContextStage
         [SerializeField, Range(0f, 1f), Tooltip("카드 효과음 볼륨 배율")]
         float volumeScale = 1f;
 
+        [Header("청취 실험 · 기본 꺼짐")]
+        [SerializeField, Tooltip("Osaka Rain의 추정 코드 구간에서 어쿠스틱 솔로 2만 보정한다. 다른 곡·클립은 원음.")]
+        bool auditionOsakaHarmony;
+        CardHarmonyTrial _harmony;
+
         [Header("판정 반응 (비워두면 재생 안 함)")]
         [SerializeField, Tooltip("Perfect 판정 시 추가로 낼 소리")] string perfectSfxId = "hey_high";
         [SerializeField, Tooltip("Good 판정 시 추가로 낼 소리")] string goodSfxId = "";
@@ -48,8 +53,22 @@ namespace ContextStage
         void OnCardSelected(CardSelected e)
         {
             if (GameManager.HasInstance && GameManager.Instance.State == GameState.GameOver) return;
-            PlayIfSet(ResolveCardSfx(e.CardId));
+            string id = ResolveCardSfx(e.CardId);
+            if (auditionOsakaHarmony && id == "guitar_solo_acoustic" && AudioManager.HasInstance)
+            {
+                _harmony ??= new CardHarmonyTrial();
+                _harmony.Prepare(); _harmony.Poll();
+                AudioManager.Instance.PlayMappedSfx(id, volumeScale, _harmony.Map);
+            }
+            else PlayIfSet(id);
             PlayIfSet(ResolveJudgementSfx(e.Judgement));
+        }
+
+        void Update()
+        {
+            if (!auditionOsakaHarmony || StageRuntimeDirector.CurrentStage?.StageId != "stage_01") return;
+            _harmony ??= new CardHarmonyTrial();
+            _harmony.Prepare(); _harmony.Poll();
         }
 
         /// <summary>빈 ID 는 조용히 넘긴다. (킷은 없는 ID 에 경고를 찍으므로 로그가 더러워지는 걸 막는다)</summary>

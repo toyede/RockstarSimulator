@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using GameJamKit;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace ContextStage
 {
@@ -70,15 +71,11 @@ namespace ContextStage
         [Header("정렬 (배경 뒤쪽)")]
         [SerializeField] string sortingLayer = "Default";
 
-        [SerializeField, Tooltip(
-            "배경보다 앞, 관객보다는 뒤에 와야 한다. " +
-            "현재 씬 기준: night_city_ground = 0, stage_lights = 1, 관객 = 5부터, 밴드 = 45. " +
-            "0보다 낮으면 배경에 가려 아예 보이지 않는다")]
+        [SerializeField, Tooltip("익명 관객 그룹 안에서 뒷줄이 사용하는 정렬 순서. 무대와의 앞뒤에는 영향을 주지 않는다.")]
         int sortingOrder = 2;
 
         [SerializeField, Min(1), Tooltip(
-            "개체끼리 겹칠 때 앞뒤를 나누는 단계 수. sortingOrder ~ sortingOrder+span-1 를 쓴다. " +
-            "관객(5)을 넘지 않도록 좁게 둔다")]
+            "익명 관객 그룹 안에서만 앞뒤 줄을 나누는 정렬 단계 수")]
         int sortingOrderSpan = 3;
 
         [Header("들썩임 (콤보 0 → 최대)")]
@@ -144,7 +141,16 @@ namespace ContextStage
 
         public int VisibleCount => _targetCount;
 
-        void Awake() => BuildDecorations();
+        void Awake()
+        {
+            // One world-space sort key for the extras. Even the front row dances behind the stage;
+            // the old per-row values (including the values serialized in Main) stay local to the group.
+            var group = GetComponent<SortingGroup>();
+            if (group == null) group = gameObject.AddComponent<SortingGroup>();
+            group.sortingLayerName = sortingLayer;
+            group.sortingOrder = StageBackgroundView.AnonymousCrowdOrder;
+            BuildDecorations();
+        }
 
         void OnEnable()
         {
@@ -199,8 +205,7 @@ namespace ContextStage
                 var renderer = go.AddComponent<SpriteRenderer>();
                 renderer.sprite = variants[random.Next(variants.Count)];
                 renderer.sortingLayerName = sortingLayer;
-                // 앞줄이 뒷줄을 가리도록 한다. sortingOrderSpan 안에서만 움직여
-                // 뒤쪽 개체가 관객(5) 위로 올라오지 않게 한다
+                // 그룹 내부에서만 앞줄이 뒷줄을 가리도록 한다.
                 int depth = Mathf.Clamp(
                     rowCount - 1 - row,
                     0,

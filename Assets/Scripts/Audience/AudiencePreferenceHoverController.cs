@@ -51,14 +51,7 @@ namespace ContextStage
             dialogueView.Configure(config, worldCamera);
             _thoughtFocus = gameObject.AddComponent<AudienceThoughtFocus>();
 
-            if (config != null && presenter != null)
-            {
-                // 취향 간파는 시작 연출이 문구와 함께 켠다.
-                SetAllPreferencesRevealed(
-                    AugmentRuntime.Current.RevealAudiencePreferences &&
-                    !PerformanceIntroDirector.DefersPreferenceReveal);
-                return;
-            }
+            if (config != null && presenter != null) return;
 
             Debug.LogError(
                 "[AudiencePreferenceHover] Config and AudienceRosterPresenter are required.",
@@ -69,16 +62,29 @@ namespace ContextStage
         /// <summary>모든 관객의 취향 테두리를 항상 보이게 하거나 끈다.</summary>
         public void SetAllPreferencesRevealed(bool revealed)
         {
-            _revealAllPreferences = revealed;
+            _revealAllPreferences = RevealForStage(StageRuntimeDirector.CurrentStage, revealed);
             if (presenter != null)
-                presenter.SetAllPreferencesRevealed(revealed, config);
+                presenter.SetAllPreferencesRevealed(_revealAllPreferences, config);
+        }
+        internal static bool RevealForStage(StageDefinition stage, bool augmented) =>
+            augmented || stage?.StageId == "stage_01";
+
+        void OnEnable()
+        {
+            EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
+            EventBus.Subscribe<StageRuntimeApplied>(OnStageApplied);
+            RefreshPersistentReveal();
         }
 
-        void OnEnable() => EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
+        void OnStageApplied(StageRuntimeApplied _) => RefreshPersistentReveal();
+
+        void RefreshPersistentReveal() => SetAllPreferencesRevealed(
+            AugmentRuntime.Current.RevealAudiencePreferences && !PerformanceIntroDirector.DefersPreferenceReveal);
 
         void OnDisable()
         {
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
+            EventBus.Unsubscribe<StageRuntimeApplied>(OnStageApplied);
             if (presenter != null)
                 presenter.SetAllPreferencesRevealed(false, config);
             _dismissedUntilPointerMoves = false;

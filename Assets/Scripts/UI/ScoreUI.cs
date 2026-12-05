@@ -56,6 +56,11 @@ namespace ContextStage
         float _lastCardPresentationAt = float.NegativeInfinity;
         Coroutine _scoreRoutine;
         Text _drainText;
+        Text _receipt;
+        Text _openingGoal;
+        int _shownGoal = -1;
+        bool _shownGoalEnglish;
+        float _receiptRemaining;
         Color _normalColor;
         float _drainAge = -1f;
         int _countFrom, _countTo;
@@ -68,6 +73,9 @@ namespace ContextStage
             if (GetComponent<ScoreLossPresentation>() == null)
                 gameObject.AddComponent<ScoreLossPresentation>();
             EventBus.Subscribe<ScoreChanged>(OnScoreChanged);
+            EventBus.Subscribe<CardScoreApplied>(OnCardScore);
+            EventBus.Subscribe<PerformanceTimeChanged>(OnPerformanceTime);
+            EventBus.Subscribe<StageRuntimeApplied>(OnStageApplied);
             EventBus.Subscribe<CardPresentationStarted>(OnCardPresentationStarted);
             EventBus.Subscribe<BossDrainApplied>(OnDrain);
             EventBus.Subscribe<GameStateChanged>(OnState);
@@ -98,6 +106,12 @@ namespace ContextStage
         void OnDisable()
         {
             EventBus.Unsubscribe<ScoreChanged>(OnScoreChanged);
+            EventBus.Unsubscribe<CardScoreApplied>(OnCardScore);
+            EventBus.Unsubscribe<PerformanceTimeChanged>(OnPerformanceTime);
+            EventBus.Unsubscribe<StageRuntimeApplied>(OnStageApplied);
+            if (_openingGoal != null) _openingGoal.enabled = false;
+            _shownGoal = -1;
+            ClearReceipt();
             EventBus.Unsubscribe<CardPresentationStarted>(OnCardPresentationStarted);
             EventBus.Unsubscribe<BossDrainApplied>(OnDrain);
             EventBus.Unsubscribe<GameStateChanged>(OnState);
@@ -111,6 +125,94 @@ namespace ContextStage
 
         void OnCardPresentationStarted(CardPresentationStarted _) =>
             _lastCardPresentationAt = Time.unscaledTime;
+
+        internal static string FormatCardReceipt(CardScoreApplied result)
+        {
+            var card = result.Card;
+            string Signed(int n) => n.ToString("+#,0;-#,0;0");
+            string boost = Mathf.Approximately(result.AugmentMultiplier, 1f) ? "" : $" ×{result.AugmentMultiplier:0.##}";
+            string label;
+            if (card.PlayedDuringFever)
+                label = $"FEVER {Signed(card.FeverBonusScore)}";
+            else if (card.Role == CardRole.Utility && card.RawScore == 0)
+                return ""; // This play has no audience judgement. Do not keep the preceding receipt.
+            else
+                label = (card.IsSpecialHit ? GameLanguage.Pick("저격 ", "Hit ") : GameLanguage.Pick("관객 ", "Crowd ")) +
+                    $"{Signed(card.RawScore)} ×{card.ComboMultiplier:0.##}";
+            return $"{label}{boost} = {Signed(result.Delta)}";
+        }
+
+        void OnCardScore(CardScoreApplied result)
+        {
+            if (scoreText == null) return;
+            string line = FormatCardReceipt(result);
+            if (line.Length == 0) { ClearReceipt(); return; }
+            if (_receipt == null) _receipt = MakeHudLine("CardScoreBreakdown", 22);
+            PositionHudLine(_receipt, _openingGoal != null && _openingGoal.enabled ? 28f : 0f);
+            _receiptRemaining = 1.65f;
+            _receipt.text = line;
+            _receipt.color = result.Delta < 0 ? new Color32(255, 164, 139, 255) :
+                result.Delta > 0 ? new Color32(255, 224, 144, 255) : Color.white;
+            _receipt.enabled = true;
+        }
+
+        Text MakeHudLine(string name, int fontSize)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text), typeof(Outline));
+            var line = go.GetComponent<Text>();
+            line.rectTransform.SetParent(scoreText.rectTransform.parent, false);
+            line.font = scoreText.font;
+            line.fontSize = line.resizeTextMaxSize = fontSize;
+            line.resizeTextForBestFit = true;
+            line.resizeTextMinSize = 15;
+            line.alignment = TextAnchor.MiddleRight;
+            line.raycastTarget = false;
+            go.GetComponent<Outline>().effectColor = new Color32(28, 18, 33, 230);
+            PositionHudLine(line, 0f);
+            return line;
+        }
+
+        void PositionHudLine(Text line, float down)
+        {
+            var value = scoreText.rectTransform;
+            var rect = line.rectTransform;
+            rect.anchorMin = rect.anchorMax = value.anchorMax;
+            rect.pivot = new Vector2(1, 1);
+            rect.sizeDelta = new Vector2(392f, 28f);
+            rect.anchoredPosition = value.anchoredPosition + new Vector2(
+                (1f - value.pivot.x) * value.rect.width, -value.pivot.y * value.rect.height - 2f - down);
+        }
+
+        void OnPerformanceTime(PerformanceTimeChanged _) => RefreshOpeningGoal();
+        void OnStageApplied(StageRuntimeApplied _) => RefreshOpeningGoal();
+        void RefreshOpeningGoal()
+        {
+            if (scoreText == null) return;
+            int goal = !showTargetScore && StageRuntimeDirector.CurrentStage?.StageId == "stage_01"
+                ? PerformanceTimer.TargetScore : 0;
+            if (goal == 0 && _shownGoal == 0) return;
+            SetOpeningGoal(goal, GameLanguage.English);
+        }
+
+        void SetOpeningGoal(int goal, bool english)
+        {
+            if (_shownGoal == goal && (goal == 0 || _shownGoalEnglish == english)) return;
+            _shownGoal = goal;
+            _shownGoalEnglish = english;
+            if (goal > 0) {
+                if (_openingGoal == null) _openingGoal = MakeHudLine("OpeningShowGoal", 22);
+                _openingGoal.text = english ? $"GOAL {goal:N0}" : $"목표 {goal:N0}점";
+                _openingGoal.color = new Color32(255, 231, 164, 255);
+            }
+            if (_openingGoal != null) _openingGoal.enabled = goal > 0;
+            if (_receipt != null) PositionHudLine(_receipt, goal > 0 ? 28f : 0f);
+        }
+
+        void ClearReceipt()
+        {
+            _receiptRemaining = 0f;
+            if (_receipt != null) _receipt.enabled = false;
+        }
 
         void OnPerfectClearScoreApplied(PerfectClearScoreApplied e)
         {
@@ -186,6 +288,8 @@ namespace ContextStage
 
         void Update()
         {
+            if (_receiptRemaining > 0f && (_receiptRemaining -= Time.deltaTime) <= 0f)
+                ClearReceipt();
             if (_countAge >= 0f)
             {
                 _countAge += Time.unscaledDeltaTime;
@@ -206,6 +310,7 @@ namespace ContextStage
         void OnState(GameStateChanged e)
         {
             if (e.Current != GameState.Ready && e.Current != GameState.GameOver) return;
+            ClearReceipt();
             if (_scoreRoutine != null) StopCoroutine(_scoreRoutine);
             _scoreRoutine = null;
             _lastCardPresentationAt = float.NegativeInfinity;
@@ -232,6 +337,7 @@ namespace ContextStage
         void Refresh(int score)
         {
             if (scoreText == null) return;
+            RefreshOpeningGoal();
             int target = PerformanceTimer.TargetScore;
             scoreText.text = showTargetScore && target > 0
                 ? $"{prefix}{score} / {target}"

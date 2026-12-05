@@ -19,6 +19,7 @@ namespace ContextStage
         bool _submitted;
         GameObject _resultOverlay;
         Text _resultText;
+        Button _fallbackRetry, _fallbackContinue;
         PerformanceStatsRecorder _recorder;
 
         void Awake()
@@ -129,7 +130,8 @@ namespace ContextStage
                 result, stage, stageNumber, next, ResultNewspaperCatalog.LoadDefault());
 
             if (UIManager.HasInstance) UIManager.Instance.CloseAll();
-            newspaper.Show(presentation, ContinueTour);
+            newspaper.Show(presentation, ContinueTour,
+                TourRunManager.Instance.CanRetryOpeningShow ? (System.Action)RetryOpeningShow : null);
         }
 
         void BuildResultOverlay()
@@ -151,12 +153,14 @@ namespace ContextStage
                 new Color32(0xF9, 0xC2, 0x2B, 0xFF));
             TourPrototypeUIFactory.SetRect(_resultText.rectTransform, new Vector2(0f, 50f), new Vector2(700f, 80f));
 
-            Button button = TourPrototypeUIFactory.CreateButton(
+            _fallbackContinue = TourPrototypeUIFactory.CreateButton(
                 panel,
                 "CONTINUE TOUR",
                 ContinueTour,
                 new Color32(0x0B, 0x8A, 0x8F, 0xFF));
-            TourPrototypeUIFactory.SetRect(button.GetComponent<RectTransform>(), new Vector2(0f, -55f), new Vector2(440f, 64f));
+            _fallbackRetry = TourPrototypeUIFactory.CreateButton(panel, GameLanguage.Pick("다시 도전", "Retry show"),
+                RetryOpeningShow, new Color32(0x2E, 0x22, 0x2F, 0xFF));
+            TourPrototypeUIFactory.SetRect(_fallbackRetry.GetComponent<RectTransform>(), new Vector2(185f, -55f), new Vector2(310f, 64f));
 
             _resultOverlay = canvas.gameObject;
             _resultOverlay.SetActive(false);
@@ -170,21 +174,38 @@ namespace ContextStage
                 string outcome = result.cleared ? "CLEAR" : "FAILED";
                 _resultText.text = $"{outcome}  ·  {result.rank}  ·  SCORE {result.score:N0}";
             }
+            bool retry = TourRunManager.Instance.CanRetryOpeningShow;
+            _fallbackRetry.gameObject.SetActive(retry);
+            TourPrototypeUIFactory.SetRect((RectTransform)_fallbackContinue.transform,
+                new Vector2(retry ? -170f : 0f, -55f), new Vector2(retry ? 320f : 440f, 64f));
             _resultOverlay.SetActive(true);
+        }
+
+        void RetryOpeningShow()
+        {
+            if (SceneLoader.IsLoading || !_submitted || !TourRunManager.HasInstance ||
+                !TourRunManager.Instance.RetryOpeningShow()) return;
+            _submitted = false;
+            LeavePerformance(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
         }
 
         void ContinueTour()
         {
             if (SceneLoader.IsLoading || !_submitted || !TourRunManager.HasInstance) return;
             if (!TourRunManager.Instance.ConfirmResult()) return;
+            _submitted = false;
+            LeavePerformance(tourHubSceneName);
+        }
 
+        void LeavePerformance(string destination)
+        {
             if (newspaper != null) newspaper.Hide();
             if (UIManager.HasInstance) UIManager.Instance.CloseAll();
             if (SpecialAudienceManager.HasInstance) SpecialAudienceManager.Instance.StopSystem();
             if (HypeSystem.HasInstance) HypeSystem.Instance.SetDecayPaused(true);
             if (GameManager.HasInstance) GameManager.Instance.ResetGame();
 
-            SceneLoader.Load(tourHubSceneName);
+            SceneLoader.Load(destination);
         }
     }
 }

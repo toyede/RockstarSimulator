@@ -52,6 +52,10 @@ namespace ContextStage
             };
 
         Vector3 _baseLocalPosition;
+        Vector3 _laneOffset;
+        public Vector3 RestWorldPosition => transform.parent.TransformPoint(_baseLocalPosition);
+        public void SetLaneWorldPosition(Vector3 position) =>
+            _laneOffset = transform.parent.InverseTransformPoint(position) - _baseLocalPosition;
         Vector3 _baseLocalScale;
         float _elapsed;
         bool _initialized;
@@ -103,7 +107,7 @@ namespace ContextStage
             float progress = Mathf.Clamp01(_elapsed / Mathf.Max(0.05f, duration));
             float easedRise = 1f - (1f - progress) * (1f - progress);
             transform.localPosition =
-                _baseLocalPosition + Vector3.up * (riseDistance * easedRise);
+                _baseLocalPosition + _laneOffset + Vector3.up * (riseDistance * easedRise);
 
             float scale = progress < 0.25f
                 ? Mathf.Lerp(startScale, _activePeakScale, progress / 0.25f)
@@ -170,10 +174,11 @@ namespace ContextStage
             _lastReactionValue = score;
             _lastEngagementDelta = 0f;
             HideNormalVisual();
+            // The pool is parented to this popup; an offset here would also move older Fever labels.
             _feverPool?.Play(
                 "+" + score.ToString(CultureInfo.InvariantCulture),
                 feverColor,
-                Vector3.zero,
+                transform.InverseTransformPoint(transform.parent.TransformPoint(_baseLocalPosition + _laneOffset)),
                 sortingOrder);
         }
 
@@ -191,7 +196,7 @@ namespace ContextStage
         public void ResetVisual()
         {
             if (!_initialized) CaptureBaseTransform();
-
+            _laneOffset = Vector3.zero;
             HideNormalVisual();
             _feverPool?.StopAll();
         }
@@ -251,7 +256,7 @@ namespace ContextStage
             _elapsed = 0f;
             _showing = true;
             _activePeakScale = Mathf.Max(0.01f, activePeakScale);
-            transform.localPosition = _baseLocalPosition;
+            transform.localPosition = _baseLocalPosition + _laneOffset;
             transform.localScale = _baseLocalScale * startScale;
         }
 

@@ -134,6 +134,21 @@ namespace ContextStage
             return true;
         }
 
+        public bool CanRetryOpeningShow => CurrentRun?.phase == RunPhase.Result &&
+            CurrentRun.stageResults.Count == 1 && CurrentRun.LatestStageResult?.cleared == false &&
+            CurrentRun.LatestStageResult.stageId == "stage_01" &&
+            CurrentRun.currentNodeId == CurrentRun.map.startNodeId;
+
+        public bool RetryOpeningShow()
+        {
+            if (!CanRetryOpeningShow) return false;
+            // The title supplies the actual tour lineup; the manager's Inspector list can be empty.
+            var lineup = new List<StageDefinition>(CurrentRun.map.nodes.Count);
+            foreach (var node in CurrentRun.map.nodes) lineup.Add(FindStageDefinition(node.stageId));
+            return StartNewRun(lineup, Environment.TickCount & int.MaxValue) &&
+                   SelectNode(CurrentRun.map.startNodeId) && CompleteDialogue();
+        }
+
         public bool ConfirmResult()
         {
             if (!RequireRun(out TourRunState run) || run.phase != RunPhase.Result) return false;

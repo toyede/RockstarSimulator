@@ -24,7 +24,7 @@ namespace ContextStage
             ("타이틀로", "Back to Title"), ("마스터 볼륨", "Master Volume"),
             ("화면 모드", "Display Mode"), ("현재 모드", "Current Mode"), ("전체 화면", "Fullscreen"),
             ("전체화면", "Fullscreen"), ("창 모드", "Windowed"), ("창모드", "Windowed"),
-            ("튜토리얼 건너뛰기", "Skip Tutorial"),
+            ("튜토리얼 건너뛰기", "Skip Tutorial"), ("공연 도감", "Gig guide"),
         };
         static readonly Dictionary<Component, (string ko, string en)> Bound = new();
 

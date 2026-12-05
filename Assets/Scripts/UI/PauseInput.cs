@@ -41,7 +41,7 @@ namespace ContextStage
             // 보유 증강 창이 열려 있으면 ESC 는 그 창만 닫는다 (OwnedAugmentHudButton 이 처리).
             if (OwnedAugmentHudButton.IsModalOpen) return;
             // 도감이 열려 있으면 ESC 는 도감 화면이 처리한다 (CompendiumState.Close). 아래 일시정지 메뉴까지 닫지 않는다.
-            if (CompendiumState.IsOpen) return;
+            if (CompendiumState.IsOpen || CompendiumState.LastToggleFrame == Time.frameCount) return;
 
             var options = UIManager.Instance.Get<OptionsPopup>();
             if (options != null && options.IsOpen)
@@ -104,6 +104,7 @@ namespace ContextStage
         static readonly object PauseOwner = new object();
 
         public static bool IsOpen { get; private set; }
+        public static int LastToggleFrame { get; private set; } = -1;
         public static CompendiumOrigin Origin { get; private set; }
 
         /// <summary>도감이 공연 일시정지 소유권을 잡고 있는가.</summary>
@@ -113,6 +114,7 @@ namespace ContextStage
         static void ResetStatics()
         {
             IsOpen = false;
+            LastToggleFrame = -1;
             Origin = CompendiumOrigin.None;
             HoldsGameplayPause = false;
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
@@ -124,10 +126,12 @@ namespace ContextStage
         {
             if (IsOpen) return false;
             IsOpen = true;
+            LastToggleFrame = Time.frameCount;
             Origin = origin;
 
             GameManager gm = GameManager.HasInstance ? GameManager.Instance : null;
-            if (gm != null && (gm.State == GameState.Playing || gm.State == GameState.Paused))
+            if ((origin == CompendiumOrigin.PauseMenu || origin == CompendiumOrigin.InGame) &&
+                gm != null && (gm.State == GameState.Playing || gm.State == GameState.Paused))
             {
                 gm.AcquirePause(PauseOwner);
                 HoldsGameplayPause = true;
@@ -143,6 +147,7 @@ namespace ContextStage
             if (!IsOpen) return;
             CompendiumOrigin origin = Origin;
             IsOpen = false;
+            LastToggleFrame = Time.frameCount;
             Origin = CompendiumOrigin.None;
 
             GameManager gm = GameManager.HasInstance ? GameManager.Instance : null;

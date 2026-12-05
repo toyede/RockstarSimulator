@@ -17,17 +17,21 @@ namespace ContextStage
     public class PausePopup : UIPopup
     {
         CanvasGroup _menuGroup;
+        Button _guideEntry;
 
         protected override void OnOpen()
         {
             // 새 일시정지 메뉴 뒤에 이전 옵션창이 남지 않게 한다.
             UIManager.Instance.Get<OptionsPopup>()?.CloseImmediate();
+            if (_guideEntry == null)
+                _guideEntry = PerformanceFieldGuide.MakeEntry(transform, CompendiumOrigin.PauseMenu);
             SetMenuCovered(false);
             RaiseOverlay(this);
         }
 
         internal void SetMenuCovered(bool covered)
         {
+            if (_guideEntry != null) _guideEntry.gameObject.SetActive(!covered);
             if (_menuGroup == null)
             {
                 Transform content = transform.Find("Buttons") ?? transform.Find("Content");
@@ -51,6 +55,8 @@ namespace ContextStage
             foreach (Canvas other in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
             {
                 if (other == canvas || other.transform.IsChildOf(popup.transform)) continue;
+                var owner = other.GetComponentInParent<UIPopup>();
+                if (owner != null && !owner.IsOpen) continue;
                 if (other.isActiveAndEnabled) order = Mathf.Max(order, other.sortingOrder);
             }
             canvas.sortingOrder = Mathf.Min(30000, order + 10);

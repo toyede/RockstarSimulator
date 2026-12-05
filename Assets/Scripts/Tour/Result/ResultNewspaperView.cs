@@ -80,6 +80,8 @@ namespace ContextStage
         Vector2 _recordsBase;
         Coroutine _bandRoutine;
         Action _onPrimary;
+        Action _onSecondary;
+        Button _secondaryButton;
         bool _complete;
         float _stampRestScale = 1f;
         CanvasGroup _stampInkGroup;
@@ -118,11 +120,13 @@ namespace ContextStage
         }
 
         /// <summary>내용을 채우고 등장 연출을 시작한다. onPrimary 는 다음 진행 버튼에서만 불린다.</summary>
-        public void Show(ResultPresentation data, Action onPrimary)
+        public void Show(ResultPresentation data, Action onPrimary, Action retryFirstShow = null)
         {
             if (data == null || root == null) return;
-            _onPrimary = onPrimary;
+            _onPrimary = retryFirstShow ?? onPrimary;
+            _onSecondary = retryFirstShow != null ? onPrimary : null;
             Fill(data);
+            ConfigureRetryFooter(retryFirstShow != null, data.buttonLabel);
 
             if (_routine != null) StopCoroutine(_routine);
             if (_bandRoutine != null) StopCoroutine(_bandRoutine);
@@ -146,7 +150,47 @@ namespace ContextStage
                 _bandRoutine = null;
             }
             _onPrimary = null;
+            _onSecondary = null;
             if (root != null) root.SetActive(false);
+        }
+
+        void ConfigureRetryFooter(bool retry, string endingLabel)
+        {
+            if (primaryButton == null) return;
+            if (!retry)
+            {
+                if (_secondaryButton != null) _secondaryButton.gameObject.SetActive(false);
+                return;
+            }
+            Set(primaryLabel, GameLanguage.Pick("다시 도전  ›", "Retry show  ›"));
+            if (_secondaryButton == null)
+            {
+                _secondaryButton = Instantiate(primaryButton, primaryButton.transform.parent, false);
+                _secondaryButton.name = "ViewTourResult";
+                _secondaryButton.onClick = new Button.ButtonClickedEvent();
+                _secondaryButton.onClick.AddListener(() => { if (_complete) _onSecondary?.Invoke(); });
+                if (_secondaryButton.targetGraphic != null)
+                    _secondaryButton.targetGraphic.color = new Color32(0x5B, 0x51, 0x5C, 0xFF);
+            }
+            Set(_secondaryButton.GetComponentInChildren<TMP_Text>(true), endingLabel);
+            var primary = (RectTransform)primaryButton.transform;
+            var secondary = (RectTransform)_secondaryButton.transform;
+            float width = primary.rect.width * .81f;
+            secondary.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+            secondary.anchoredPosition = primary.anchoredPosition - Vector2.right *
+                (primary.rect.width * primary.pivot.x + 10f + width * (1f - secondary.pivot.x));
+            if (articleBody != null)
+            {
+                // Both buttons share the newspaper footer. Preserve the article's left edge.
+                var body = articleBody.rectTransform;
+                float left = body.anchoredPosition.x - body.rect.width * body.pivot.x;
+                float available = secondary.anchoredPosition.x - secondary.rect.width * secondary.pivot.x - 12f - left;
+                width = Mathf.Clamp(available, 0f, body.rect.width);
+                body.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+                body.anchoredPosition = new Vector2(left + width * body.pivot.x, body.anchoredPosition.y);
+            }
+            _secondaryButton.interactable = false;
+            _secondaryButton.gameObject.SetActive(true);
         }
 
         /// <summary>밴드 포즈 프레임을 교대로 보여준다 (2프레임 애니메이션).</summary>
@@ -462,6 +506,7 @@ namespace ContextStage
                 recordsGroup.interactable = true;
             }
             if (primaryButton != null) primaryButton.interactable = true;
+            if (_secondaryButton != null) _secondaryButton.interactable = _onSecondary != null;
         }
 
         void OnPrimaryClicked()

@@ -1,0 +1,146 @@
+{
+  "track": "osaka_rain",
+  "sample": "guitarsolo_acoustic2",
+  "sourceMidi": 57,
+  "estimatedMidi": 57.274,
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 2.2,
+      "chord": "D",
+      "shift": 0
+    },
+    {
+      "start": 4.399,
+      "end": 6.049,
+      "chord": "D",
+      "shift": 0
+    },
+    {
+      "start": 8.249,
+      "end": 9.899,
+      "chord": "D",
+      "shift": 0
+    },
+    {
+      "start": 12.099,
+      "end": 13.198,
+      "chord": "D",
+      "shift": 0
+    },
+    {
+      "start": 21.997,
+      "end": 23.097,
+      "chord": "G",
+      "shift": -2
+    },
+    {
+      "start": 29.696,
+      "end": 31.346,
+      "chord": "D",
+      "shift": 0
+    },
+    {
+      "start": 31.896,
+      "end": 32.996,
+      "chord": "A",
+      "shift": 0
+    },
+    {
+      "start": 35.746,
+      "end": 36.845,
+      "chord": "A",
+      "shift": 0
+    },
+    {
+      "start": 37.395,
+      "end": 39.045,
+      "chord": "D",
+      "shift": 0
+    },
+    {
+      "start": 41.245,
+      "end": 42.345,
+      "chord": "D",
+      "shift": 0
+    },
+    {
+      "start": 43.995,
+      "end": 47.294,
+      "chord": "G",
+      "shift": -2
+    },
+    {
+      "start": 47.844,
+      "end": 50.044,
+      "chord": "G",
+      "shift": -2
+    },
+    {
+      "start": 51.694,
+      "end": 52.793,
+      "chord": "G",
+      "shift": -2
+    },
+    {
+      "start": 54.993,
+      "end": 56.643,
+      "chord": "G",
+      "shift": -2
+    },
+    {
+      "start": 57.193,
+      "end": 58.293,
+      "chord": "G",
+      "shift": -2
+    },
+    {
+      "start": 61.592,
+      "end": 62.692,
+      "chord": "A",
+      "shift": 0
+    },
+    {
+      "start": 66.542,
+      "end": 68.741,
+      "chord": "D",
+      "shift": 0
+    },
+    {
+      "start": 72.591,
+      "end": 73.691,
+      "chord": "A",
+      "shift": 0
+    },
+    {
+      "start": 77.54,
+      "end": 78.64,
+      "chord": "D",
+      "shift": 0
+    },
+    {
+      "start": 81.39,
+      "end": 83.59,
+      "chord": "D",
+      "shift": 0
+    },
+    {
+      "start": 87.439,
+      "end": 88.539,
+      "chord": "A",
+      "shift": 0
+    },
+    {
+      "start": 88.539,
+      "end": 89.639,
+      "chord": "G",
+      "shift": -2
+    },
+    {
+      "start": 95.688,
+      "end": 97.338,
+      "chord": "G",
+      "shift": -2
+    }
+  ]
+}

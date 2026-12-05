@@ -572,3 +572,7 @@ Tools/GameJamKit/Export .unitypackage
 | 2026-07-26 | Codex | `Core/GameEvents.cs` | `CardResolved`에 피버 적용 당시 관객 수와 피버 보너스 점수를 추가해, 최종 점수 누적과 HUD가 동일한 단일 카드 결과를 사용하도록 확장했다. |
 | 2026-07-26 | Claude | `UI/UIManager.cs` | `OpenOptions()` 래퍼 추가 — 타이틀 옵션 버튼에서 `Open<OptionsPopup>()`을 Button.OnClick 드롭다운에 직접 연결하기 위함(제네릭 메서드는 노출되지 않음). `OptionsPopup`은 `Assets/Scripts/UI/OptionsPopup.cs`(`ContextStage` 네임스페이스)에 있다. |
 
+# 카드 음정 실험용 오디오 연결 (2026-12-05)
+
+`AudioManager.TryGetBgmPosition`은 크로스페이드의 새 곡이 실제 재생 중일 때만 곡 위치를 돌려준다. `PlayMappedSfx`는 라이브러리에서 고른 한 클립을 선택적으로 교체한다. 기존 버스, 볼륨, 쿨다운과 속마음 감쇠는 그대로 쓴다. 일반 `Sound.Play`와 BGM에는 음정 처리를 하지 않는다.
+

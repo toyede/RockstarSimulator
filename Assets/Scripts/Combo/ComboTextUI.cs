@@ -27,6 +27,9 @@ namespace ContextStage
         [SerializeField] private LegacyText feverValueText;
         [SerializeField] private HudNumberFeedback numberFeedback;
         int _displayedFeverSecond = -1;
+        public RectTransform FeverGuideAnchor => feverProgressText != null
+            ? feverProgressText.rectTransform : (RectTransform)transform;
+
         bool Compact => comboValueText != null && feverProgressText != null;
 
         [Header("Presentation")]
@@ -292,7 +295,7 @@ namespace ContextStage
             _displayedFeverSecond = active ? Mathf.CeilToInt(FeverSystem.Instance.Remaining) : -1;
             if (feverValueText != null)
             {
-                feverProgressText.text = active ? "FEVER!" : "FEVER까지";
+                feverProgressText.text = active ? "FEVER!" : GameLanguage.Pick("FEVER까지", "TO FEVER");
                 feverValueText.text = active
                     ? $"{_displayedFeverSecond}s"
                     : $"{Mathf.Max(0, _currentCombo) % interval}/{interval}";
@@ -302,7 +305,7 @@ namespace ContextStage
             string yellow = ColorUtility.ToHtmlStringRGB(normalColor);
             feverProgressText.text = active
                 ? $"FEVER! <color=#{yellow}>{_displayedFeverSecond}s</color>"
-                : $"FEVER까지 <color=#{yellow}>{Mathf.Max(0, _currentCombo) % interval}/{interval}</color>";
+                : GameLanguage.Pick("FEVER까지", "TO FEVER") + $" <color=#{yellow}>{Mathf.Max(0, _currentCombo) % interval}/{interval}</color>";
         }
 
         void OnGameStateChanged(GameStateChanged e)

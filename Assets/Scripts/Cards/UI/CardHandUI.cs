@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using GameJamKit;
 using UnityEngine;
@@ -92,6 +93,8 @@ namespace ContextStage
             _timerUI = FindFirstObjectByType<PerformanceTimerUI>();
             EventBus.Subscribe<GameStateChanged>(OnVisualStateChanged);
             EventBus.Subscribe<HandChanged>(OnHandChanged);
+            TutorialFlow.StepChanged += RefreshBasicHint;
+            RefreshBasicHint();
             // CardSelected 는 HandChanged 보다 먼저 발행된다. 그 사이에 사용된 카드 뷰를
             // 손패 목록에서 빼내야 Refresh 가 그것을 곧바로 풀에 반납하지 않는다.
             EventBus.Subscribe<CardSelected>(OnCardSelected);
@@ -117,6 +120,7 @@ namespace ContextStage
             _pendingHandVisual = CardAugmentVisual.None;
             if (_augmentVfx != null) _augmentVfx.Clear();
             EventBus.Unsubscribe<HandChanged>(OnHandChanged);
+            TutorialFlow.StepChanged -= RefreshBasicHint;
             EventBus.Unsubscribe<CardSelected>(OnCardSelected);
             EventBus.Unsubscribe<HandCardDiscarded>(OnHandCardDiscarded);
             EventBus.Unsubscribe<FeverStateChanged>(OnFeverStateChanged);
@@ -124,6 +128,11 @@ namespace ContextStage
             ReleaseDissolvingViews();
             ReleaseViews();
             ResetHandSpacing();
+        }
+
+        void RefreshBasicHint()
+        {
+            if (hintText != null) hintText.enabled = !TutorialFlow.IsOpeningCardStep;
         }
 
         void OnHandChanged(HandChanged _)
@@ -353,7 +362,11 @@ namespace ContextStage
 
             // 연출 중에 다시 잡히지 않도록 입력만 끈다. 오브젝트는 그대로 살려둔다.
             var dragHandler = go.GetComponent<CardDragHandler>();
+            bool fly = dragHandler != null && dragHandler.IsTapPlay;
+            Vector2? targetScreen = fly ? dragHandler.TapTargetScreen : null;
             if (dragHandler != null) dragHandler.enabled = false;
+            var group = go.GetComponent<CanvasGroup>();
+            if (group != null) group.blocksRaycasts = false;
 
             var effect = go.GetComponent<CardDissolveEffect>();
             if (effect == null) effect = go.AddComponent<CardDissolveEffect>();
@@ -362,6 +375,26 @@ namespace ContextStage
             view.PlayUpgradeUseFlash();
             effect.SetEdgeColor(visual == CardAugmentVisual.None ? EdgeColorFor(judgement) : AugmentCardVFX.Gold);
             effect.PlayDissolve(() => ReleaseDissolvedView(view), visual);
+            if (fly && dragLayer != null) StartCoroutine(FlickUp(view, targetScreen));
+        }
+
+        IEnumerator FlickUp(CardSlotUI view, Vector2? targetScreen)
+        {
+            var rect = (RectTransform)view.transform;
+            Vector3 from = rect.position;
+            Vector3 to = from + dragLayer.TransformVector(new Vector3(0, 82, 0));
+            if (targetScreen.HasValue)
+            {
+                var canvas = dragLayer.GetComponentInParent<Canvas>().rootCanvas;
+                if (RectTransformUtility.ScreenPointToWorldPointInRectangle(dragLayer, targetScreen.Value,
+                    canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera, out var target)) to = target;
+            }
+            for (float time=0; time < .13f && view != null && _dissolvingViews.Contains(view); time+=Time.unscaledDeltaTime)
+            {
+                float t = Mathf.Clamp01(time/.12f);
+                rect.position = Vector3.LerpUnclamped(from, to, 1f-(1f-t)*(1f-t));
+                yield return null;
+            }
         }
 
         Color EdgeColorFor(HypeJudgement judgement)
@@ -459,7 +492,7 @@ namespace ContextStage
             if (hintText != null)
             {
                 hintText.text = system.HandCount > 0
-                    ? GameLanguage.Pick("카드를 위로 드래그해 사용", "Drag a card up to play it")
+                    ? GameLanguage.Pick("클릭 또는 위로 드래그해 사용", "Click a card or drag it up")
                     : GameLanguage.Pick("카드를 준비하는 중", "Preparing cards...");
             }
 

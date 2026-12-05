@@ -50,8 +50,10 @@ namespace ContextStage
             public float Sum, Min = float.PositiveInfinity, Max = float.NegativeInfinity;
             public int Count;
             public float StartedAt;
+            public readonly List<Rect> NumberSlots = new List<Rect>(12);
         }
         ReactionGroup _reactionGroup = new ReactionGroup();
+        ReactionGroup _lastResolvedGroup;
 
         public void PlayRainProtection()
         {
@@ -59,7 +61,11 @@ namespace ContextStage
                 if (actor != null) actor.ReactionVFX.PlayProtection();
         }
         // CardResolved는 개별 AudienceCardReacted가 모두 발행된 뒤 온다.
-        void OnGestureCardResolved(CardResolved e) => _reactionGroup = new ReactionGroup();
+        void OnGestureCardResolved(CardResolved e)
+        {
+            _lastResolvedGroup = _reactionGroup;
+            _reactionGroup = new ReactionGroup();
+        }
         void OnBossFanArrival(BossFanMoved e)
         {
             if (e.ToRival || e.Count <= 0) return;
@@ -169,6 +175,7 @@ namespace ContextStage
                 OnCrisisDepartureStarted);
             EventBus.Subscribe<AudienceCrisisDepartureEnded>(
                 OnCrisisDepartureEnded);
+            if (_started) SynchronizeFromRoster();
         }
 
         void Start()
@@ -206,9 +213,8 @@ namespace ContextStage
                 OnCrisisDepartureEnded);
             ReleaseAllImmediate();
             _deferRelayout = false;
-            _revealAllPreferences = false;
-            _preferenceRevealConfig = null;
-            _started = false;
+            _lastResolvedGroup = null;
+            _reactionGroup = new ReactionGroup();
         }
 
         public void SynchronizeFromRoster()
@@ -265,16 +271,19 @@ namespace ContextStage
         IEnumerator PlayReactionAfterDelay(AudienceCardReacted reaction, ReactionGroup group)
         {
             if (cardReactionPresentationDelay > 0f)
-                yield return new WaitForSecondsRealtime(
+                yield return new WaitForSeconds(
                     cardReactionPresentationDelay);
 
-            if (FeverSystem.HasInstance && FeverSystem.Instance.IsActive)
+            if (!GameManager.HasInstance || !GameManager.Instance.IsPlaying ||
+                (cardReactionPresentationDelay > 0f && group != _lastResolvedGroup))
                 yield break;
             if (_actors.TryGetValue(
                     reaction.Current.Id,
                     out AudienceMemberActor actor) &&
                 actor != null)
             {
+                PlaceReactionNumber(actor, group.NumberSlots,
+                    actor.ReactionPopup != null && actor.ReactionPopup.IsStrongPositive(reaction.ReactionValue));
                 actor.PlayReaction(
                     reaction.ReactionValue,
                     reaction.EngagementDelta);
@@ -291,20 +300,58 @@ namespace ContextStage
             int scorePerAudience = e.BonusScore / e.AudienceCount;
             if (scorePerAudience <= 0) return;
 
-            StartCoroutine(PlayFeverBonusAfterDelay(scorePerAudience));
+            var audience = new List<AudienceId>(_order);
+            StartCoroutine(PlayFeverBonusAfterDelay(scorePerAudience, audience));
         }
 
-        IEnumerator PlayFeverBonusAfterDelay(int scorePerAudience)
+        IEnumerator PlayFeverBonusAfterDelay(int scorePerAudience, List<AudienceId> recipients)
         {
             if (cardReactionPresentationDelay > 0f)
-                yield return new WaitForSecondsRealtime(
+                yield return new WaitForSeconds(
                     cardReactionPresentationDelay);
 
-            foreach (AudienceMemberActor actor in _actors.Values)
+            if (!GameManager.HasInstance || !GameManager.Instance.IsPlaying) yield break;
+            var occupied = new List<Rect>(recipients.Count);
+            foreach (var id in recipients)
             {
-                if (actor != null && actor.IsBound)
+                if (_actors.TryGetValue(id, out var actor) && actor != null && actor.IsBound)
+                {
+                    PlaceReactionNumber(actor, occupied);
                     actor.PlayFeverBonus(scorePerAudience);
+                }
             }
+        }
+
+        // Reserve nearby screen-space lanes per card. Never move an actor or its hit area.
+        void PlaceReactionNumber(AudienceMemberActor actor, List<Rect> occupied, bool hasCaption = false)
+        {
+            var popup = actor.ReactionPopup;
+            if (_layoutCamera == null || popup == null) return;
+            Vector3 from = _layoutCamera.WorldToViewportPoint(popup.RestWorldPosition);
+            if (from.z <= 0) return;
+            float w = (hasCaption ? .14f : .084f) / Mathf.Max(1f, _layoutCamera.aspect);
+            float h = hasCaption ? .078f : .048f;
+            Vector2 best = default;
+            float bestPenalty = float.MaxValue;
+            for (int i = 0; i < 25; i++)
+            {
+                int column = i % 5;
+                float dx = column == 0 ? 0 : ((column + 1) / 2) * (column % 2 == 1 ? -1 : 1);
+                int row = i / 5;
+                float dy = row == 0 ? 0 : ((row + 1) / 2) * (row % 2 == 1 ? 1 : -1);
+                var pos = new Vector2(Mathf.Clamp(from.x + dx * w, w, 1f - w),
+                                      Mathf.Clamp(from.y + dy * h, .14f, .93f - h));
+                var slot = new Rect(pos.x - w * .5f, pos.y - h * .5f, w, h);
+                // Keep the top corners free for the clock, rank, score and combo HUD.
+                float penalty = ((Vector2)from - pos).sqrMagnitude;
+                if (slot.yMax > .64f && slot.xMax > .73f || slot.yMax > .78f && slot.xMin < .16f) penalty += 2f;
+                foreach (Rect other in occupied) if (slot.Overlaps(other)) penalty += 1f;
+                if (penalty >= bestPenalty) continue;
+                bestPenalty = penalty; best = pos;
+                if (penalty < .000001f) break;
+            }
+            occupied.Add(new Rect(best.x - w * .5f, best.y - h * .5f, w, h));
+            popup.SetLaneWorldPosition(_layoutCamera.ViewportToWorldPoint(new Vector3(best.x, best.y, from.z)));
         }
 
         void OnAudienceDeparted(AudienceDeparted e)
@@ -522,7 +569,11 @@ namespace ContextStage
 
         void OnPresentationState(GameStateChanged e)
         {
-            if (e.Current == GameState.Ready || e.Current == GameState.GameOver) ReleaseDeparting();
+            if (e.Current != GameState.Ready && e.Current != GameState.GameOver) return;
+            StopAllCoroutines();
+            _lastResolvedGroup = null;
+            _reactionGroup = new ReactionGroup();
+            ReleaseDeparting();
         }
 
         void ReleaseDeparting()

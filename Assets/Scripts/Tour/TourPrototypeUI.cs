@@ -40,6 +40,7 @@ namespace ContextStage
         TourMapView _mapView;
         TourMapScreen _mapScreen;
         Button _mapOwnedButton;
+        Button _guideEntry;
         bool _dialoguePlaying;
         string _travelKey = string.Empty;
 
@@ -84,6 +85,7 @@ namespace ContextStage
             _augmentCoordinator?.Unbind();
             if (_augmentPopup != null) _augmentPopup.HideOwnedModal();
             if (_mapOwnedButton != null) _mapOwnedButton.gameObject.SetActive(false);
+            if (_guideEntry != null) _guideEntry.gameObject.SetActive(false);
             if (_mapScreen != null) _mapScreen.Hide();
             if (_mapView != null) _mapView.Hide();
             if (_endingSummary != null) _endingSummary.Hide();
@@ -113,6 +115,8 @@ namespace ContextStage
             _background = TourPrototypeUIFactory.CreateFullscreenImage(
                 canvas.transform,
                 new Color32(0x16, 0x12, 0x1C, 0xFF));
+            _guideEntry = PerformanceFieldGuide.MakeEntry(canvas.transform, CompendiumOrigin.TourMap);
+            _guideEntry.gameObject.SetActive(false);
 
             // 씬 배치 맵 (Tools/Tour/Setup Tour Map Scene). 없으면 아래 TourMapScreen 을 쓴다
             if (preferSceneTourMap)
@@ -284,7 +288,22 @@ namespace ContextStage
         }
 
         // 노드를 누른 뒤 도착 연출이 끝날 때까지도 Map 단계이므로 IsBusy를 함께 확인한다.
-        void LateUpdate() => RefreshMapOwnedButton();
+        void LateUpdate()
+        {
+            RefreshMapOwnedButton();
+            if (_guideEntry == null) return;
+            bool visible = _manager?.CurrentRun?.phase == RunPhase.Map &&
+                (_mapView == null || !_mapView.IsBusy) && (_augmentPopup == null || !_augmentPopup.IsOwnedModalOpen) &&
+                !CompendiumState.IsOpen && !SceneLoader.IsLoading && !(UIManager.HasInstance && UIManager.Instance.AnyPopupOpen);
+            if (_guideEntry.gameObject.activeSelf != visible)
+            {
+                _guideEntry.gameObject.SetActive(visible);
+                if (visible) _guideEntry.transform.SetAsLastSibling();
+            }
+            if (!visible) return;
+            if (PerformanceFieldGuide.EscapePressed && CompendiumState.LastToggleFrame != Time.frameCount)
+                PerformanceFieldGuide.Open(CompendiumOrigin.TourMap);
+        }
 
         static void StopMenuBgm()
         {
