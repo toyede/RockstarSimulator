@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using GameJamKit;
 using UnityEngine;
@@ -10,19 +11,29 @@ namespace ContextStage
         public bool IsRunning { get; }
     }
 
-    /// <summary>Stage 1 teaches during the real show. Stage 2 owns an isolated three-request rehearsal.</summary>
+    /// <summary>
+    /// Stage 1: 정해진 관객·손패로 한 단계씩 시연하는 리허설. Stage 2: 특별 관객 세 요청 실습.
+    /// 리허설이 끝나거나 건너뛰면 막을 내렸다 올리며 본 공연을 처음부터 시작한다.
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class TutorialFlow : MonoBehaviour
     {
         static string L(string ko, string en) => GameLanguage.Pick(ko, en);
-        enum Phase { Idle, FirstCard, CrowdResponse, BuildFever, FirstFever, SpecialIntro, SpecialUse, SpecialExplain }
+        enum Phase
+        {
+            Idle,
+            FirstCard, Discovered, OutfitRead, MoodRead, Preview, PreviewPlay, FirstHeat, ComboFever, FeverPlay,
+            Graduation, SpecialUse, SpecialExplain
+        }
         public const string TutorialDoneKey = "tutorial_done";
         public const string SpecialTutorialDoneKey = "tutorial_special_done";
-        bool _specialLesson;
-        int _specialLessonIndex;
-        TutorialDragGuideUI _dragGuide;
-        System.Func<int, bool> _previousUseFilter;
-        System.Func<int, SpecialCardRequest, bool> _previousRequestFilter;
+        const float SpecialExplainSeconds = 2.5f;
+        const float PreviewUnlockFallbackSeconds = 15f;
+        const float StartRetrySeconds = 3f;
+        const float HeatFallbackMargin = 10f;
+
+        static TutorialFlow s_active;
+
         [Header("연결")]
         [SerializeField, Tooltip("표시 담당. 비워두면 씬에서 찾는다")]
         TutorialOverlayUI overlay;
@@ -31,49 +42,74 @@ namespace ContextStage
         [SerializeField, Tooltip("첫 공연 시작 시 자동 실행 (완료 기록이 있으면 안 뜬다)")]
         bool autoRunOnFirstPlay = true;
 
-        [SerializeField, Tooltip("공연 시작 후 튜토리얼이 뜨기까지의 여유(초). 시스템 초기화 대기")]
+        [SerializeField, Tooltip("Stage 2 실습이 뜨기까지의 여유(초). 시스템 초기화 대기")]
         float startDelay = 0.6f;
 
         [SerializeField, Tooltip(
             "투어에서는 Stage 1 기본 교육과 Stage 2 특별 관객 교육만 실행한다")]
         bool skipDuringTourStage = true;
 
-        [Header("관객 몰입도 프리셋 (0~100)")]
+        [Header("Stage 2 관객 몰입도 프리셋 (0~100)")]
         [SerializeField, Tooltip("지루(Calm) 상태로 만들 값")] float calmEngagement = 16f;
         [SerializeField, Tooltip("튜토리얼 기본 관객 값. 하(Calm)이면서 경고 바 기준보다 높게 둔다")] float middleEngagement = 40f;
         [SerializeField, Tooltip("흥분(Excited) 상태로 만들 값")] float excitedEngagement = 88f;
+
+        [SerializeField, Tooltip("에디터·개발 빌드에서는 완료 기록과 상관없이 Stage 1/2의 해당 교육을 띄운다")]
+        bool forceInDebugBuilds = true;
+
         public static bool IsRunning { get; private set; }
-        public static bool IsOutfitFocusActive => IsRunning &&
-            (CurrentStepId == nameof(Phase.FirstCard) || CurrentStepId == nameof(Phase.CrowdResponse) || CurrentStepId == nameof(Phase.BuildFever));
-        public static bool IsOpeningCardStep => IsRunning && CurrentStepId == nameof(Phase.FirstCard);
+        public static bool IsOutfitFocusActive => IsRunning && s_active != null &&
+            s_active._phase >= Phase.FirstCard && s_active._phase <= Phase.ComboFever;
         public enum StepAction { None, Click, PlayCard, Inspect }
         public static StepAction CurrentAction { get; private set; }
         public static string CurrentStepId { get; private set; } = "Idle";
         public static event System.Action StepChanged;
+        public static bool SuppressForTests;
+
         Phase _phase;
         float _phaseTimer;
-        float _pendingStartAt = -1f;
-        bool _hasStartedThisScene, _holdingOpening, _previousTimer, _previousDecay, _previousArrivals, _previousEngagement;
-        bool _hoverHintShown;
-        int _strongestReaction;
-        AudienceId _reactedId;
-        AudienceMemberActor _reactedActor;
-        string _blockedHint = "";
+        float _pendingStartAt = -1f, _pendingGiveUpAt;
+        bool _hasStartedThisScene, _replayRequested, _restarting, _controlHeld;
+        bool _previousTimer, _previousDecay, _previousArrivals, _previousEngagement, _previousDepartures;
+        Coroutine _restartRoutine;
+
+        TutorialDragGuideUI _dragGuide;
+        System.Func<int, bool> _previousUseFilter;
+        System.Func<int, SpecialCardRequest, bool> _previousRequestFilter;
         NearbyConcertCrisisDirector _crisis;
         bool _crisisWasEnabled;
         AudienceRosterPresenter _presenter;
-        AudiencePreferenceHoverController _hoverController;
+        AudienceReactionPreview _reactionPreview;
+
+        // ---- Stage 1 리허설 ----
+        FirstStageTutorialScript _script;
+        readonly List<CardDefinition> _scriptHand = new List<CardDefinition>(5);
+        readonly Dictionary<string, CardDefinition> _cardCache = new Dictionary<string, CardDefinition>();
+        bool _handPending, _inCardResolve, _continueArmed;
+        float _previewSeenFor;
+        int _stepPlays, _moodBeat;
+        bool _moodSpotPending;
+        AudienceId _targetId, _heatedId, _discoveredId, _excitedId;
+        readonly List<AudienceMemberActor> _spotActors = new List<AudienceMemberActor>(5);
+
+        // ---- Stage 2 실습 ----
+        bool _specialLesson;
+        int _specialLessonIndex;
+
         void Awake()
         {
             if (overlay == null) overlay = FindFirstObjectByType<TutorialOverlayUI>(FindObjectsInactive.Include);
+            _script = FirstStageTutorialScript.Load();
         }
 
         void OnEnable()
         {
+            s_active = this;
             EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
             EventBus.Subscribe<CardResolved>(OnCardResolved);
             EventBus.Subscribe<FeverStateChanged>(OnFeverChanged);
-            EventBus.Subscribe<AudienceCardReacted>(OnFanReacted);
+            EventBus.Subscribe<AudienceStateChanged>(OnFanStateChanged);
+            EventBus.Subscribe<AudiencePreferenceDiscovered>(OnDiscovered);
             CardInput.UseBlocked += OnCardBlocked;
 
             if (overlay != null)
@@ -85,11 +121,13 @@ namespace ContextStage
 
         void OnDisable()
         {
+            if (s_active == this) s_active = null;
             _pendingStartAt = -1f;
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
             EventBus.Unsubscribe<CardResolved>(OnCardResolved);
             EventBus.Unsubscribe<FeverStateChanged>(OnFeverChanged);
-            EventBus.Unsubscribe<AudienceCardReacted>(OnFanReacted);
+            EventBus.Unsubscribe<AudienceStateChanged>(OnFanStateChanged);
+            EventBus.Unsubscribe<AudiencePreferenceDiscovered>(OnDiscovered);
             CardInput.UseBlocked -= OnCardBlocked;
 
             if (overlay != null)
@@ -98,6 +136,13 @@ namespace ContextStage
                 overlay.SkipClicked -= SkipTutorial;
             }
 
+            if (_restartRoutine != null)
+            {
+                StopCoroutine(_restartRoutine);
+                _restartRoutine = null;
+                if (overlay != null) overlay.HideCurtain();
+            }
+            _restarting = false;
             if (IsRunning)
             {
                 PlaytestMetrics.EndTutorial("abandoned");
@@ -107,48 +152,57 @@ namespace ContextStage
 
         void Update()
         {
-            if (_pendingStartAt >= 0f && Time.unscaledTime >= _pendingStartAt && GameManager.HasInstance && GameManager.Instance.IsPlaying)
+            if (_pendingStartAt >= 0f && Time.unscaledTime >= _pendingStartAt &&
+                GameManager.HasInstance && GameManager.Instance.IsPlaying)
             {
-                _pendingStartAt = -1;
-                StartTutorial();
+                // 관객·손패가 아직 준비되지 않았으면 잠깐 다시 시도한다.
+                if (StartGuide() || Time.unscaledTime >= _pendingGiveUpAt) _pendingStartAt = -1f;
             }
-            if (!IsRunning || _specialLesson || !GameManager.HasInstance || !GameManager.Instance.IsPlaying) return;
-            _phaseTimer += Time.deltaTime;
-            if (_phase == Phase.BuildFever)
+            if (!IsRunning || _restarting || !GameManager.HasInstance || !GameManager.Instance.IsPlaying) return;
+            _phaseTimer += Time.unscaledDeltaTime;
+            switch (_phase)
             {
-                if (_hoverController != null && _hoverController.RevealedActor != null)
-                {
-                    _hoverHintShown = true;
-                    _dragGuide.Hide();
-                }
-                else if (!_hoverHintShown && _phaseTimer >= 5f)
-                {
-                    _hoverHintShown = true;
-                    if (_reactedActor != null)
-                        _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Inspect,
-                            L("궁금하면 관객 위에 마우스를 올려보세요.", "Curious? Hover over a fan."), _reactedActor);
-                }
-                else if (_phaseTimer >= 9f) _dragGuide.Hide();
+                case Phase.Discovered:
+                    if (_phaseTimer >= _script.DiscoveredSeconds) EnterOutfitRead();
+                    break;
+                case Phase.MoodRead:
+                    UpdateMoodBeats();
+                    break;
+                case Phase.Preview:
+                    UpdatePreviewGate();
+                    break;
+                case Phase.SpecialExplain:
+                    if (_phaseTimer >= SpecialExplainSeconds) AdvanceSpecialLesson();
+                    break;
             }
         }
-        public static bool SuppressForTests;
 
-        [SerializeField, Tooltip("에디터·개발 빌드에서는 완료 기록과 상관없이 Stage 1/2의 해당 교육을 띄운다")]
-        bool forceInDebugBuilds = true;
+        // 카드를 낸 뒤 손패 보충(무작위 카드)이 끝난 다음에 대본 손패로 되돌린다. 렌더 전에 바뀌므로 깜빡이지 않는다.
+        void LateUpdate()
+        {
+            if (!_handPending) return;
+            _handPending = false;
+            if (IsRunning && CardSystem.HasInstance) CardSystem.Instance.SetHand(_scriptHand);
+        }
 
         /// <summary>
         /// Stage 1 기본 교육 / Stage 2 특별 관객 교육의 독립적인 완료 기록을 확인한다.
         /// 에디터·개발 빌드는 forceInDebugBuilds 로 항상. 투어 밖(Main 직접 실행)은 예전처럼 매번.
+        /// 이 씬의 첫 공연 시작 때 튜토리얼이 자동으로 뜨는지. 시작 연출 순서 판단용.
         /// </summary>
-        /// <summary>이 씬의 첫 공연 시작 때 튜토리얼이 자동으로 뜨는지. 시작 연출 순서 판단용.</summary>
         public bool WillAutoRunOnStart =>
             autoRunOnFirstPlay && !SuppressForTests && !_hasStartedThisScene && ShouldAutoRunInTour();
+
+        static bool IsTutorialStage(StageDefinition stage) =>
+            stage == null || stage.StageId == "stage_01" || stage.StageId == "stage_02";
+
+        static bool IsSpecialStage => StageRuntimeDirector.CurrentStage?.StageId == "stage_02";
 
         bool ShouldAutoRunInTour()
         {
             StageDefinition stage = StageRuntimeDirector.CurrentStage;
             if (stage == null) return true; // 투어가 아니다
-            if (stage.StageId != "stage_01" && stage.StageId != "stage_02") return false;
+            if (!IsTutorialStage(stage)) return false;
 
             bool force = false;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -158,101 +212,89 @@ namespace ContextStage
                 stage.StageId == "stage_02" ? SpecialTutorialDoneKey : TutorialDoneKey, false);
         }
 
+        // ---------------- 다시 보기 (일시정지 메뉴) ----------------
+
+        /// <summary>지금 이 스테이지의 튜토리얼을 다시 볼 수 있는지. Stage 1·2(또는 투어 밖)에서만.</summary>
+        public static bool CanReplay => s_active != null && s_active.CanReplayHere;
+
+        bool CanReplayHere =>
+            isActiveAndEnabled && overlay != null && !_restarting && GameManager.HasInstance &&
+            (GameManager.Instance.State == GameState.Playing || GameManager.Instance.State == GameState.Paused) &&
+            IsTutorialStage(StageRuntimeDirector.CurrentStage);
+
+        /// <summary>막을 내리고 공연을 처음부터 다시 시작해 이 스테이지의 튜토리얼을 다시 띄운다.</summary>
+        public static bool RequestReplay()
+        {
+            if (!CanReplay) return false;
+            if (IsRunning) PlaytestMetrics.EndTutorial("abandoned");
+            s_active._restartRoutine = s_active.StartCoroutine(s_active.CurtainRestart(true));
+            return true;
+        }
+
         void OnGameStateChanged(GameStateChanged e)
         {
             if (e.Current == GameState.Ready || e.Current == GameState.GameOver)
             {
                 _pendingStartAt = -1;
-                if (IsRunning) EndTutorial(_phase == Phase.FirstFever, false);
+                if (IsRunning && !_restarting) EndTutorial(false, false);
             }
-            else if (e.Previous == GameState.Ready && e.Current == GameState.Playing && WillAutoRunOnStart)
-                _pendingStartAt = Time.unscaledTime + (StageRuntimeDirector.CurrentStage?.StageId == "stage_02" ? startDelay : 0f);
+            else if (e.Previous == GameState.Ready && e.Current == GameState.Playing &&
+                     (_replayRequested || WillAutoRunOnStart))
+            {
+                _pendingStartAt = Time.unscaledTime + (IsSpecialStage ? startDelay : 0f);
+                _pendingGiveUpAt = _pendingStartAt + StartRetrySeconds;
+            }
         }
 
-        public void StartTutorial() => StartGuide(false);
+        public void StartTutorial() => StartGuide();
 
-        void StartGuide(bool cardAlreadyPlayed)
+        bool StartGuide()
         {
             if (IsRunning || overlay == null || !GameManager.HasInstance || !GameManager.Instance.IsPlaying ||
-                !AudienceRosterSystem.HasInstance || !AudienceRosterSystem.Instance.IsConfigured) return;
-            _pendingStartAt = -1;
-            _specialLesson = StageRuntimeDirector.CurrentStage?.StageId == "stage_02";
-            IsRunning = true;
+                !AudienceRosterSystem.HasInstance || !AudienceRosterSystem.Instance.IsConfigured ||
+                !CardSystem.HasInstance) return false;
+            _specialLesson = IsSpecialStage;
+            _pendingStartAt = -1f;
+            _replayRequested = false;
             _hasStartedThisScene = true;
-            _hoverHintShown = false;
-            if (!cardAlreadyPlayed) { _strongestReaction = int.MinValue; _reactedId = default; }
-            _reactedActor = null;
+            if (!_specialLesson && !ResolveScript())
+            {
+                Debug.LogWarning("[Tutorial] 1스테이지 리허설 카드 구성을 확인하세요. 튜토리얼 없이 공연을 진행합니다.");
+                return true;
+            }
+
+            IsRunning = true;
             _presenter = FindFirstObjectByType<AudienceRosterPresenter>();
-            _hoverController = FindFirstObjectByType<AudiencePreferenceHoverController>();
-            if (_dragGuide == null) _dragGuide = overlay.gameObject.GetComponent<TutorialDragGuideUI>() ??
-                overlay.gameObject.AddComponent<TutorialDragGuideUI>();
+            _reactionPreview = FindFirstObjectByType<AudienceReactionPreview>();
+            if (_dragGuide == null)
+            {
+                _dragGuide = overlay.GetComponent<TutorialDragGuideUI>();
+                if (_dragGuide == null) _dragGuide = overlay.gameObject.AddComponent<TutorialDragGuideUI>();
+            }
             PlaytestMetrics.StartTutorial(_specialLesson ? "stage_02" : "stage_01");
             EventBus.Raise(new TutorialPlaybackChanged(true));
-            overlay.SetSkipVisible(true);
-            if (_specialLesson) { TakeControl(); EnterSpecialIntro(); return; }
+            TakeControl();
             overlay.HideAll();
             overlay.SetSkipVisible(true);
-            SetPhase(Phase.FirstCard);
-            if (cardAlreadyPlayed) return;
-            HoldOpening();
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.FirstCard,
-                L("카드를 톡! 또는 위로 드래그", "Tap a card or drag it up."));
+            overlay.SetRehearsal(true);
+            if (_specialLesson) EnterGraduation();
+            else StartRehearsal();
+            return true;
         }
 
-        void HoldOpening()
-        {
-            var roster = AudienceRosterSystem.Instance;
-            _previousTimer = PerformanceTimer.IsPaused;
-            _previousDecay = Hype.IsDecayPaused;
-            _previousArrivals = roster.SuppressNaturalArrivals;
-            _previousEngagement = roster.SuppressEngagementDecay;
-            _holdingOpening = true;
-            PerformanceTimer.SetPaused(true);
-            Hype.SetDecayPaused(true);
-            roster.SuppressNaturalArrivals = roster.SuppressEngagementDecay = true;
-            // The first hand is the lesson: any performance card should elicit real applause.
-            // Keep good cards and utility cards, and never alter the roster or the judgement.
-            if (!CardSystem.HasInstance || roster.Count == 0) return;
-            var cards = CardSystem.Instance;
-            if (cards.Config == null || cards.HandCount == 0) return;
-            var openers = new List<CardDefinition>();
-            foreach (var entry in cards.Config.CardPool)
-            {
-                if (entry == null || !entry.IsUsable || entry.Prefab.Role != CardRole.Normal) continue;
-                int score = TutorialDragGuideUI.OpeningResponse(entry.Prefab);
-                if (score > 0 && !openers.Contains(entry.Prefab)) openers.Add(entry.Prefab);
-            }
-            if (openers.Count == 0) return;
-            var opening = new List<CardDefinition>(cards.Hand);
-            int replaced = 0;
-            bool hasPerformance = false;
-            for (int i = 0; i < opening.Count; i++)
-            {
-                if (opening[i] == null || opening[i].Role == CardRole.Utility) continue;
-                hasPerformance = true;
-                if (TutorialDragGuideUI.OpeningResponse(opening[i]) <= 0)
-                    opening[i] = openers[replaced++ % openers.Count];
-            }
-            if (!hasPerformance) { opening[0] = openers[0]; replaced++; }
-            if (replaced > 0) cards.SetHand(opening);
-        }
+        public void SkipTutorial() => EndTutorial(true, true, true);
 
-        void ReleaseOpening()
-        {
-            if (!_holdingOpening) return;
-            _holdingOpening = false;
-            PerformanceTimer.SetPaused(_previousTimer);
-            Hype.SetDecayPaused(_previousDecay);
-            if (!AudienceRosterSystem.HasInstance) return;
-            AudienceRosterSystem.Instance.SuppressNaturalArrivals = _previousArrivals;
-            AudienceRosterSystem.Instance.SuppressEngagementDecay = _previousEngagement;
-        }
-
-        public void SkipTutorial() => EndTutorial(true, _specialLesson, true);
         void TakeControl()
         {
             var roster = AudienceRosterSystem.Instance;
+            _previousArrivals = roster.SuppressNaturalArrivals;
+            _previousEngagement = roster.SuppressEngagementDecay;
+            _previousDepartures = roster.SuppressDepartures;
+            _previousTimer = PerformanceTimer.IsPaused;
+            _previousDecay = Hype.IsDecayPaused;
             roster.SuppressNaturalArrivals = true;
+            roster.SuppressEngagementDecay = true;
+            roster.SuppressDepartures = true;
             Hype.SetDecayPaused(true);
             PerformanceTimer.SetPaused(true);
             if (SpecialAudienceManager.HasInstance) SpecialAudienceManager.Instance.StopSystem();
@@ -266,69 +308,164 @@ namespace ContextStage
             _crisisWasEnabled = _crisis != null && _crisis.enabled;
             if (_crisis != null) _crisis.enabled = false;
 
-            _presenter = FindFirstObjectByType<AudienceRosterPresenter>();
-            _hoverController = FindFirstObjectByType<AudiencePreferenceHoverController>();
-
-            roster.SuppressEngagementDecay = true;
-
             _previousUseFilter = CardInput.UseFilter;
             _previousRequestFilter = CardInput.RequestFilter;
             CardInput.UseFilter = FilterCard;
             CardInput.RequestFilter = FilterRequest;
-
-            overlay?.SetSkipVisible(true);
+            _controlHeld = true;
         }
 
         void ReleaseControl()
         {
-            ReleaseOpening();
             IsRunning = false;
-            if (_specialLesson)
+            _handPending = false;
+            if (_controlHeld)
             {
+                _controlHeld = false;
                 if (AudienceRosterSystem.HasInstance)
                 {
-                    AudienceRosterSystem.Instance.SuppressNaturalArrivals = false;
-                    AudienceRosterSystem.Instance.SuppressEngagementDecay = false;
+                    var roster = AudienceRosterSystem.Instance;
+                    roster.ClearMoodLocks();
+                    roster.SuppressNaturalArrivals = _previousArrivals;
+                    roster.SuppressEngagementDecay = _previousEngagement;
+                    roster.SuppressDepartures = _previousDepartures;
                 }
-                Hype.SetDecayPaused(false);
-                PerformanceTimer.SetPaused(false);
+                Hype.SetDecayPaused(_previousDecay);
+                PerformanceTimer.SetPaused(_previousTimer);
                 if (_crisis != null) _crisis.enabled = _crisisWasEnabled;
-                if (SpecialAudienceManager.HasInstance) SpecialAudienceManager.Instance.StopSystem();
+                if (SpecialAudienceManager.HasInstance)
+                {
+                    SpecialAudienceManager.Instance.SetTutorialHold(false);
+                    SpecialAudienceManager.Instance.StopSystem();
+                }
                 if (FeverSystem.HasInstance)
                 {
+                    FeverSystem.Instance.SetTutorialHold(false);
                     FeverSystem.Instance.CancelFever();
                     FeverSystem.Instance.SetAutomaticTriggerEnabled(true);
                 }
                 if (CardInput.UseFilter == FilterCard) CardInput.UseFilter = _previousUseFilter;
                 if (CardInput.RequestFilter == FilterRequest) CardInput.RequestFilter = _previousRequestFilter;
             }
-            _dragGuide?.Hide();
-            overlay?.SetSpecialLessonLayout(false);
-            overlay?.HideAll();
-            overlay?.SetSkipVisible(false);
+            if (_dragGuide != null) _dragGuide.Hide();
+            if (overlay != null)
+            {
+                overlay.HideAll();
+                overlay.SetSkipVisible(false);
+                overlay.SetRehearsal(false);
+            }
             SetPhase(Phase.Idle);
             EventBus.Raise(new TutorialPlaybackChanged(false));
         }
+
         void EndTutorial(bool markDone, bool restartRun, bool skipped = false)
         {
-            if (!IsRunning) return;
+            if (!IsRunning || _restarting) return;
             PlaytestMetrics.EndTutorial(skipped ? "skipped" : markDone ? "completed" : "abandoned");
             _pendingStartAt = -1f;
-            _phase = Phase.Idle;
-            ReleaseControl();
 
             // 완료(끝까지 보거나 건너뜀)를 기록해 두면 투어 첫 스테이지에서 다시 뜨지 않는다 (에디터·개발 빌드는 forceInDebugBuilds 로 항상)
             if (markDone) Save.SetBool(_specialLesson ? SpecialTutorialDoneKey : TutorialDoneKey, true);
 
-            if (_specialLesson && restartRun && GameManager.HasInstance && GameManager.Instance.IsPlaying)
+            if (restartRun && overlay != null && GameManager.HasInstance && GameManager.Instance.IsPlaying)
             {
-                // Ready 이벤트에서 덱·관객·콤보 자원·공연 결과 집계를 초기화하고,
-                // Playing 이벤트에서 타이머·호응도·공연 시스템을 새로 시작한다.
+                _restartRoutine = StartCoroutine(CurtainRestart(false));
+                return;
+            }
+            ReleaseControl();
+        }
+
+        /// <summary>
+        /// 막이 다 내려간 뒤에야 통제를 풀고 공연을 초기화한다. 리허설과 본 공연 사이에 시간이 흐르는 틈이 없다.
+        /// Ready 이벤트에서 덱·관객·콤보 자원·공연 결과 집계를 초기화하고, Playing 이벤트에서 새로 시작한다.
+        /// </summary>
+        IEnumerator CurtainRestart(bool replay)
+        {
+            _restarting = true;
+            _pendingStartAt = -1f;
+            if (_dragGuide != null) _dragGuide.Hide();
+            float fade = _script.CurtainFadeSeconds;
+            yield return overlay.FadeCurtain(true, fade);
+
+            if (IsRunning) ReleaseControl();
+            if (GameManager.HasInstance && GameManager.Instance.State != GameState.GameOver)
+            {
+                _replayRequested = replay;
                 GameManager.Instance.ResetGame();
+                overlay.SetCurtainTitle(replay ? "REHEARSAL" : "SHOW TIME");
+                yield return new WaitForSecondsRealtime(_script.ShowTimeHoldSeconds);
                 // 미뤄 둔 증강 시작 연출이 있으면 연출이 끝난 뒤 그쪽이 공연을 시작한다.
-                if (!PerformanceIntroDirector.TryRunAfterTutorial())
+                if (replay || !PerformanceIntroDirector.TryRunAfterTutorial())
                     GameManager.Instance.StartGame();
             }
+
+            yield return overlay.FadeCurtain(false, fade);
+            overlay.HideCurtain();
+            _restarting = false;
+            _restartRoutine = null;
+        }
+
+        // ---------------- 손패 ----------------
+
+        CardDefinition FindCard(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            if (_cardCache.TryGetValue(id, out CardDefinition cached) && cached != null) return cached;
+            CardDefinition card = null;
+            var config = CardSystem.HasInstance ? CardSystem.Instance.Config : null;
+            if (config != null)
+            {
+                foreach (var entry in config.CardPool)
+                {
+                    if (entry == null || !entry.IsUsable || entry.Prefab.Id != id) continue;
+                    card = entry.Prefab;
+                    break;
+                }
+            }
+            // 카드가 실제 투어 덱에 없어도 연습 손패로만 빌려 쓴다.
+            if (card == null)
+            {
+                var catalog = CardCatalog.LoadDefault();
+                if (catalog != null) catalog.TryGetCard(id, out card);
+            }
+            if (card != null) _cardCache[id] = card;
+            return card;
+        }
+
+        bool ResolveScript()
+        {
+            string[][] hands =
+            {
+                _script.FirstHand, _script.OutfitHand, _script.MoodHand, _script.PreviewHand,
+                _script.HeatHand, _script.ComboHand, _script.FeverHand
+            };
+            foreach (var hand in hands)
+            {
+                if (hand == null || hand.Length == 0) return false;
+                foreach (var id in hand)
+                    if (FindCard(id) == null) return false;
+            }
+            return FindCard(_script.FirstCard) != null && FindCard(_script.OutfitCard) != null &&
+                   FindCard(_script.PreviewCard) != null && FindCard(_script.HeatCard) != null;
+        }
+
+        void UseHand(string[] ids)
+        {
+            _scriptHand.Clear();
+            foreach (var id in ids)
+            {
+                var card = FindCard(id);
+                if (card != null) _scriptHand.Add(card);
+            }
+            ApplyScriptHand();
+        }
+
+        void ApplyScriptHand()
+        {
+            // 카드 처리 중이면 손패 보충이 끝난 뒤(LateUpdate)에 바꾼다.
+            if (_inCardResolve) { _handPending = true; return; }
+            _handPending = false;
+            CardSystem.Instance.SetHand(_scriptHand);
         }
 
         // ---------------- 관객 구성 헬퍼 ----------------
@@ -337,35 +474,18 @@ namespace ContextStage
 
         static readonly (HeatStage stage, string cardId, string cardName, string effect)[] SpecialLessons =
         {
-            (HeatStage.Chill, "response_call", "호응 유도",
-                "몰입도가 낮은 관객을 회복시켜요. 관심이 식은 관객이 많을수록 점수가 커져요."),
-            (HeatStage.Singalong, "pass_mic", "마이크 넘기기",
-                "모든 관객의 몰입도를 높여요. 관객이 많이 모였을수록 점수가 커져요."),
-            (HeatStage.Mosh, "open_mosh_pit", "모쉬핏 열어!",
-                "이미 신난 관객의 열기를 점수로 바꿔요. 몰입도를 더 올리는 카드는 아니에요.")
+            (HeatStage.Chill, "response_call", "호응 유도", "식은 관객 회복"),
+            (HeatStage.Singalong, "pass_mic", "마이크 넘기기", "모두 몰입도 업"),
+            (HeatStage.Mosh, "open_mosh_pit", "모쉬핏 열어!", "신난 관객 → 점수")
         };
         readonly CardDefinition[] _specialCards = new CardDefinition[SpecialLessons.Length];
 
         bool FindSpecialLessonCards()
         {
-            if (!CardSystem.HasInstance) return false;
-            var config = CardSystem.Instance.Config;
-            var catalog = CardCatalog.LoadDefault();
             for (int i = 0; i < SpecialLessons.Length; i++)
             {
                 var lesson = SpecialLessons[i];
-                CardDefinition card = null;
-                if (config != null)
-                {
-                    foreach (var entry in config.CardPool)
-                    {
-                        if (entry == null || !entry.IsUsable || entry.Prefab.Id != lesson.cardId) continue;
-                        card = entry.Prefab;
-                        break;
-                    }
-                }
-                // 카드가 실제 투어 덱에 없어도 연습 손패로만 빌려 쓴다.
-                if (card == null && catalog != null) catalog.TryGetCard(lesson.cardId, out card);
+                CardDefinition card = FindCard(lesson.cardId);
                 if (card == null || card.Role != CardRole.Special || card.TargetStage != lesson.stage ||
                     card.SpecialTargetEffect == null || !card.SpecialTargetEffect.TryValidate(out _))
                 {
@@ -407,8 +527,21 @@ namespace ContextStage
         bool FilterCard(int index)
         {
             if (_previousUseFilter != null && !_previousUseFilter(index)) return false;
+            if (_restarting) return false;
             var card = CardSystem.HasInstance ? CardSystem.Instance.GetCard(index) : null;
-            return _phase == Phase.SpecialUse && card != null && card.Id == SpecialLessons[_specialLessonIndex].cardId;
+            if (card == null) return false;
+            switch (_phase)
+            {
+                case Phase.FirstCard: return card.Id == _script.FirstCard;
+                case Phase.OutfitRead: return card.Id == _script.OutfitCard;
+                case Phase.PreviewPlay: return card.Id == _script.PreviewCard;
+                case Phase.FirstHeat: return card.Id == _script.HeatCard;
+                case Phase.ComboFever:
+                    return card.Role != CardRole.Utility && TutorialDragGuideUI.OpeningResponse(card) > 0;
+                case Phase.FeverPlay: return card.Role != CardRole.Utility;
+                case Phase.SpecialUse: return card.Id == SpecialLessons[_specialLessonIndex].cardId;
+                default: return false;
+            }
         }
 
         bool FilterRequest(int handIndex, SpecialCardRequest request)
@@ -423,119 +556,422 @@ namespace ContextStage
                    SpecialAudienceManager.Instance.CurrentRequestType == request.RequestedStage;
         }
 
+        // 막힌 카드는 글 대신 카드를 흔들어 알린다.
         void OnCardBlocked(int handIndex)
         {
-            if (IsRunning) PlaytestMetrics.RecordTutorialBlock();
-            if (!IsRunning || string.IsNullOrEmpty(_blockedHint)) return;
-            if (CurrentAction == StepAction.Click) return; // 이전 단계의 카드 힌트가 클릭 화면에 섞이지 않게
-            overlay?.FlashSub(_blockedHint);
+            if (!IsRunning) return;
+            PlaytestMetrics.RecordTutorialBlock();
+            if (_dragGuide != null) _dragGuide.Wobble(handIndex);
         }
 
         void OnContinueClicked()
         {
-            if (!IsRunning || !_specialLesson) return;
-            if (_phase == Phase.SpecialIntro) EnterSpecialUse();
-            else if (_phase == Phase.SpecialExplain) AdvanceSpecialLesson();
+            if (!IsRunning || _restarting) return;
+            if (_specialLesson && _phase == Phase.Graduation)
+            {
+                overlay.ShowOutfitChart(false);
+                BeginSpecialLessons();
+            }
+            else if (_phase == Phase.MoodRead && _continueArmed) EnterPreview();
         }
 
-        void OnFanReacted(AudienceCardReacted e)
+        // 첫 카드로 알아낸 관객을 기억해 두었다가 '알아냄' 장면에서 비춘다.
+        void OnDiscovered(AudiencePreferenceDiscovered e)
         {
-            if ((!IsRunning || _phase != Phase.FirstCard) && _pendingStartAt < 0) return;
-            if (_reactedId.IsValid && e.ReactionValue <= _strongestReaction) return;
-            _strongestReaction = e.ReactionValue;
-            _reactedId = e.Current.Id;
+            if (IsRunning && !_specialLesson && _phase == Phase.FirstCard && !_discoveredId.IsValid)
+                _discoveredId = e.Id;
+        }
+
+        // 일반 반응은 물론 조준 카드(SpecialCardTarget)로 달아오른 경우도 같은 상태 이벤트로 들어온다.
+        void OnFanStateChanged(AudienceStateChanged e)
+        {
+            if (!IsRunning || _specialLesson || _heatedId.IsValid ||
+                (_phase != Phase.Preview && _phase != Phase.PreviewPlay)) return;
+            if (e.Reason != AudienceChangeReason.CardReaction && e.Reason != AudienceChangeReason.SpecialCardTarget) return;
+            if (e.Previous.Stage != AudienceEngagementStage.Excited &&
+                e.Current.Stage == AudienceEngagementStage.Excited)
+                _heatedId = e.Current.Id;
         }
 
         void OnCardResolved(CardResolved e)
         {
-            if (!IsRunning && _pendingStartAt >= 0 && StageRuntimeDirector.CurrentStage?.StageId != "stage_02")
-                StartGuide(true);
-            if (!IsRunning) return;
-            if (_phase == Phase.FirstCard)
-            {
-                ReleaseOpening();
-                // Drawing or rerolling is a valid first input, but doesn't make a fan cheer.
-                if (e.Role == CardRole.Utility)
-                {
-                    _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.FirstCard,
-                        L("이제 연주 카드를 내보세요.", "Now play a music card."));
-                    return;
-                }
-                SetPhase(Phase.CrowdResponse);
-                if (_presenter != null)
-                {
-                    if (_reactedId.IsValid) _presenter.TryGetActor(_reactedId, out _reactedActor);
-                }
-                _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Response,
-                    L("취향과 기분에 따라 반응이 달라요.", "Different fans, different moods, different reactions."), _reactedActor);
-            }
-            else if (_phase == Phase.CrowdResponse) EnterBuildFever();
-            else if (_phase == Phase.SpecialUse)
-            {
-                if (e.IsSpecialHit && e.CardId == SpecialLessons[_specialLessonIndex].cardId) EnterSpecialExplain();
-                else
-                {
-                    CardSystem.Instance.SetHand(new[] { _specialCards[_specialLessonIndex] });
-                    overlay?.FlashSub(_blockedHint);
-                }
-            }
+            if (!IsRunning || _restarting) return;
+            _inCardResolve = true;
+            try { AdvanceAfterCard(e); }
+            finally { _inCardResolve = false; }
         }
 
-        void EnterBuildFever()
+        void AdvanceAfterCard(CardResolved e)
         {
-            SetPhase(Phase.BuildFever);
-            int n = FeverInterval();
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Meter,
-                L($"좋은 호응 {n}번 연속이면 피버!", $"Chain {n} good reactions for Fever!"));
+            switch (_phase)
+            {
+                case Phase.FirstCard:
+                    if (FindDiscovered()) EnterDiscovered();
+                    else EnterOutfitRead();
+                    break;
+                case Phase.OutfitRead: EnterMoodRead(); break;
+                case Phase.PreviewPlay: EnterFirstHeat(); break;
+                case Phase.FirstHeat: EnterComboFever(); break;
+                case Phase.ComboFever:
+                    _stepPlays++;
+                    if (e.ComboCount >= FeverInterval() || _stepPlays >= _script.ComboMaxPlays) StartScriptedFever();
+                    else ApplyScriptHand();
+                    break;
+                case Phase.FeverPlay:
+                    _stepPlays++;
+                    if (_stepPlays >= _script.FeverPlays) EndTutorial(true, true);
+                    else
+                    {
+                        ApplyScriptHand();
+                        _dragGuide.SetCaption(FeverCaption());
+                    }
+                    break;
+                case Phase.SpecialUse:
+                    if (e.IsSpecialHit && e.CardId == SpecialLessons[_specialLessonIndex].cardId) EnterSpecialExplain();
+                    else ApplyScriptHand(); // 관객에게 닿지 않고 쓰였다. 같은 카드를 다시 쥐여 준다.
+                    break;
+                default:
+                    if (_scriptHand.Count > 0) ApplyScriptHand();
+                    break;
+            }
         }
 
         void OnFeverChanged(FeverStateChanged e)
         {
-            if (!IsRunning || _specialLesson) return;
-            if (e.IsActive && _phase != Phase.FirstFever)
-            {
-                SetPhase(Phase.FirstFever);
-                // The live Fever HUD takes over. Never cancel the Fever, refill the hand or restart the clock.
-                EndTutorial(true, false);
-                _dragGuide?.ShowCue(overlay, TutorialDragGuideUI.Cue.Fever,
-                    L("FEVER! 마음껏 연주하세요!", "FEVER! Play away!"));
-            }
+            if (!IsRunning || _specialLesson || _restarting) return;
+            if (e.IsActive && _phase != Phase.FeverPlay) EnterFeverPlay();
+            else if (!e.IsActive && _phase == Phase.FeverPlay) EndTutorial(true, true);
         }
 
         void SetPhase(Phase phase)
         {
-            _dragGuide?.Hide();
+            if (_dragGuide != null) _dragGuide.Hide();
+            if (_continueArmed && overlay != null) overlay.ArmContinue(false);
+            _continueArmed = false;
             _phase = phase;
             _phaseTimer = 0f;
-            var next = !IsRunning || phase == Phase.Idle ? StepAction.None :
-                phase == Phase.SpecialIntro || phase == Phase.SpecialExplain ? StepAction.Click : StepAction.PlayCard;
-            string id = IsRunning ? phase.ToString() : "Idle";
+            StepAction next;
+            if (!IsRunning || phase == Phase.Idle) next = StepAction.None;
+            else if (phase == Phase.Graduation) next = StepAction.Click;
+            else if (phase == Phase.Preview) next = StepAction.Inspect;
+            else if (phase == Phase.Discovered || phase == Phase.MoodRead || phase == Phase.SpecialExplain)
+                next = StepAction.None;
+            else next = StepAction.PlayCard;
+            SetAction(IsRunning ? phase.ToString() : "Idle", next);
+        }
+
+        static void SetAction(string id, StepAction next)
+        {
             if (id == CurrentStepId && next == CurrentAction) return;
             CurrentAction = next;
             CurrentStepId = id;
             StepChanged?.Invoke();
         }
 
-        void EnterSpecialIntro()
+        // 설명 단계: 읽을 시간이 지나면 '클릭해서 계속'을 띄우고 화면 아무 곳이나 누르면 넘어간다.
+        void ArmContinue()
         {
-            SetPhase(Phase.SpecialIntro);
+            _continueArmed = true;
+            overlay.ArmContinue(true);
+            _dragGuide.SetContinuePrompt(true);
+            SetAction(CurrentStepId, StepAction.Click);
+        }
+
+        // 이번 단계에서 볼 것만 밝힌다: 월드 딤 + 밝힐 관객 + 밝힐 HUD.
+        void Focus(bool dimWorld, TutorialOverlayUI.HudPart hud, IReadOnlyList<AudienceMemberActor> fans)
+        {
+            overlay.SetDim(dimWorld);
+            overlay.SpotlightFans(fans);
+            overlay.SetHudLit(hud);
+        }
+
+        List<AudienceMemberActor> FanActors(System.Func<AudienceSnapshot, bool> include)
+        {
+            _spotActors.Clear();
+            if (_presenter == null || !AudienceRosterSystem.HasInstance) return _spotActors;
+            foreach (var fan in AudienceRosterSystem.Instance.Members)
+                if ((include == null || include(fan)) && _presenter.TryGetActor(fan.Id, out AudienceMemberActor actor) &&
+                    actor != null)
+                    _spotActors.Add(actor);
+            return _spotActors;
+        }
+
+        // ================ Stage 1 리허설 ================
+
+        void StartRehearsal()
+        {
+            if (ComboSystem.HasInstance) ComboSystem.Instance.ResetCombo();
+            if (_reactionPreview != null) _reactionPreview.ClearKnown();
+            var roster = AudienceRosterSystem.Instance;
+            float start = CalmValue(_script.StartEngagement);
+            SetRoster((CrowdPreference.Chill, start), (CrowdPreference.Singalong, start), (CrowdPreference.Mosh, start));
+            _heatedId = default;
+            _targetId = default;
+            _discoveredId = default;
+            _excitedId = default;
+            _dragGuide.SetOutfitLabels(_script.ChillOutfit, _script.SingalongOutfit, _script.MoshOutfit);
+            // 무대마다 반응 크기가 달라도 대본이 정한 단계(미리보기)에서만 표적 관객이 달아오르게 한다.
+            foreach (var id in _spawned)
+            {
+                roster.SetMoodLock(id, true);
+                if (!_targetId.IsValid && roster.TryGet(id, out AudienceSnapshot fan) && fan.Preference == _script.OutfitTarget)
+                    _targetId = id;
+            }
+            EnterFirstCard();
+        }
+
+        // 1. 카드를 클릭하거나 위로 끌어올린다. 손패만 밝다.
+        void EnterFirstCard()
+        {
+            SetPhase(Phase.FirstCard);
+            _discoveredId = default;
+            UseHand(_script.FirstHand);
+            Focus(true, TutorialOverlayUI.HudPart.None, null);
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.FirstCard,
+                L("카드를 *클릭*하거나 *위로 드래그*해 보세요", "*Click* a card or *drag it up*"),
+                cardId: _script.FirstCard);
+        }
+
+        // 첫 카드가 관객의 취향을 맞혔는지. 도장 이벤트를 놓쳤다면 알아낸 관객 목록에서 찾는다.
+        bool FindDiscovered()
+        {
+            if (_discoveredId.IsValid) return true;
+            if (_reactionPreview == null) return false;
+            foreach (var id in _spawned)
+            {
+                if (!_reactionPreview.IsKnown(id)) continue;
+                _discoveredId = id;
+                return true;
+            }
+            return false;
+        }
+
+        // 1+. '알아냄!' 도장이 찍힌 관객만 밝히고 잠깐 보여 준다.
+        void EnterDiscovered()
+        {
+            SetPhase(Phase.Discovered);
+            ApplyScriptHand();
+            AudienceMemberActor actor = null;
+            if (_presenter != null) _presenter.TryGetActor(_discoveredId, out actor);
+            _spotActors.Clear();
+            if (actor != null) _spotActors.Add(actor);
+            Focus(true, TutorialOverlayUI.HudPart.None, _spotActors);
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Discovered,
+                L("*알아냈어요!* 이 관객의 취향을 파악했어요", "*Got it!* You read this fan's taste"), actor);
+        }
+
+        // 2. 옷차림 = 좋아하는 색. 관객 머리 위에 옷 이름, 관객 옆과 손패에 같은 색 칩. 관객과 손패만 밝다.
+        void EnterOutfitRead()
+        {
+            SetPhase(Phase.OutfitRead);
+            UseHand(_script.OutfitHand);
+            Focus(true, TutorialOverlayUI.HudPart.None, FanActors(null));
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Outfit,
+                L("*옷차림*을 보고 좋아하는 *색*을 판단할 수 있어요", "Read the *outfit* to tell their favorite *color*"),
+                cardId: _script.OutfitCard);
+            _dragGuide.SetOutfitTarget(_script.OutfitTarget);
+        }
+
+        // 3. 몰입 상태. ① 잔잔한 관객 + 물결 카드 ② 신난 관객이 들어와 불꽃 카드와 짝 ③ 모두. 천천히 보여 주고 클릭해서 넘어간다.
+        void EnterMoodRead()
+        {
+            SetPhase(Phase.MoodRead);
+            UseHand(_script.MoodHand);
+            _moodBeat = -1;
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Mood, "");
+            ApplyMoodBeat(0);
+        }
+
+        void UpdateMoodBeats()
+        {
+            float beat = _script.MoodBeatSeconds;
+            int next = _phaseTimer < beat ? 0 : _phaseTimer < beat * 2f ? 1 : 2;
+            if (next != _moodBeat) ApplyMoodBeat(next);
+            else if (_moodSpotPending) SpotlightMoodFans(); // 새 관객의 액터가 늦게 생기면 다시 비춘다
+            if (!_continueArmed && next == 2 && _phaseTimer >= beat * 2f + _script.ContinueDelaySeconds) ArmContinue();
+        }
+
+        void ApplyMoodBeat(int beat)
+        {
+            _moodBeat = beat;
+            if (beat == 1) AddExcitedFan();
+            SpotlightMoodFans();
+            _dragGuide.SetCaption(beat == 0
+                ? L("{calm} *잔잔한* 관객", "{calm} *Calm* fans")
+                : beat == 1
+                    ? L("{hot} *신난* 관객", "{hot} *Excited* fans")
+                    : L("카드의 {calm}{hot}는 관객의 *몰입 상태*예요\n{calm} 카드는 잔잔한 관객에게, {hot} 카드는 신난 관객에게 잘 통해요",
+                        "{calm}{hot} on a card show the fan's *mood*\n{calm} cards suit calm fans, {hot} cards suit excited fans"));
+            _dragGuide.SetMoodBeat(beat);
+        }
+
+        void SpotlightMoodFans()
+        {
+            var fans = FanActors(_moodBeat == 0 ? IsCalmFan : _moodBeat == 1 ? IsExcitedFan : null);
+            _moodSpotPending = _moodBeat >= 1 && _excitedId.IsValid &&
+                               (_presenter == null || !_presenter.TryGetActor(_excitedId, out _));
+            Focus(true, TutorialOverlayUI.HudPart.None, fans);
+        }
+
+        static bool IsCalmFan(AudienceSnapshot fan) => fan.Stage == AudienceEngagementStage.Calm;
+        static bool IsExcitedFan(AudienceSnapshot fan) => fan.Stage == AudienceEngagementStage.Excited;
+
+        // 신나서 뛰는 관객 한 명. 리허설이 끝날 때까지 신난 채로 남는다.
+        void AddExcitedFan()
+        {
+            if (_excitedId.IsValid) return;
+            var roster = AudienceRosterSystem.Instance;
+            float engagement = Mathf.Max(_script.ExcitedFanEngagement, roster.CalmUpperBound + HeatFallbackMargin);
+            if (!roster.TryAdd(_script.ExcitedFanPreference, engagement, AudienceJoinReason.RuntimeCommand,
+                    out AudienceSnapshot snapshot)) return;
+            _excitedId = snapshot.Id;
+            roster.SetMoodLock(_excitedId, true);
+        }
+
+        // 4a. 표시가 있는 관객은 카드를 꾹 누르면 반응이 보인다. 직접 꾹 눌러 미리보기를 봐야 넘어간다.
+        void EnterPreview()
+        {
+            SetPhase(Phase.Preview);
+            _previewSeenFor = 0f;
+            _heatedId = default;
+            var roster = AudienceRosterSystem.Instance;
+            // 표적 관객만 이 카드 한 장으로 달아오르게 몰입도를 맞춘다.
+            foreach (var id in _spawned)
+                roster.TrySetEngagement(id,
+                    CalmValue(id.Equals(_targetId) ? _script.HeatTargetEngagement : _script.HeatOthersEngagement),
+                    AudienceChangeReason.RuntimeCommand, out _);
+            roster.SetMoodLock(_targetId, false);
+            if (_reactionPreview != null) _reactionPreview.MarkKnown(_targetId);
+            UseHand(_script.PreviewHand);
+            Focus(true, TutorialOverlayUI.HudPart.None, FanActors(null));
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Preview,
+                L("{mark} 표시가 있는 관객은 카드를 *꾹* 누르면 반응이 보여요",
+                    "Fans with {mark}: *hold* a card to see how they'll react"),
+                cardId: _script.PreviewCard);
+        }
+
+        void UpdatePreviewGate()
+        {
+            var shown = _reactionPreview != null ? _reactionPreview.CurrentCard : null;
+            if (shown != null && shown.Id == _script.PreviewCard && _reactionPreview.VisibleIconCount > 0)
+                _previewSeenFor += Time.unscaledDeltaTime;
+            bool released = CardDragHandler.Pressed == null && CardDragHandler.Current == null;
+            bool seen = _previewSeenFor >= _script.PreviewSeenSeconds || (_previewSeenFor > 0f && released);
+            if (!seen && _phaseTimer < PreviewUnlockFallbackSeconds) return;
+            // 직접 해 봤으면 건너뛴 플레이어용 첫 안내는 다시 띄우지 않는다.
+            if (seen) Save.SetBool(AudienceReactionPreview.HoldHintSeenKey, true);
+            EnterPreviewPlay();
+        }
+
+        // 4b. 세 얼굴의 뜻과 '짧게 누르면 낸다'. 이제 카드를 낸다.
+        void EnterPreviewPlay()
+        {
+            SetPhase(Phase.PreviewPlay);
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.PreviewPlay,
+                L("{like} 좋아함    {meh} 시큰둥    {dislike} 싫어함\n*짧게* 누르면 카드를 내요 (꾹 누른 뒤 떼면 취소)\n표시가 없는 관객은 아직 몰라요",
+                    "{like} Likes    {meh} Meh    {dislike} Dislikes\n*Tap* to play a card (hold, then release to cancel)\nFans without the mark are still unknown"),
+                cardId: _script.PreviewCard);
+        }
+
+        // 5. 달아오른 관객 + 불꽃 카드. 주변을 어둡게 하고 그 관객만 밝힌다.
+        void EnterFirstHeat()
+        {
+            SetPhase(Phase.FirstHeat);
+            var roster = AudienceRosterSystem.Instance;
+            AudienceId id = _heatedId.IsValid ? _heatedId : _targetId;
+            // 밸런스가 바뀌어 한 장으로 달아오르지 않았다면 여기서 맞춰 둔다.
+            if (roster.TryGet(id, out AudienceSnapshot fan) && fan.Stage != AudienceEngagementStage.Excited)
+                roster.TrySetEngagement(id, roster.CalmUpperBound + HeatFallbackMargin, AudienceChangeReason.RuntimeCommand, out _);
+            roster.SetMoodLock(id, true); // 이 단계 동안 신난 채로 둔다
+            AudienceMemberActor actor = null;
+            if (_presenter != null) _presenter.TryGetActor(id, out actor);
+            UseHand(_script.HeatHand);
+            overlay.SetHudLit(TutorialOverlayUI.HudPart.None);
+            overlay.SetDim(true);
+            overlay.Spotlight(actor);
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Heat,
+                L("{hot} 신난 관객에게 {hot} 카드!", "{hot} cards for {hot} excited fans!"), actor, _script.HeatCard);
+        }
+
+        // 6. 콤보를 채우면 피버. 콤보 게이지와 손패만 밝다.
+        void EnterComboFever()
+        {
+            SetPhase(Phase.ComboFever);
+            _stepPlays = 0;
+            // 여기서부터는 실제 공연처럼 반응한다. 3단계에서 들어온 신난 관객만 끝까지 신난 채로 둔다.
+            var roster = AudienceRosterSystem.Instance;
+            foreach (var id in _spawned) roster.SetMoodLock(id, false);
+            Focus(true, TutorialOverlayUI.HudPart.Combo, null);
+            UseHand(_script.ComboHand);
+            int n = FeverInterval();
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Meter, L($"*{n}콤보* → *FEVER*", $"*{n} combo* → *FEVER*"));
+        }
+
+        void StartScriptedFever()
+        {
+            if (FeverSystem.HasInstance) FeverSystem.Instance.ForceStart();
+            if (_phase != Phase.FeverPlay) EnterFeverPlay(); // 피버 시스템이 없으면 그대로 진행
+        }
+
+        // 7. 피버 중엔 무엇을 내도 점수. 정해진 장수를 낼 때까지 피버가 끝나지 않는다.
+        void EnterFeverPlay()
+        {
+            SetPhase(Phase.FeverPlay);
+            _stepPlays = 0;
+            if (FeverSystem.HasInstance) FeverSystem.Instance.SetTutorialHold(true);
+            UseHand(_script.FeverHand);
+            Focus(false, TutorialOverlayUI.HudPart.Combo | TutorialOverlayUI.HudPart.Score, null);
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Fever, FeverCaption());
+        }
+
+        // 남은 장수는 꽉 찬 점, 낸 장수는 빈 고리.
+        string FeverCaption()
+        {
+            var text = new System.Text.StringBuilder(L("*FEVER* 중엔 어떤 카드든 점수!", "In *FEVER*, every card scores!"));
+            text.Append('\n');
+            for (int i = 0; i < _script.FeverPlays; i++) text.Append(i < _stepPlays ? "{ring}" : "{dot}");
+            return text.ToString();
+        }
+
+        // 대본의 몰입도를 이 무대의 '차분' 구간 안으로 맞춘다.
+        static float CalmValue(float engagement) =>
+            Mathf.Min(engagement, AudienceRosterSystem.Instance.CalmUpperBound - 1f);
+
+        int FeverInterval() =>
+            FeverSystem.HasInstance && FeverSystem.Instance.Config != null
+                ? Mathf.Max(1, FeverSystem.Instance.Config.FeverComboInterval)
+                : 5;
+
+        // ================ Stage 2 특별 관객 실습 ================
+
+        // B5: 2스테이지 특별 관객 실습 전에 '이제 테두리 없이 옷을 읽는다'를 옷·카드 색 표와 함께 알려준다.
+        void EnterGraduation()
+        {
+            SetPhase(Phase.Graduation);
+            bool outlinesStay = AugmentRuntime.Current.RevealAudiencePreferences;
+            overlay.SetDim(false);
+            overlay.Spotlight(null);
+            overlay.ShowMessage(
+                L("옷을 보고 맞혀요", "Read the outfits"),
+                outlinesStay
+                    ? L("취향 간파 덕분에 테두리가 계속 보여요. 옷 색이 곧 좋아하는 카드 색이에요.",
+                        "Preference Insight keeps the outlines on. Outfit color is the favorite card color.")
+                    : L("이제 테두리 없이 옷을 보고 맞혀 보세요. 옷 색이 곧 좋아하는 카드 색이에요.",
+                        "No more outlines. Read the outfits: outfit color is the favorite card color."),
+                true);
+            overlay.ShowOutfitChart(true);
+        }
+
+        void BeginSpecialLessons()
+        {
             _specialLessonIndex = 0;
-            if (FeverSystem.HasInstance) FeverSystem.Instance.CancelFever();
             if (!SpecialAudienceManager.HasInstance || SpecialAudienceManager.Instance.Config == null ||
                 overlay == null || !FindSpecialLessonCards() || !PrepareSpecialLesson())
             {
                 AbortSpecialLesson();
                 return;
             }
-
-            overlay.SetSpecialLessonLayout(true);
-            overlay.SetDim(false);
-            overlay.Spotlight(null);
-            overlay.ShowMessage(
-                L("특별 관객의 요청에 응답해 보세요.", "Answer a special fan's request."),
-                L("요청 아이콘과 같은 SPECIAL 카드를 관객에게 전달해 세 가지 효과를 익혀요.",
-                  "Drop a matching SPECIAL card on the fan to learn all three effects."),
-                true);
+            EnterSpecialUse();
         }
 
         bool PrepareSpecialLesson()
@@ -557,7 +993,9 @@ namespace ContextStage
                     SetRoster((CrowdPreference.Mosh, excitedEngagement), (CrowdPreference.Singalong, excitedEngagement));
                     break;
             }
-            CardSystem.Instance.SetHand(new[] { _specialCards[_specialLessonIndex] });
+            _scriptHand.Clear();
+            _scriptHand.Add(_specialCards[_specialLessonIndex]);
+            ApplyScriptHand();
             manager.ForceSpawn(lesson.stage);
             manager.SetTutorialHold(true);
             var target = SpecialAudience.CurrentDropTarget;
@@ -570,31 +1008,38 @@ namespace ContextStage
             EndTutorial(markDone: false, restartRun: true);
         }
 
+        // 저격 카드를 누르고 → 특별 관객을 클릭. 주변을 어둡게 하고 특별 관객만 밝힌다.
         void EnterSpecialUse()
         {
             SetPhase(Phase.SpecialUse);
             var lesson = SpecialLessons[_specialLessonIndex];
-            _blockedHint = L("카드와 관객을 차례로 클릭하거나, 관객에게 끌어다 놓으세요.", "Tap the card, then the marked fan, or drag it onto them.");
-            string cardName = L(lesson.cardName, EnglishSpecialName(lesson.stage));
-            overlay.ShowMessage(
-                $"{_specialLessonIndex + 1}/{SpecialLessons.Length}  {cardName}",
-                L($"{lesson.stage.ToString().ToUpperInvariant()} 관객에게 전달하세요. 클릭 두 번 또는 드래그!",
-                  $"Tap the card then the {lesson.stage.ToString().ToUpperInvariant()} fan, or drag to them."),
-                false);
-            if (_dragGuide == null) _dragGuide = overlay.gameObject.AddComponent<TutorialDragGuideUI>();
-            _dragGuide.ShowSpecial(overlay, _specialLessonIndex == 0);
+            overlay.HideAll();
+            overlay.SetDim(true);
+            var target = SpecialAudience.CurrentDropTarget;
+            Transform fan = null;
+            if (target != null) fan = target.FollowTarget != null ? target.FollowTarget : target.transform;
+            overlay.SpotlightRoot(fan, PreferenceOf(lesson.stage));
+            _dragGuide.ShowSpecial(overlay, _specialLessonIndex == 0
+                ? L("저격 카드를 누르고, 스페셜 관객을 *클릭*하세요", "Tap the sniper card, then *click* the special fan")
+                : "");
         }
 
+        static CrowdPreference PreferenceOf(HeatStage stage) => stage switch
+        {
+            HeatStage.Singalong => CrowdPreference.Singalong,
+            HeatStage.Mosh => CrowdPreference.Mosh,
+            _ => CrowdPreference.Chill
+        };
+
+        // 효과는 '카드 이름 · 짧은 효과' 한 줄. 잠깐 보여 준 뒤 다음 요청으로 넘어간다.
         void EnterSpecialExplain()
         {
             SetPhase(Phase.SpecialExplain);
+            overlay.SetDim(false);
+            overlay.Spotlight(null);
             var lesson = SpecialLessons[_specialLessonIndex];
-            bool last = _specialLessonIndex == SpecialLessons.Length - 1;
-            overlay?.ShowMessage(
-                L($"성공! {lesson.cardName}", $"Nice! {EnglishSpecialName(lesson.stage)}"),
-                L(lesson.effect, EnglishSpecialEffect(lesson.stage)) + (last ?
-                    L("\n본 공연에서는 요청 게이지가 끝나기 전에 전달하세요.", "\nIn a real show, answer before the request expires.") : ""),
-                true);
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Caption,
+                $"*{L(lesson.cardName, EnglishSpecialName(lesson.stage))}* · {L(lesson.effect, EnglishSpecialEffect(lesson.stage))}");
         }
 
         static string EnglishSpecialName(HeatStage type) => type switch
@@ -606,9 +1051,9 @@ namespace ContextStage
 
         static string EnglishSpecialEffect(HeatStage type) => type switch
         {
-            HeatStage.Chill => "Revives disengaged fans. The more fans are losing interest, the more it scores.",
-            HeatStage.Singalong => "Raises everyone's engagement. Scores more with a bigger crowd.",
-            _ => "Turns the energy of excited fans into points. It doesn't raise engagement further."
+            HeatStage.Chill => "Revives cooled fans",
+            HeatStage.Singalong => "Everyone gets into it",
+            _ => "Excited fans → points"
         };
 
         void AdvanceSpecialLesson()
@@ -624,10 +1069,6 @@ namespace ContextStage
             else AbortSpecialLesson();
         }
 
-        int FeverInterval() =>
-            FeverSystem.HasInstance && FeverSystem.Instance.Config != null
-                ? Mathf.Max(1, FeverSystem.Instance.Config.FeverComboInterval)
-                : 5;
         [ContextMenu("Debug/Start Tutorial")]
         void DebugStart()
         {

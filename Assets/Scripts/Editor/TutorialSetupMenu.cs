@@ -28,6 +28,26 @@ namespace ContextStage.EditorTools
         const string UtilityTip =
             "DRAW는 카드를 보충하고, REROLL은 손패를 교체합니다. 막힌 손패를 바꿀 때 사용하세요.";
 
+        const string RehearsalScriptPath = "Assets/Resources/" + FirstStageTutorialScript.ResourcePath + ".asset";
+
+        /// <summary>1스테이지 리허설 대본 에셋을 만든다. 이미 있으면 그대로 둔다 (값은 인스펙터에서 조정).</summary>
+        [MenuItem("Tools/Tutorial/Setup Rehearsal Script", false, 1)]
+        public static void SetupRehearsalScript()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<FirstStageTutorialScript>(RehearsalScriptPath);
+            if (existing != null)
+            {
+                Debug.Log($"[Tutorial] 리허설 대본이 이미 있습니다: {RehearsalScriptPath}", existing);
+                return;
+            }
+            if (!AssetDatabase.IsValidFolder("Assets/Resources/Tutorial"))
+                AssetDatabase.CreateFolder("Assets/Resources", "Tutorial");
+            var script = ScriptableObject.CreateInstance<FirstStageTutorialScript>();
+            AssetDatabase.CreateAsset(script, RehearsalScriptPath);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Tutorial] 리허설 대본을 만들었습니다: {RehearsalScriptPath}", script);
+        }
+
         [MenuItem("Tools/Tutorial/Setup Tutorial", false, 0)]
         public static void SetupScene()
         {

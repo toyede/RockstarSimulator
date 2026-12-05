@@ -123,9 +123,7 @@ namespace ContextStage
         {
             if (Compact)
             {
-                int seconds = FeverSystem.HasInstance && FeverSystem.Instance.IsActive
-                    ? Mathf.CeilToInt(FeverSystem.Instance.Remaining) : -1;
-                if (seconds != _displayedFeverSecond) RefreshCompact();
+                if (FeverSecondKey() != _displayedFeverSecond) RefreshCompact();
                 return;
             }
             if (_showingFever)
@@ -278,8 +276,9 @@ namespace ContextStage
                     : 0;
 
             SetColor(feverColor);
+            string time = FeverSystem.HasInstance && FeverSystem.Instance.IsHeld ? "" : $"  {remaining:0.0}s";
             SetText(
-                $"FEVER TIME!  {remaining:0.0}s  ·  COMBO {_currentCombo:00}\n" +
+                $"FEVER TIME!{time}  ·  COMBO {_currentCombo:00}\n" +
                 $"ALL CARDS GOLD · 관객당 +{scorePerAudience}");
         }
 
@@ -292,20 +291,31 @@ namespace ContextStage
             int interval = FeverSystem.HasInstance && FeverSystem.Instance.Config != null
                 ? Mathf.Max(1, FeverSystem.Instance.Config.FeverComboInterval) : 5;
             bool active = FeverSystem.HasInstance && FeverSystem.Instance.IsActive;
-            _displayedFeverSecond = active ? Mathf.CeilToInt(FeverSystem.Instance.Remaining) : -1;
+            _displayedFeverSecond = FeverSecondKey();
+            // 튜토리얼이 피버를 잡아 둔 동안에는 멈춘 초를 보여 주지 않는다.
+            bool held = _displayedFeverSecond == HeldFeverKey;
             if (feverValueText != null)
             {
                 feverProgressText.text = active ? "FEVER!" : GameLanguage.Pick("FEVER까지", "TO FEVER");
                 feverValueText.text = active
-                    ? $"{_displayedFeverSecond}s"
+                    ? held ? string.Empty : $"{_displayedFeverSecond}s"
                     : $"{Mathf.Max(0, _currentCombo) % interval}/{interval}";
                 feverValueText.color = normalColor;
                 return;
             }
             string yellow = ColorUtility.ToHtmlStringRGB(normalColor);
             feverProgressText.text = active
-                ? $"FEVER! <color=#{yellow}>{_displayedFeverSecond}s</color>"
+                ? held ? "FEVER!" : $"FEVER! <color=#{yellow}>{_displayedFeverSecond}s</color>"
                 : GameLanguage.Pick("FEVER까지", "TO FEVER") + $" <color=#{yellow}>{Mathf.Max(0, _currentCombo) % interval}/{interval}</color>";
+        }
+
+        const int HeldFeverKey = -2;
+
+        // 표시가 바뀌어야 하는 값: 남은 초, 잡아 둔 피버(-2), 피버 아님(-1).
+        static int FeverSecondKey()
+        {
+            if (!FeverSystem.HasInstance || !FeverSystem.Instance.IsActive) return -1;
+            return FeverSystem.Instance.IsHeld ? HeldFeverKey : Mathf.CeilToInt(FeverSystem.Instance.Remaining);
         }
 
         void OnGameStateChanged(GameStateChanged e)

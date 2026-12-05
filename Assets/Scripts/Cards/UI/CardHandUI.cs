@@ -132,7 +132,8 @@ namespace ContextStage
 
         void RefreshBasicHint()
         {
-            if (hintText != null) hintText.enabled = !TutorialFlow.IsOpeningCardStep;
+            // 튜토리얼은 시연으로 보여 주므로 기본 조작 문구를 겹쳐 띄우지 않는다.
+            if (hintText != null) hintText.enabled = !TutorialFlow.IsRunning;
         }
 
         void OnHandChanged(HandChanged _)

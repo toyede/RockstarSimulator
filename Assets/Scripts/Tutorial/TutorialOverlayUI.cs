@@ -59,10 +59,13 @@ namespace ContextStage
         Button _fullScreenContinueButton;
         bool _continueArmed;
         Text _cueSheetLabel;
+        RectTransform _outfitChart;
 
         // 스포트라이트로 끌어올린 렌더러들의 원래 sortingOrder
         readonly List<(SpriteRenderer renderer, int order)> _boosted =
             new List<(SpriteRenderer, int)>();
+        readonly List<(UnityEngine.Rendering.SortingGroup group, int order)> _boostedGroups =
+            new List<(UnityEngine.Rendering.SortingGroup, int)>();
 
         const int DimOrder = 400;
         const int BoostOffset = 500;
@@ -88,44 +91,244 @@ namespace ContextStage
         public int BodyFontSize => bodyFontSize;
         public Font GuideFont => subText != null ? subText.font : null;
 
-        struct RectState
+        // ---------------- 리허설 표식 · 막 ----------------
+
+        const float HudFocusDimAlpha = 0.2f;
+        const float HudFadeSpeed = 4f;
+        const int CurtainSortingOrder = 30500; // 일시정지 메뉴(최대 30000) 위, 공연 도감(31000) 아래
+        static readonly Color CurtainColor = new Color32(8, 5, 12, 255);
+        static readonly Color CurtainTitleColor = new Color32(247, 181, 72, 255);
+        GameObject _rehearsalTag;
+
+        /// <summary>리허설 단계마다 밝게 둘 HUD 묶음. 나머지는 흐리게 둔다.</summary>
+        [System.Flags]
+        public enum HudPart
         {
-            public RectTransform Rect;
-            public Vector2 Min, Max, Pivot, Position, Size;
-            public RectState(RectTransform rect)
+            None = 0,
+            Timer = 1,
+            Score = 2,
+            Combo = 4,
+            Rank = 8,
+            Pedal = 16,
+            Hype = 32,
+            All = Timer | Score | Combo | Rank | Pedal | Hype
+        }
+
+        struct HudSlot
+        {
+            public HudPart Part;
+            public CanvasGroup Group;
+            public float Alpha, Target;
+            public bool Added, IgnoreParent;
+        }
+
+        readonly List<HudSlot> _hud = new List<HudSlot>();
+        bool _hudCollected;
+        Canvas _curtainCanvas;
+        Image _curtain;
+        Text _curtainTitle;
+        float _curtainAlpha;
+        float _titlePopAt = -10f;
+
+        /// <summary>리허설 동안 'REHEARSAL' 표식을 띄우고 타이머·점수 HUD를 흐리게 둔다. 본 공연과 구분한다.</summary>
+        public void SetRehearsal(bool on)
+        {
+            if (on && _rehearsalTag == null) _rehearsalTag = BuildRehearsalTag();
+            if (_rehearsalTag != null)
             {
-                Rect = rect;
-                Min = rect.anchorMin; Max = rect.anchorMax; Pivot = rect.pivot;
-                Position = rect.anchoredPosition; Size = rect.sizeDelta;
+                _rehearsalTag.SetActive(on);
+                if (on) _rehearsalTag.transform.SetAsLastSibling();
             }
-            public void Restore()
+            // 2스테이지는 예전처럼 타이머·점수만 흐린다. 1스테이지 단계는 SetHudLit 로 다시 고른다.
+            if (on) SetHudLit(HudPart.All & ~(HudPart.Timer | HudPart.Score));
+            else RestoreHud();
+        }
+
+        GameObject BuildRehearsalTag()
+        {
+            var canvas = GetComponentInParent<Canvas>();
+            if (canvas == null) return null;
+            var tag = new GameObject("RehearsalTag", typeof(RectTransform), typeof(Image));
+            var rect = (RectTransform)tag.transform;
+            rect.SetParent(canvas.rootCanvas.transform, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = new Vector2(0f, -10f);
+            rect.sizeDelta = new Vector2(230f, 40f);
+            var plate = tag.GetComponent<Image>();
+            plate.color = new Color32(176, 32, 52, 230);
+            plate.raycastTarget = false;
+            var label = new GameObject("Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+            label.transform.SetParent(rect, false);
+            label.rectTransform.anchorMin = Vector2.zero;
+            label.rectTransform.anchorMax = Vector2.one;
+            label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+            label.font = GuideFont;
+            label.fontSize = 24;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.color = Color.white;
+            label.raycastTarget = false;
+            label.text = "● REHEARSAL";
+            return tag;
+        }
+
+        /// <summary>
+        /// 지금 단계에서 볼 HUD만 밝히고 나머지는 흐리게 한다. CanvasGroup 은 각 HUD 자기 오브젝트에 둔다.
+        /// 흐린 HUD 안에 밝힐 HUD가 들어 있으면 부모 흐림을 무시하게 한다.
+        /// </summary>
+        public void SetHudLit(HudPart lit)
+        {
+            CollectHud();
+            for (int i = 0; i < _hud.Count; i++)
             {
-                if (Rect == null) return;
-                Rect.anchorMin = Min; Rect.anchorMax = Max; Rect.pivot = Pivot;
-                Rect.anchoredPosition = Position; Rect.sizeDelta = Size;
+                HudSlot slot = _hud[i];
+                if (slot.Group == null) continue;
+                bool on = (lit & slot.Part) != 0;
+                slot.Target = on ? slot.Alpha : Mathf.Min(slot.Alpha, HudFocusDimAlpha);
+                slot.Group.ignoreParentGroups = on ? slot.IgnoreParent || UnderDimmedHud(slot.Group, lit) : slot.IgnoreParent;
+                _hud[i] = slot;
             }
         }
-        RectState[] _specialLayout;
 
-        /// <summary>교육 중에만 왼쪽에 짧은 안내를 표시한다. 저장된 씬 배치는 복원한다.</summary>
-        public void SetSpecialLessonLayout(bool compact)
+        bool UnderDimmedHud(CanvasGroup group, HudPart lit)
         {
-            if (!compact)
+            for (int i = 0; i < _hud.Count; i++)
             {
-                if (_specialLayout != null)
-                    foreach (var state in _specialLayout) state.Restore();
-                _specialLayout = null;
+                HudSlot other = _hud[i];
+                if (other.Group == null || other.Group == group || (lit & other.Part) != 0) continue;
+                if (group.transform.IsChildOf(other.Group.transform)) return true;
+            }
+            return false;
+        }
+
+        void CollectHud()
+        {
+            if (_hudCollected) return;
+            _hudCollected = true;
+            AddHud(HudPart.Timer, FindFirstObjectByType<PerformanceTimerUI>());
+            AddHud(HudPart.Score, FindFirstObjectByType<ScoreUI>());
+            // 콤보 HUD 의 숫자·피버 줄은 ComboTextUI 의 형제다. 그 묶음(부모)을 함께 흐린다.
+            var combo = FindFirstObjectByType<ComboTextUI>();
+            AddHud(HudPart.Combo, combo != null && combo.transform.parent != null &&
+                                  combo.transform.parent.GetComponent<Canvas>() == null
+                ? (Component)combo.transform.parent
+                : combo);
+            AddHud(HudPart.Rank, FindFirstObjectByType<ScoreRankUI>());
+            AddHud(HudPart.Pedal, FindFirstObjectByType<OwnedAugmentHudButton>());
+            AddHud(HudPart.Hype, FindFirstObjectByType<HypeGaugeUI>());
+        }
+
+        void AddHud(HudPart part, Component hud)
+        {
+            if (hud == null) return;
+            // 손패·이 안내를 품은 루트를 흐리면 함께 어두워진다.
+            if (hud.GetComponentInChildren<CardHandUI>(true) != null ||
+                hud.GetComponentInChildren<TutorialOverlayUI>(true) != null) return;
+            var group = hud.GetComponent<CanvasGroup>();
+            for (int i = 0; i < _hud.Count; i++)
+            {
+                if (_hud[i].Group == null || _hud[i].Group != group) continue;
+                HudSlot shared = _hud[i];
+                shared.Part |= part; // 같은 오브젝트의 HUD 둘은 한 묶음으로 다룬다
+                _hud[i] = shared;
                 return;
             }
-            if (_specialLayout != null || panelRoot == null || mainText == null || subText == null) return;
-            var panel = (RectTransform)panelRoot.transform;
-            _specialLayout = new[] { new RectState(panel), new RectState(mainText.rectTransform), new RectState(subText.rectTransform) };
-            panel.anchorMin = new Vector2(0.015f, 0.33f);
-            panel.anchorMax = new Vector2(0.35f, 0.73f);
-            panel.pivot = new Vector2(0.5f, 0.5f);
-            panel.anchoredPosition = Vector2.zero;
-            panel.sizeDelta = Vector2.zero;
-            ConfigureMessageLayout();
+            bool added = group == null;
+            if (added) group = hud.gameObject.AddComponent<CanvasGroup>();
+            _hud.Add(new HudSlot
+            {
+                Part = part, Group = group, Alpha = group.alpha, Target = group.alpha,
+                Added = added, IgnoreParent = group.ignoreParentGroups
+            });
+        }
+
+        void FadeHud()
+        {
+            float step = HudFadeSpeed * Time.unscaledDeltaTime;
+            for (int i = 0; i < _hud.Count; i++)
+            {
+                CanvasGroup group = _hud[i].Group;
+                if (group != null) group.alpha = Mathf.MoveTowards(group.alpha, _hud[i].Target, step);
+            }
+        }
+
+        void RestoreHud()
+        {
+            foreach (HudSlot slot in _hud)
+            {
+                if (slot.Group == null) continue;
+                if (slot.Added) Destroy(slot.Group);
+                else
+                {
+                    slot.Group.alpha = slot.Alpha;
+                    slot.Group.ignoreParentGroups = slot.IgnoreParent;
+                }
+            }
+            _hud.Clear();
+            _hudCollected = false;
+        }
+
+        /// <summary>화면 전체를 덮는 막을 내리거나(close) 올린다. 실시간 기준이라 일시정지와 무관하다.</summary>
+        public System.Collections.IEnumerator FadeCurtain(bool close, float seconds)
+        {
+            EnsureCurtain();
+            _curtainCanvas.gameObject.SetActive(true);
+            if (close) _curtainTitle.text = string.Empty;
+            float from = _curtainAlpha, to = close ? 1f : 0f;
+            seconds = Mathf.Max(0.01f, seconds);
+            for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+            {
+                SetCurtainAlpha(Mathf.Lerp(from, to, t / seconds));
+                yield return null;
+            }
+            SetCurtainAlpha(to);
+        }
+
+        /// <summary>막 위의 큰 글씨 ('SHOW TIME' 등). 짧게 튀어나오며 나타난다.</summary>
+        public void SetCurtainTitle(string title)
+        {
+            EnsureCurtain();
+            _curtainTitle.text = title;
+            _titlePopAt = Time.unscaledTime;
+        }
+
+        public void HideCurtain()
+        {
+            if (_curtainCanvas == null) return;
+            SetCurtainAlpha(0f);
+            _curtainCanvas.gameObject.SetActive(false);
+        }
+
+        void SetCurtainAlpha(float alpha)
+        {
+            _curtainAlpha = alpha;
+            Color c = CurtainColor; c.a = alpha;
+            _curtain.color = c;
+            Color t = CurtainTitleColor; t.a = alpha;
+            _curtainTitle.color = t;
+            // 막이 내려와 있는 동안에는 아래 UI 를 누를 수 없다.
+            _curtain.raycastTarget = alpha > 0.01f;
+        }
+
+        void EnsureCurtain()
+        {
+            if (_curtainCanvas != null) return;
+            _curtainCanvas = TourPrototypeUIFactory.CreateCanvas("TutorialCurtain", CurtainSortingOrder);
+            _curtain = new GameObject("Curtain", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            _curtain.transform.SetParent(_curtainCanvas.transform, false);
+            _curtain.rectTransform.anchorMin = Vector2.zero;
+            _curtain.rectTransform.anchorMax = Vector2.one;
+            _curtain.rectTransform.offsetMin = _curtain.rectTransform.offsetMax = Vector2.zero;
+            _curtainTitle = new GameObject("Title", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+            _curtainTitle.transform.SetParent(_curtainCanvas.transform, false);
+            _curtainTitle.rectTransform.sizeDelta = new Vector2(1200f, 200f);
+            _curtainTitle.font = GuideFont;
+            _curtainTitle.fontSize = 110;
+            _curtainTitle.alignment = TextAnchor.MiddleCenter;
+            _curtainTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _curtainTitle.raycastTarget = false;
+            SetCurtainAlpha(0f);
+            _curtainCanvas.gameObject.SetActive(false);
         }
 
         /// <summary>
@@ -227,10 +430,19 @@ namespace ContextStage
             if (_fullScreenContinueButton != null)
                 _fullScreenContinueButton.onClick.RemoveListener(RequestContinue);
             if (skipButton != null) skipButton.onClick.RemoveAllListeners();
+            RestoreBoosted();
+            RestoreHud();
+            if (_curtainCanvas != null) Destroy(_curtainCanvas.gameObject);
         }
 
         void LateUpdate()
         {
+            if (_curtainTitle != null && _curtainCanvas.gameObject.activeSelf)
+            {
+                float pop = 1f - Mathf.Clamp01((Time.unscaledTime - _titlePopAt) / 0.28f);
+                _curtainTitle.rectTransform.localScale = Vector3.one * (1f + 0.22f * pop * pop);
+            }
+
             // 딤 페이드
             _dimCurrent = Mathf.MoveTowards(_dimCurrent, _dimTarget, dimFadeSpeed * Time.unscaledDeltaTime);
             if (_dim != null)
@@ -239,6 +451,9 @@ namespace ContextStage
                 _dim.enabled = _dimCurrent > 0.001f;
                 FitDimToCamera();
             }
+
+            KeepBoosted();
+            FadeHud();
 
             // 글로우가 대상을 따라다닌다 (관객은 반동·점프로 계속 움직인다)
             if (_glow != null)
@@ -322,10 +537,43 @@ namespace ContextStage
                 _glow.color = color;
             }
             if (outfitFocus) return; // 기존 관객 깊이 정렬은 보존한다.
-            foreach (var sr in actor.GetComponentsInChildren<SpriteRenderer>(true))
+            Boost(actor.transform);
+        }
+
+        /// <summary>여러 관객을 한꺼번에 딤 위로 끌어올린다. 발밑 빛은 쓰지 않는다.</summary>
+        public void SpotlightFans(IReadOnlyList<AudienceMemberActor> actors)
+        {
+            RestoreBoosted();
+            _spotTarget = null;
+            _outfitFocus = false;
+            if (actors == null) return;
+            for (int i = 0; i < actors.Count; i++)
+                if (actors[i] != null) Boost(actors[i].transform);
+        }
+
+        /// <summary>관객 액터가 아닌 대상(특별 관객)을 딤 위로 끌어올리고, 발밑에 성향 색 빛을 둔다.</summary>
+        public void SpotlightRoot(Transform root, CrowdPreference glowColor)
+        {
+            RestoreBoosted();
+            _spotTarget = root;
+            _outfitFocus = false;
+            if (root == null) return;
+            if (_glow != null) _glow.color = GlowColorFor(glowColor);
+            Boost(root);
+        }
+
+        // 취향 테두리는 SortingGroup 으로 몸통을 다시 그린다. 그룹 순서도 함께 올려야 딤 위로 보인다.
+        void Boost(Transform root)
+        {
+            foreach (var sr in root.GetComponentsInChildren<SpriteRenderer>(true))
             {
                 _boosted.Add((sr, sr.sortingOrder));
                 sr.sortingOrder += BoostOffset;
+            }
+            foreach (var group in root.GetComponentsInChildren<UnityEngine.Rendering.SortingGroup>(true))
+            {
+                _boostedGroups.Add((group, group.sortingOrder));
+                group.sortingOrder += BoostOffset;
             }
         }
 
@@ -340,14 +588,68 @@ namespace ContextStage
             }
         }
 
+        /// <summary>B5 졸업 장면: 메시지 패널 바로 아래에 옷 세 종과 카드 색 세 칸을 보여준다.</summary>
+        public void ShowOutfitChart(bool show)
+        {
+            if (show && _outfitChart == null) _outfitChart = BuildOutfitChart();
+            if (_outfitChart != null) _outfitChart.gameObject.SetActive(show);
+        }
+
+        RectTransform BuildOutfitChart()
+        {
+            var art = PerformanceFieldGuideArt.Load();
+            if (art == null || art.OutfitCount == 0 || panelRoot == null) return null;
+            int count = Mathf.Min(3, art.OutfitCount);
+            var chart = new GameObject("OutfitChart", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+            chart.SetParent(panelRoot.transform, false);
+            chart.anchorMin = chart.anchorMax = new Vector2(0.5f, 0f);
+            chart.pivot = new Vector2(0.5f, 1f);
+            chart.anchoredPosition = new Vector2(0f, -8f);
+            chart.sizeDelta = new Vector2(count * 204f + 16f, 150f);
+            var background = chart.GetComponent<Image>();
+            background.color = new Color32(39, 29, 45, 235);
+            background.raycastTarget = false;
+            for (int i = 0; i < count; i++)
+            {
+                var outfit = art.GetOutfit(i);
+                float x = (i - (count - 1) * 0.5f) * 204f;
+                ChartImage(chart, "FirstAnimal", new Vector2(96f, 96f), new Vector2(x - 48f, 18f), outfit.firstAnimal, Color.white);
+                ChartImage(chart, "SecondAnimal", new Vector2(96f, 96f), new Vector2(x + 48f, 18f), outfit.secondAnimal, Color.white);
+                ChartImage(chart, "CardColor", new Vector2(160f, 20f), new Vector2(x, -50f), null, art.CardColor(outfit.preference));
+            }
+            return chart;
+        }
+
+        static void ChartImage(RectTransform parent, string name, Vector2 size, Vector2 position, Sprite sprite, Color color)
+        {
+            var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.transform.SetParent(parent, false);
+            image.raycastTarget = false;
+            image.preserveAspect = sprite != null;
+            image.sprite = sprite;
+            image.color = color;
+            image.rectTransform.sizeDelta = size;
+            image.rectTransform.anchoredPosition = position;
+        }
+
         public void HideAll()
         {
             _continueArmed = false;
+            ShowOutfitChart(false);
             if (_fullScreenContinueButton != null)
                 _fullScreenContinueButton.gameObject.SetActive(false);
             if (panelRoot != null) panelRoot.SetActive(false);
             SetDim(false);
             Spotlight(null);
+        }
+
+        /// <summary>패널 없이 화면 아무 곳이나 누르면 다음으로 넘어가게 한다(설명 단계).</summary>
+        public void ArmContinue(bool armed)
+        {
+            _continueArmed = armed;
+            if (_fullScreenContinueButton == null) return;
+            _fullScreenContinueButton.interactable = armed;
+            _fullScreenContinueButton.gameObject.SetActive(armed);
         }
 
         public void SetSkipVisible(bool visible)
@@ -397,12 +699,35 @@ namespace ContextStage
             go.SetActive(false);
         }
 
+        // 특별 관객은 자리를 옮길 때 정렬 순서를 다시 정한다. 주인이 바꾼 값을 새 원래 값으로 삼아 다시 띄운다.
+        void KeepBoosted()
+        {
+            for (int i = 0; i < _boosted.Count; i++)
+            {
+                var (sr, order) = _boosted[i];
+                if (sr == null || sr.sortingOrder == order + BoostOffset) continue;
+                _boosted[i] = (sr, sr.sortingOrder);
+                sr.sortingOrder += BoostOffset;
+            }
+            for (int i = 0; i < _boostedGroups.Count; i++)
+            {
+                var (group, order) = _boostedGroups[i];
+                if (group == null || group.sortingOrder == order + BoostOffset) continue;
+                _boostedGroups[i] = (group, group.sortingOrder);
+                group.sortingOrder += BoostOffset;
+            }
+        }
+
         void RestoreBoosted()
         {
             for (int i = 0; i < _boosted.Count; i++)
                 if (_boosted[i].renderer != null)
                     _boosted[i].renderer.sortingOrder = _boosted[i].order;
             _boosted.Clear();
+            for (int i = 0; i < _boostedGroups.Count; i++)
+                if (_boostedGroups[i].group != null)
+                    _boostedGroups[i].group.sortingOrder = _boostedGroups[i].order;
+            _boostedGroups.Clear();
         }
 
         void EnsureDim()

@@ -39,6 +39,18 @@ namespace ContextStage
         [Header("Outline")]
         [SerializeField, Min(0f)] float outlineThickness = 2f;
 
+        [Header("카드 호버 미리보기 (개혁안 D)")]
+        [SerializeField, Tooltip("비우면 미리보기를 끈다")]
+        AudienceReactionPreviewConfig reactionPreview;
+
+        public AudienceReactionPreviewConfig ReactionPreview => reactionPreview;
+
+        [Header("색 칩 (개혁안 B3 첫 무대 수업)")]
+        [SerializeField, Tooltip("흰색 칩. 성향 색으로 물들여 '옷 = 카드 색'을 잇는다. 임시 에셋(ART-03)")]
+        Sprite colorChip;
+
+        public Sprite ColorChip => colorChip;
+
         public float RevealDelay => Mathf.Max(0f, revealDelay);
         public float DialogueDelay => Mathf.Max(RevealDelay, dialogueDelay);
         public float OutlineThickness => Mathf.Max(0f, outlineThickness);

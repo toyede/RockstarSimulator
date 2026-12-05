@@ -20,6 +20,7 @@ namespace ContextStage
             Vector2.zero, Vector2.zero, new Vector2(.67f,.78f), new Vector2(.68f,.80f)
         };
         RectTransform _demo;
+        RectTransform _reading;
         Image _demoCard, _paw;
         Font _font;
         int _topic;
@@ -31,13 +32,20 @@ namespace ContextStage
 
         public static Button MakeEntry(Transform parent, CompendiumOrigin origin)
         {
-            var button = TourPrototypeUIFactory.CreateButton(parent, L("공연 도감", "Gig guide"),
-                () => Open(origin), Ink);
+            var button = MakeMenuButton(parent, L("공연 도감", "Gig guide"), () => Open(origin),
+                new Vector2(32, 28), 188f);
             button.name = "OpenGigGuide";
+            return button;
+        }
+
+        /// <summary>일시정지 메뉴 왼쪽 아래에 같은 모양의 보조 버튼을 만든다.</summary>
+        public static Button MakeMenuButton(Transform parent, string text, System.Action onClick, Vector2 position, float width)
+        {
+            var button = TourPrototypeUIFactory.CreateButton(parent, text, onClick, Ink);
             var r = (RectTransform)button.transform;
             r.anchorMin = r.anchorMax = r.pivot = new Vector2(0, 0);
-            r.anchoredPosition = new Vector2(32, 28);
-            r.sizeDelta = new Vector2(188, 56);
+            r.anchoredPosition = position;
+            r.sizeDelta = new Vector2(width, 56);
             var label = button.GetComponentInChildren<Text>();
             label.font = ResolveFont(); label.color = Amber;
             return button;
@@ -79,6 +87,7 @@ namespace ContextStage
             _demoCard = Picture(_demo, "Card", new Vector2(164,210));
             _paw = Picture(_demo, "Paw", new Vector2(85,85));
             _paw.sprite = Resources.Load<Sprite>("TutorialGuide/PawPoint");
+            BuildReadingChart(frame);
             _index = Label("Page", 24, new Vector2(-250,251), new Vector2(760,42));
             Rule("HeaderRule", new Vector2(0,212), new Vector2(1258,3), Ink);
             Rule("PageAccent", new Vector2(153,103), new Vector2(46,6), Amber);
@@ -126,6 +135,58 @@ namespace ContextStage
             image.rectTransform.sizeDelta = size;
             return image;
         }
+        static Image Picture(RectTransform parent, string name, Vector2 size, Vector2 pos, Sprite sprite)
+        {
+            var image = Picture(parent, name, size);
+            image.rectTransform.anchoredPosition = pos;
+            image.sprite = sprite; image.enabled = sprite != null;
+            return image;
+        }
+        Text ChartLabel(RectTransform parent, string id, string text, Vector2 pos, Vector2 extent)
+        {
+            Text t = TourPrototypeUIFactory.CreateText(parent, id, 22, TextAnchor.MiddleCenter, Paper);
+            t.font = _font; t.text = text; t.raycastTarget = false;
+            TourPrototypeUIFactory.SetRect(t.rectTransform, pos, extent);
+            return t;
+        }
+
+        // B4: 옷 세 종 → 카드 색 세 칸, 자세 두 종 → 카드 기분 아이콘 두 개.
+        // 그림이 없으면 기존 필름을 그대로 쓴다.
+        void BuildReadingChart(RectTransform frame)
+        {
+            var art = PerformanceFieldGuideArt.Load();
+            if (art == null || art.OutfitCount == 0) return;
+            _reading = TourPrototypeUIFactory.CreatePanel(frame, "ReadTheRoomChart", new Vector2(704,396), Vector2.zero, Ink);
+            _reading.GetComponent<Image>().raycastTarget = false;
+            ChartLabel(_reading, "OutfitHeader", L("옷 색 = 좋아하는 카드 색", "Outfit color = favorite card color"),
+                new Vector2(0,176), new Vector2(680,32));
+            int count = Mathf.Min(3, art.OutfitCount);
+            for (int i = 0; i < count; i++)
+            {
+                var outfit = art.GetOutfit(i);
+                float x = (i - (count - 1) * .5f) * 228f;
+                var tile = TourPrototypeUIFactory.CreatePanel(_reading, "Outfit" + i, new Vector2(204,136),
+                    new Vector2(x,86), new Color32(58,46,66,255));
+                tile.GetComponent<Image>().raycastTarget = false;
+                Picture(_reading, "FirstAnimal", new Vector2(96,96), new Vector2(x-48,98), outfit.firstAnimal);
+                Picture(_reading, "SecondAnimal", new Vector2(96,96), new Vector2(x+48,98), outfit.secondAnimal);
+                var swatch = TourPrototypeUIFactory.CreatePanel(_reading, "CardColor" + i, new Vector2(150,20),
+                    new Vector2(x,32), art.CardColor(outfit.preference));
+                swatch.GetComponent<Image>().raycastTarget = false;
+            }
+            var rule = TourPrototypeUIFactory.CreatePanel(_reading, "Divider", new Vector2(640,2), new Vector2(0,4),
+                new Color32(236,224,193,64));
+            rule.GetComponent<Image>().raycastTarget = false;
+            var pose = art.GetOutfit(0);
+            Picture(_reading, "CalmPose", new Vector2(96,96), new Vector2(-222,-86), pose.secondAnimal);
+            Picture(_reading, "CalmIcon", new Vector2(48,48), new Vector2(-118,-86), art.CalmMoodIcon);
+            ChartLabel(_reading, "CalmCaption", L("차분하면 물결 카드", "Calm: wave cards"),
+                new Vector2(-170,-160), new Vector2(320,32));
+            Picture(_reading, "ExcitedPose", new Vector2(96,96), new Vector2(118,-86), pose.excited);
+            Picture(_reading, "ExcitedIcon", new Vector2(48,48), new Vector2(222,-86), art.ExcitedMoodIcon);
+            ChartLabel(_reading, "ExcitedCaption", L("신나면 불꽃 카드", "Hyped: flame cards"),
+                new Vector2(170,-160), new Vector2(320,32));
+        }
 
         void ShowTopic(int index)
         {
@@ -135,7 +196,7 @@ namespace ContextStage
             if (index == 0)
             {
                 _title.text = L("관객 읽기", "Read the room");
-                _copy.text = L("언제   첫 카드를 고를 때\n\n어떻게   카드를 톡 누르거나 위로 드래그. 궁금한 관객 위에 포인터를 두세요.\n\n결과   취향과 기분에 따라 반응이 달라요.", "WHEN   Choosing a card\n\nHOW   Tap or drag up to play. Hover over a fan to hear their thoughts.\n\nRESULT   Taste and mood change the reaction.");
+                _copy.text = L("옷   동물이 달라도 옷이 같으면 취향이 같아요.\n\n규칙   같은 색은 +, 반대 색은 -, 이웃 색은 기분이 맞으면 +, 아니면 0.\n\n기분   자세를 보고 카드의 물결·불꽃 아이콘을 맞추세요.", "OUTFIT   Different animals, same outfit, same taste.\n\nRULE   Same color +, opposite color -, neighbor color + if the mood matches, else 0.\n\nMOOD   Read the pose and match the card's wave or flame icon.");
                 cardId = "guitar_solo";
             }
             else if (index == 1)
@@ -158,6 +219,13 @@ namespace ContextStage
             _film.texture = Resources.Load<Texture2D>("TutorialGuide/Gig" + Films[index]);
             _film.enabled = _film.texture != null;
             _demo.gameObject.SetActive(_film.texture == null);
+            bool reading = index == 0 && _reading != null;
+            if (_reading != null) _reading.gameObject.SetActive(reading);
+            if (reading)
+            {
+                _film.enabled = false;
+                _demo.gameObject.SetActive(false);
+            }
             RenderFrame();
         }
         void Update()

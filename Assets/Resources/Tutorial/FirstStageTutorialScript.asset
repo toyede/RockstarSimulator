@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1204583906345464e9beb981ce432f7c, type: 3}
+  m_Name: FirstStageTutorialScript
+  m_EditorClassIdentifier: Assembly-CSharp::ContextStage.FirstStageTutorialScript
+  startEngagement: 24
+  heatTargetEngagement: 44
+  heatOthersEngagement: 30
+  firstHand:
+  - tempo_up
+  - hands_up
+  - guitar_solo
+  firstCard: tempo_up
+  discoveredSeconds: 2.5
+  outfitTarget: 1
+  outfitHand:
+  - hands_up
+  - guitar_solo
+  - tempo_up
+  outfitCard: hands_up
+  chillOutfit:
+    ko: "\uC815\uC7A5"
+    en: Suit
+  singalongOutfit:
+    ko: "\uD2B8\uB808\uC774\uB2DD\uBCF5"
+    en: Tracksuit
+  moshOutfit:
+    ko: "\uAC80\uC740\uC0C9 \uC637"
+    en: Black outfit
+  moodHand:
+  - tempo_up
+  - open_mosh_pit
+  - hands_up
+  excitedFanPreference: 2
+  excitedFanEngagement: 80
+  moodBeatSeconds: 4
+  continueDelaySeconds: 1.5
+  previewHand:
+  - hands_up
+  - tempo_up
+  - guitar_solo
+  previewCard: hands_up
+  previewSeenSeconds: 0.6
+  heatHand:
+  - pass_mic
+  - tempo_up
+  - guitar_solo
+  heatCard: pass_mic
+  comboHand:
+  - tempo_up
+  - hands_up
+  - pass_mic
+  comboMaxPlays: 2
+  feverHand:
+  - guitar_solo
+  - open_mosh_pit
+  - hands_up
+  feverPlays: 3
+  curtainFadeSeconds: 0.45
+  showTimeHoldSeconds: 0.9

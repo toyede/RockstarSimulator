@@ -12,6 +12,7 @@ namespace ContextStage
         bool _startAfterCurrentCard;
         bool _automaticTriggerEnabled = true;
         bool _bossPresentationPaused;
+        bool _tutorialHeld;
         float _remaining;
         float _activeDuration;
         int _triggerCombo;
@@ -23,6 +24,8 @@ namespace ContextStage
         public float Remaining => Mathf.Max(0f, _remaining);
         public ComboFeverConfig Config => config;
         public bool AutomaticTriggerEnabled => _automaticTriggerEnabled;
+        /// <summary>튜토리얼이 잔여 시간을 멈춰 둔 상태. HUD는 이때 남은 초를 숨긴다.</summary>
+        public bool IsHeld => _tutorialHeld;
 
         protected override void OnAwake()
         {
@@ -50,7 +53,7 @@ namespace ContextStage
 
         void Update()
         {
-            if (!_isActive || _bossPresentationPaused ||
+            if (!_isActive || _bossPresentationPaused || _tutorialHeld ||
                 !GameManager.HasInstance ||
                 !GameManager.Instance.IsPlaying)
                 return;
@@ -62,6 +65,9 @@ namespace ContextStage
 
         // 보스 카메라 연출로 카드 입력이 잠긴 동안에는 피버 잔여 시간을 보존한다.
         public void SetBossPresentationPaused(bool paused) => _bossPresentationPaused = paused;
+
+        /// <summary>[튜토리얼 전용] 정해진 장수를 낼 때까지 피버가 시간으로 끝나지 않게 잡아 둔다.</summary>
+        public void SetTutorialHold(bool held) => _tutorialHeld = held;
 
         public int CalculateCardBonus(int audienceCount)
         {

@@ -317,6 +317,7 @@ namespace ContextStage
                 _hand.RemoveAt(index);
                 if (card.IsEncoreFever) ApplyEncoreCost(card);
                 int rawScore = gainedScore + specialBonusScore;
+                int comboBefore = ComboSystem.HasInstance ? ComboSystem.Instance.CurrentCombo : 0;
                 ComboResolution combo = ComboSystem.HasInstance
                     ? ComboSystem.Instance.ResolveCard(
                         card.Role,
@@ -383,7 +384,8 @@ namespace ContextStage
                     ComboMultiplier = combo.Multiplier,
                     FeverAudienceCount = feverAudienceCount,
                     FeverBonusScore = feverBonusScore,
-                    PlayedDuringFever = isFeverActive
+                    PlayedDuringFever = isFeverActive,
+                    ComboBroken = comboBefore > 0 && combo.Combo == 0
                 });
 
                 ResolveHandEffect(
@@ -415,21 +417,14 @@ namespace ContextStage
 
             for (int i = 0; i < members.Count; i++)
             {
-                AudienceReactionResult reaction =
-                    AudienceReactionResolver.Resolve(
-                        profile,
-                        members[i],
-                        card.TargetPreference,
-                        config != null ? config.AudienceDistanceMultipliers : null);
-                int reactionValue = reaction.Value + audienceReactionBonus;
-                // 특정 성향 관객(현재 Singalong)은 어떤 카드에도 감점·몰입도 하락을 주지 않는다.
-                if (config != null)
-                    reactionValue = config.ApplyAudienceReactionFloor(members[i].Preference, reactionValue);
-                _audienceReactions.Add(new AudienceReactionResult(
-                    reaction.AudienceId,
-                    reactionValue));
-                gainedScore += reactionValue;
-                if (reactionValue > 0) positiveReactionCount++;
+                AudienceReactionResult reaction = ResolveAudienceReaction(
+                    card,
+                    profile,
+                    members[i],
+                    audienceReactionBonus);
+                _audienceReactions.Add(reaction);
+                gainedScore += reaction.Value;
+                if (reaction.Value > 0) positiveReactionCount++;
             }
 
             float engagementMultiplier = audienceReactionBonus > 0 &&
@@ -441,9 +436,8 @@ namespace ContextStage
             {
                 AudienceReactionResult reaction = _audienceReactions[i];
                 if (audienceRoster.TryApplyCardReaction(
-                        reaction.AudienceId,
+                        reaction,
                         card.Id,
-                        reaction.Value,
                         engagementMultiplier,
                         out _))
                     continue;
@@ -455,6 +449,48 @@ namespace ContextStage
                 return false;
             }
 
+            return true;
+        }
+
+        /// <summary>
+        /// 판정과 미리보기가 함께 쓰는 관객 한 명의 반응 계산.
+        /// 표 거리 반응 + 증강 보너스 + 성향별 음수 하한(현재 Singalong).
+        /// </summary>
+        AudienceReactionResult ResolveAudienceReaction(
+            CardDefinition card,
+            AudienceReactionProfile profile,
+            AudienceSnapshot member,
+            int audienceReactionBonus)
+        {
+            AudienceReactionResult reaction = AudienceReactionResolver.Resolve(
+                profile,
+                member,
+                card.TargetPreference,
+                config != null ? config.AudienceDistanceMultipliers : null);
+            int value = reaction.Value + audienceReactionBonus;
+            if (config != null)
+                value = config.ApplyAudienceReactionFloor(member.Preference, value);
+            return reaction.WithValue(value);
+        }
+
+        /// <summary>
+        /// 카드를 내지 않고 관객 한 명의 반응을 계산한다. 상태를 바꾸거나 이벤트를 발행하지 않는다.
+        /// 실제 판정(SelectCard)의 일반 반응과 같은 값이다. 저격 성공 보너스와 피버 점수는 포함하지 않는다.
+        /// </summary>
+        public bool TryPreviewAudienceReaction(
+            CardDefinition card,
+            AudienceSnapshot member,
+            out AudienceReactionResult reaction)
+        {
+            reaction = default;
+            if (card == null || card.Role == CardRole.Utility || config == null) return false;
+            AudienceReactionProfile profile = card.AudienceReaction;
+            if (profile == null || !profile.AppliesToAudience ||
+                !profile.TryValidate(out _))
+                return false;
+
+            int bonus = AugmentRuntime.Current.ResolveCardUpgrade(card.Id).AudienceReactionBonus;
+            reaction = ResolveAudienceReaction(card, profile, member, bonus);
             return true;
         }
 

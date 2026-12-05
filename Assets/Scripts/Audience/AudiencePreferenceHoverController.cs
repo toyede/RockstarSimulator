@@ -31,6 +31,11 @@ namespace ContextStage
         AudienceId _lastDialogueActor;
         int _lastDialogueIndex = -1;
         AudienceThoughtFocus _thoughtFocus;
+        AudienceReactionPreview _reactionPreview;
+
+        /// <summary>카드 호버 미리보기와 '알아낸 관객' 기록. 설정이 없으면 null.</summary>
+        public AudienceReactionPreview ReactionPreview => _reactionPreview;
+        public AudiencePreferenceHoverConfig Config => config;
 
         /// <summary>[튜토리얼 전용] 현재 테두리가 표시된 대상. 없으면 null.</summary>
         public AudienceMemberActor RevealedActor => _revealed ? _hoveredActor : null;
@@ -51,7 +56,13 @@ namespace ContextStage
             dialogueView.Configure(config, worldCamera);
             _thoughtFocus = gameObject.AddComponent<AudienceThoughtFocus>();
 
-            if (config != null && presenter != null) return;
+            if (config != null && presenter != null)
+            {
+                // 카드 호버 미리보기(개혁안 D). 씬·프리팹을 바꾸지 않도록 설정 에셋으로만 연결한다.
+                _reactionPreview = gameObject.AddComponent<AudienceReactionPreview>();
+                _reactionPreview.Configure(config.ReactionPreview, config, presenter, this);
+                return;
+            }
 
             Debug.LogError(
                 "[AudiencePreferenceHover] Config and AudienceRosterPresenter are required.",
@@ -151,6 +162,9 @@ namespace ContextStage
             if (!_revealed && _hoverElapsed >= config.RevealDelay)
             {
                 _revealed = true;
+                // 물어봤다: 마우스를 올려 테두리를 드러낸 관객은 이번 공연 동안 '알아낸 관객'이다.
+                if (_reactionPreview != null)
+                    _reactionPreview.MarkKnown(_hoveredActor.BoundId);
                 if (!_revealAllPreferences)
                 {
                     _hoveredActor.SetPreferenceReveal(

@@ -167,6 +167,7 @@ namespace GameJamKit
         public int FeverAudienceCount;
         public int FeverBonusScore;
         public bool PlayedDuringFever;
+        public bool ComboBroken; // 이 카드의 실패로 이어지던 콤보가 0이 됐다 (판정 줄의 '콤보 끊김')
     }
 
     // ------------------------------------------------------------------

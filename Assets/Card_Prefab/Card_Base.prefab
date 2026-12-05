@@ -279,16 +279,34 @@ MonoBehaviour:
   utilityEffect: 0
   audienceReaction:
     appliesToAudience: 0
+    reactionMode: 0
+    fixedReactionValue: 1
     chillScore: 0
     singalongScore: 0
     moshScore: 0
     calmScore: 0
     middleScore: 0
     excitedScore: 0
+    targetEngagement: 2
+    preventNegativeReaction: 0
     engagementMultiplier: 0
   specialTargetEffect:
     effectType: 0
     targetScoreBonus: 0
+    sameArrivalMin: 1
+    sameArrivalMax: 2
+    reviveScorePerPoint: 2
+    reviveRecoveryRatio: 0.6
+    heatScorePerPoint: 2
+    chorusTiers:
+    - minAudience: 1
+      pointsPerAudience: 8
+    - minAudience: 6
+      pointsPerAudience: 12
+    - minAudience: 10
+      pointsPerAudience: 16
+    chorusMaxCountedAudience: 12
+    chorusEngagementIncrease: 10
     minimumArrivalCount: 1
     maximumArrivalCount: 3
     engagementIncrease: 15
@@ -296,6 +314,9 @@ MonoBehaviour:
     arrivalCapacityRatio: 0.2
     otherPreferenceEngagement: 1
   drawCount: 2
+  performanceTimeBonusSeconds: 0
+  encoreComboCost: 5
+  encoreFeverDuration: 3
   artwork: {fileID: 0}
   cardColor: {r: 1, g: 1, b: 1, a: 1}
 --- !u!114 &14708132028877332
@@ -315,6 +336,22 @@ MonoBehaviour:
   titleText: {fileID: 6897208685787233744}
   descriptionText: {fileID: 0}
   roleText: {fileID: 0}
+  upgradeFrameSprite: {fileID: 0}
+  feverBackgroundColor: {r: 0.9764706, g: 0.7607843, b: 0.16862746, a: 1}
+  feverArtworkTint: {r: 1, g: 0.90588236, b: 0.5411765, a: 1}
+  feverTextColor: {r: 0.18039216, g: 0.13333334, b: 0.18431373, a: 1}
+  calmMoodIcon: {fileID: 21300000, guid: dc2124ee85245f4499f41e76436b6d36, type: 3}
+  excitedMoodIcon: {fileID: 21300000, guid: 5edbb9fda3253b14dbdc552dd2e6a71f, type: 3}
+  moodIconOffset: {x: -22, y: -22}
+  moodIconSize: 32
+  sniperBadge: {fileID: 21300000, guid: 9e1a9ceca73073e4e99b38f6138f326a, type: 3}
+  sniperBadgeOffset: {x: 35, y: -35}
+  sniperBadgeSize: 54
+  chillTargetIcon: {fileID: 0}
+  singalongTargetIcon: {fileID: 0}
+  moshTargetIcon: {fileID: 0}
+  targetIconOffset: {x: -28, y: 28}
+  targetIconSize: 40
 --- !u!223 &5935867061832703138
 Canvas:
   m_ObjectHideFlags: 0

@@ -90,6 +90,8 @@ namespace ContextStage
         public bool IsHoverVisible => _hoverVisible;
 
         public Collider2D HitCollider => hitCollider;
+        /// <summary>따라다니는 특별 관객 액터. 튜토리얼 강조(어둠 위로 올리기)에 쓴다.</summary>
+        public Transform FollowTarget => followTarget;
         public Camera WorldCamera => ResolveCamera();
 
         void Awake()

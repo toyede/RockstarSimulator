@@ -18,6 +18,7 @@ namespace ContextStage
     {
         CanvasGroup _menuGroup;
         Button _guideEntry;
+        Button _replayTutorial;
 
         protected override void OnOpen()
         {
@@ -25,6 +26,13 @@ namespace ContextStage
             UIManager.Instance.Get<OptionsPopup>()?.CloseImmediate();
             if (_guideEntry == null)
                 _guideEntry = PerformanceFieldGuide.MakeEntry(transform, CompendiumOrigin.PauseMenu);
+            if (_replayTutorial == null)
+            {
+                _replayTutorial = PerformanceFieldGuide.MakeMenuButton(transform,
+                    GameLanguage.Pick("튜토리얼 다시 보기", "Replay tutorial"), OnClickReplayTutorial,
+                    new Vector2(32, 96), 300f);
+                _replayTutorial.name = "ReplayTutorial";
+            }
             SetMenuCovered(false);
             RaiseOverlay(this);
         }
@@ -32,6 +40,8 @@ namespace ContextStage
         internal void SetMenuCovered(bool covered)
         {
             if (_guideEntry != null) _guideEntry.gameObject.SetActive(!covered);
+            // 기본 교육이 있는 Stage 1·2(또는 투어 밖)에서만 다시 볼 수 있다.
+            if (_replayTutorial != null) _replayTutorial.gameObject.SetActive(!covered && TutorialFlow.CanReplay);
             if (_menuGroup == null)
             {
                 Transform content = transform.Find("Buttons") ?? transform.Find("Content");
@@ -74,6 +84,13 @@ namespace ContextStage
         }
 
         public void OnClickResume() => Close();
+
+        // 막을 내리고 공연을 처음부터 다시 시작해 이 스테이지의 튜토리얼을 다시 띄운다.
+        void OnClickReplayTutorial()
+        {
+            Close();
+            TutorialFlow.RequestReplay();
+        }
         public void OnClickRestart() => GameManager.Instance.RestartScene();
         public void OnClickQuit() => UIManager.Instance.QuitGame();
     }

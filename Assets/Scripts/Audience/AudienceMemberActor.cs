@@ -54,6 +54,10 @@ namespace ContextStage
         [SerializeField] AudienceReactionVFX reactionVFX;
         [SerializeField, Min(0f)] float loveItJumpDuration = 0.28f;
         [SerializeField, Min(0f)] float loveItJumpHeight = 0.38f;
+        [SerializeField, Min(0f), Tooltip("'별로' 단계: 짧게 고개 젓기")] float headShakeDuration = 0.35f;
+        [SerializeField, Min(0f)] float headShakeAngle = 9f;
+        [SerializeField, Min(0f), Tooltip("'최악' 단계: 짧게 몸 흔들기")] float worstShakeDuration = 0.4f;
+        [SerializeField, Min(0f)] float worstShakeDistance = 0.09f;
 
         [Header("Preference Hover")]
         [SerializeField] Collider2D preferenceHoverCollider;
@@ -117,6 +121,7 @@ namespace ContextStage
         float _gestureSide, _gestureSpread, _gestureDelay, _gestureStartedAt;
         int _gestureCue;
         static Material _warningMaterial;
+        AudienceMoodShiftVFX _moodShiftVFX;
 
         /// <summary>Only positive reactions join the card's gesture; no engagement or score changes.</summary>
         public void PlayCardMotion(string cardId, int reactionValue,
@@ -191,6 +196,9 @@ namespace ContextStage
         float _visibility;
         float _reactionPulseRemaining;
         float _reactionJumpRemaining;
+        float _shakeRemaining;
+        float _shakeDuration;
+        bool _shakeIsWorst;
         float _exitElapsed;
         bool _exiting;
         AudienceExitStyle _exitStyle;
@@ -304,7 +312,7 @@ namespace ContextStage
             if (enabled)
             {
                 ResetCardMotion();
-                _reactionPulseRemaining = _reactionJumpRemaining = 0f;
+                _reactionPulseRemaining = _reactionJumpRemaining = _shakeRemaining = 0f;
             }
             ApplyTransform();
         }
@@ -335,6 +343,7 @@ namespace ContextStage
 
         void Awake()
         {
+            _moodShiftVFX = GetComponent<AudienceMoodShiftVFX>();
             if (reactionVFX == null)
                 reactionVFX = GetComponent<AudienceReactionVFX>();
             if (reactionVFX == null)
@@ -387,6 +396,7 @@ namespace ContextStage
             _visibility = 0f;
             _reactionPulseRemaining = 0f;
             _reactionJumpRemaining = 0f;
+            _shakeRemaining = 0f;
             _exitElapsed = 0f;
             _exiting = false;
             _exitStyle = AudienceExitStyle.Default;
@@ -425,6 +435,7 @@ namespace ContextStage
                 crisisWarningRoot.SetActive(false);
             if (reactionPopup != null) reactionPopup.ResetVisual();
             if (reactionVFX != null) reactionVFX.ResetVisual();
+            if (_moodShiftVFX != null) _moodShiftVFX.ResetVisual();
             SetPreferenceReveal(false, default, 0f);
         }
 
@@ -468,7 +479,9 @@ namespace ContextStage
 
             bool preferenceChanged = snapshot.Preference != _snapshot.Preference;
             bool stageChanged = snapshot.Stage != _snapshot.Stage;
+            AudienceEngagementStage previousStage = _snapshot.Stage;
             _snapshot = snapshot;
+            if (stageChanged) PlayMoodShift(previousStage, snapshot.Stage);
             if (preferenceChanged || stageChanged || characterRenderer.sprite == null)
                 ApplyVisual(snapshot.Preference, snapshot.Stage);
             if (stageChanged)
@@ -477,6 +490,17 @@ namespace ContextStage
                 RefreshPresentationTarget();
             }
             UpdateWarning();
+        }
+
+        // 개혁안 B2: 하→상(달아오름), 상→하(식음) 순간만 알린다. 상시 표시는 하지 않는다.
+        void PlayMoodShift(AudienceEngagementStage from, AudienceEngagementStage to)
+        {
+            if (_moodShiftVFX == null || _exiting || reactionPopup == null || _visibility < 0.5f) return;
+            bool heatUp = to == AudienceEngagementStage.Excited && from != AudienceEngagementStage.Excited;
+            bool coolDown = from == AudienceEngagementStage.Excited && to == AudienceEngagementStage.Calm;
+            if (!heatUp && !coolDown) return;
+            _moodShiftVFX.Play(heatUp, reactionPopup.RestWorldPosition,
+                characterRenderer.sortingOrder, characterRenderer.sortingLayerID);
         }
 
         public void SetLayout(Vector3 localPosition, float scale, int sortingOrder, AudienceRosterPresenter depthLayout)
@@ -532,6 +556,59 @@ namespace ContextStage
                 reactionValue,
                 engagementDelta,
                 characterRenderer.sortingOrder + 30);
+        }
+
+        /// <summary>
+        /// 개혁안 A1: 표 거리 카드의 반응. 연출은 점수가 아니라 단계(최고·좋음·별로·최악)를 따른다.
+        /// wantedMood 는 카드를 받기 전 관객의 기분이며, 기분이 어긋났을 때만 팝업에 아이콘으로 붙는다.
+        /// </summary>
+        public void PlayReaction(
+            int reactionValue,
+            float engagementDelta,
+            AudienceReactionTier tier,
+            bool moodMatched,
+            AudienceEngagementStage wantedMood)
+        {
+            if (tier == AudienceReactionTier.None)
+            {
+                PlayReaction(reactionValue, engagementDelta);
+                return;
+            }
+            if (!enabled || reactionPopup == null) return;
+            if (_exiting)
+            {
+                // 이 카드로 떠나는 관객도 숫자는 남긴다 (관객별 팝업 합계 = 판정 줄). 동작은 퇴장에 맡긴다.
+                reactionPopup.Show(reactionValue, engagementDelta, characterRenderer.sortingOrder + 30,
+                    tier, moodMatched, wantedMood);
+                return;
+            }
+            if (reactionValue != 0)
+                _reactionPulseRemaining = reactionPulseDuration;
+
+            if (reactionValue > 0 && tier == AudienceReactionTier.Best)
+            {
+                _reactionJumpRemaining = loveItJumpDuration;
+                reactionVFX.PlayLoveIt();
+            }
+            else if (reactionValue > 0)
+            {
+                reactionVFX.PlayInterested();
+            }
+            else if (reactionValue < 0)
+            {
+                reactionVFX.PlayBored();
+                _shakeIsWorst = tier == AudienceReactionTier.Worst;
+                _shakeDuration = _shakeIsWorst ? worstShakeDuration : headShakeDuration;
+                _shakeRemaining = _shakeDuration;
+            }
+
+            reactionPopup.Show(
+                reactionValue,
+                engagementDelta,
+                characterRenderer.sortingOrder + 30,
+                tier,
+                moodMatched,
+                wantedMood);
         }
 
         public void PlayFeverBonus(int score)
@@ -740,6 +817,7 @@ namespace ContextStage
             }
             _reactionPulseRemaining = Mathf.Max(0f, _reactionPulseRemaining - deltaTime);
             _reactionJumpRemaining = Mathf.Max(0f, _reactionJumpRemaining - deltaTime);
+            _shakeRemaining = Mathf.Max(0f, _shakeRemaining - deltaTime);
             ApplyTransform();
         }
 
@@ -857,8 +935,10 @@ namespace ContextStage
         void UpdateWarning()
         {
             // 하/상 경계와 별개로, 이탈 직전 구간에서만 경고 바를 보인다.
+            // 튜토리얼처럼 퇴장을 막아 둔 동안에는 떠날 일이 없으니 경고 바도 숨긴다.
             bool visible =
                 !_exiting &&
+                !(AudienceRosterSystem.HasInstance && AudienceRosterSystem.Instance.SuppressDepartures) &&
                 _snapshot.Engagement <= _warningUpperBound &&
                 _snapshot.Engagement > 0f;
             warningRoot.SetActive(visible);
@@ -1034,6 +1114,15 @@ namespace ContextStage
                 {
                     motionOffset.y += envelope * 0.06f;
                 }
+            }
+
+            if (_shakeRemaining > 0f && _shakeDuration > 0f && !_exiting &&
+                !_tutorialInspectionPose && !_inspectionHold)
+            {
+                float remaining = Mathf.Clamp01(_shakeRemaining / _shakeDuration);
+                float wave = Mathf.Sin((1f - remaining) * Mathf.PI * 6f) * remaining;
+                if (_shakeIsWorst) motionOffset.x += wave * worstShakeDistance;
+                else gestureRotation += wave * headShakeAngle;
             }
 
             transform.localRotation *= Quaternion.Euler(0, 0, gestureRotation);

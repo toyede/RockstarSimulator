@@ -139,7 +139,9 @@ namespace ContextStage
             else
                 label = (card.IsSpecialHit ? GameLanguage.Pick("저격 ", "Hit ") : GameLanguage.Pick("관객 ", "Crowd ")) +
                     $"{Signed(card.RawScore)} ×{card.ComboMultiplier:0.##}";
-            return $"{label}{boost} = {Signed(result.Delta)}";
+            string broken = card.ComboBroken && !card.PlayedDuringFever
+                ? GameLanguage.Pick(" 콤보 끊김", " Combo lost") : "";
+            return $"{label}{boost} = {Signed(result.Delta)}{broken}";
         }
 
         void OnCardScore(CardScoreApplied result)

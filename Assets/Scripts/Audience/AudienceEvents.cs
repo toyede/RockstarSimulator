@@ -27,6 +27,13 @@ namespace ContextStage
         public bool StageChanged => Previous.Stage != Current.Stage;
     }
 
+    /// <summary>플레이어가 카드 반응으로 그 관객의 취향을 처음 알아냈다('알아냄' 도장). 튜토리얼이 읽는다.</summary>
+    public readonly struct AudiencePreferenceDiscovered
+    {
+        public AudiencePreferenceDiscovered(AudienceId id) { Id = id; }
+        public AudienceId Id { get; }
+    }
+
     public readonly struct AudienceDeparted
     {
         public AudienceDeparted(AudienceSnapshot audience, AudienceDepartureReason reason)
@@ -47,12 +54,27 @@ namespace ContextStage
             float engagementDelta,
             AudienceSnapshot previous,
             AudienceSnapshot current)
+            : this(cardId, reactionValue, engagementDelta, previous, current,
+                AudienceReactionResult.NoColumnDistance, false)
+        {
+        }
+
+        public AudienceCardReacted(
+            string cardId,
+            int reactionValue,
+            float engagementDelta,
+            AudienceSnapshot previous,
+            AudienceSnapshot current,
+            int columnDistance,
+            bool moodMatched)
         {
             CardId = cardId;
             ReactionValue = reactionValue;
             EngagementDelta = engagementDelta;
             Previous = previous;
             Current = current;
+            ColumnDistance = columnDistance;
+            MoodMatched = moodMatched;
         }
 
         public string CardId { get; }
@@ -60,6 +82,12 @@ namespace ContextStage
         public float EngagementDelta { get; }
         public AudienceSnapshot Previous { get; }
         public AudienceSnapshot Current { get; }
+        /// <summary>판정에 쓴 성향 열 차이 (0 같은 색, 1 이웃, 2 반대). 표 거리 카드가 아니면 -1.</summary>
+        public int ColumnDistance { get; }
+        /// <summary>판정에 쓴 기분 일치 여부. 표시 쪽에서 다시 계산하지 않는다.</summary>
+        public bool MoodMatched { get; }
+        public bool HasGridContext => ColumnDistance >= 0;
+        public AudienceReactionTier Tier => AudienceReactionTiers.From(ColumnDistance, MoodMatched);
     }
 
     public readonly struct AudienceSummaryChanged

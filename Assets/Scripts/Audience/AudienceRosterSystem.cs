@@ -104,6 +104,46 @@ namespace ContextStage
         /// <summary>[튜토리얼 전용] true인 동안 관객 개별 몰입도 자연 감소를 멈춘다. 평소에는 false.</summary>
         public bool SuppressEngagementDecay { get; set; }
 
+        /// <summary>[튜토리얼 전용] true 인 동안 반응으로 몰입도가 0 이 되어 떠나는 일을 막는다(최소 1 로 남긴다).</summary>
+        public bool SuppressDepartures { get; set; }
+
+        const float TutorialMinimumEngagement = 1f;
+        readonly HashSet<AudienceId> _moodLocks = new HashSet<AudienceId>();
+
+        /// <summary>
+        /// [튜토리얼 전용] 잠근 관객은 반응으로 기분(차분/신남)이 바뀌지 않는다. 몰입도는 그 구간 안에서만 움직인다.
+        /// 무대마다 반응 크기가 달라도 대본이 정한 때에만 관객이 달아오르게 한다. 끝날 때 ClearMoodLocks.
+        /// </summary>
+        public void SetMoodLock(AudienceId id, bool locked)
+        {
+            if (locked) _moodLocks.Add(id);
+            else _moodLocks.Remove(id);
+        }
+
+        public void ClearMoodLocks() => _moodLocks.Clear();
+
+        /// <summary>이 값 이하는 차분, 초과는 신남. 무대(관객 프리셋)마다 다를 수 있다.</summary>
+        public float CalmUpperBound => _model != null ? _model.EngagementRules.CalmUpperBound : 50f;
+
+        bool HasTutorialGuard => SuppressDepartures || _moodLocks.Count > 0;
+
+        float GuardTutorial(AudienceSnapshot before, float delta)
+        {
+            float engagement = before.Engagement;
+            if (SuppressDepartures && engagement + delta < TutorialMinimumEngagement)
+                delta = Mathf.Min(0f, TutorialMinimumEngagement - engagement);
+            if (_model != null && _moodLocks.Contains(before.Id))
+            {
+                float bound = _model.EngagementRules.CalmUpperBound;
+                // 차분은 bound 이하, 신남은 bound 초과. 경계에 걸리지 않게 조금 띄운다.
+                delta = before.Stage == AudienceEngagementStage.Calm
+                    ? Mathf.Min(delta, bound - 0.01f - engagement)
+                    : Mathf.Max(delta, bound + 1f - engagement);
+            }
+            // 막혀서 남은 부동소수 찌꺼기는 0 으로 둔다. 모델은 아주 작은 변화를 '변화 없음'으로 거절한다.
+            return Mathf.Abs(delta) < 0.001f ? 0f : delta;
+        }
+
         /// <summary>[스테이지 이벤트 전용] 자연 감소 배율. 평소 1. 이벤트가 끝날 때 반드시 1 로 되돌린다.</summary>
         public float EngagementDecayMultiplier { get; set; } = 1f;
 
@@ -195,6 +235,9 @@ namespace ContextStage
             if (IsFeverActive && delta < 0f)
                 return TryGet(id, out current);
 
+            if (HasTutorialGuard && _model != null && _model.TryGet(id, out AudienceSnapshot before))
+                delta = GuardTutorial(before, delta);
+
             if (_model == null ||
                 !_model.TryChangeEngagement(id, delta, out AudienceStateChange change, out bool departed))
             {
@@ -244,7 +287,21 @@ namespace ContextStage
             int reactionValue,
             float cardEngagementMultiplier,
             out AudienceSnapshot current)
+            => TryApplyCardReaction(
+                new AudienceReactionResult(id, reactionValue),
+                cardId,
+                cardEngagementMultiplier,
+                out current);
+
+        /// <summary>판정 문맥(성향 칸 차이·기분 일치)을 AudienceCardReacted 에 함께 싣는다.</summary>
+        public bool TryApplyCardReaction(
+            AudienceReactionResult reaction,
+            string cardId,
+            float cardEngagementMultiplier,
+            out AudienceSnapshot current)
         {
+            AudienceId id = reaction.AudienceId;
+            int reactionValue = reaction.Value;
             current = default;
             if (_model == null || !_model.TryGet(id, out AudienceSnapshot previous))
                 return false;
@@ -256,6 +313,7 @@ namespace ContextStage
                 multiplier;
             if (IsFeverActive && engagementDelta < 0f)
                 engagementDelta = 0f;
+            if (HasTutorialGuard) engagementDelta = GuardTutorial(previous, engagementDelta);
 
             float appliedDelta =
                 _model.EngagementRules.Clamp(previous.Engagement + engagementDelta) -
@@ -269,7 +327,9 @@ namespace ContextStage
                     reactionValue,
                     0f,
                     previous,
-                    current));
+                    current,
+                    reaction.ColumnDistance,
+                    reaction.MoodMatched));
                 return true;
             }
 
@@ -289,7 +349,9 @@ namespace ContextStage
                 reactionValue,
                 current.Engagement - previous.Engagement,
                 previous,
-                current));
+                current,
+                reaction.ColumnDistance,
+                reaction.MoodMatched));
             PublishStateMutation(change, AudienceChangeReason.CardReaction, departed);
             return true;
         }

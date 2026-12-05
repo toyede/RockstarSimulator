@@ -146,20 +146,69 @@ namespace ContextStage
             PreferenceScore = preferenceScore;
             StageScore = stageScore;
             Value = preferenceScore + stageScore;
+            ColumnDistance = NoColumnDistance;
+            MoodMatched = false;
         }
 
         public AudienceReactionResult(AudienceId audienceId, int fixedValue)
+            : this(audienceId, fixedValue, NoColumnDistance, false)
+        {
+        }
+
+        /// <summary>
+        /// 표 거리 계산 결과. columnDistance 는 성향 열 차이(0~2), 표 거리가 아니면 -1.
+        /// </summary>
+        public AudienceReactionResult(
+            AudienceId audienceId,
+            int value,
+            int columnDistance,
+            bool moodMatched)
         {
             AudienceId = audienceId;
             PreferenceScore = 0;
             StageScore = 0;
-            Value = fixedValue;
+            Value = value;
+            ColumnDistance = columnDistance;
+            MoodMatched = moodMatched;
         }
+
+        public const int NoColumnDistance = -1;
 
         public AudienceId AudienceId { get; }
         public int PreferenceScore { get; }
         public int StageScore { get; }
         public int Value { get; }
+        /// <summary>카드 색과 관객 성향 열의 차이 (0 같은 색, 1 이웃, 2 반대). 표 거리가 아니면 -1.</summary>
+        public int ColumnDistance { get; }
+        /// <summary>카드가 노리는 기분과 관객의 현재 기분이 같은지. 표 거리가 아니면 false.</summary>
+        public bool MoodMatched { get; }
+        public bool HasGridContext => ColumnDistance >= 0;
+        public AudienceReactionTier Tier => AudienceReactionTiers.From(ColumnDistance, MoodMatched);
+
+        /// <summary>같은 판정 문맥(거리·기분)을 유지한 채 최종 값만 바꾼다.</summary>
+        public AudienceReactionResult WithValue(int value) =>
+            new AudienceReactionResult(AudienceId, value, ColumnDistance, MoodMatched);
+    }
+
+    /// <summary>
+    /// 결과 표시 단계(개혁안 A1). 점수가 아니라 규칙상 표 거리(성향 열 차이 + 기분 불일치)로 나눈다.
+    /// </summary>
+    public enum AudienceReactionTier
+    {
+        None = -1,
+        Best = 0,
+        Good = 1,
+        Meh = 2,
+        Worst = 3
+    }
+
+    public static class AudienceReactionTiers
+    {
+        public static AudienceReactionTier From(int columnDistance, bool moodMatched)
+        {
+            if (columnDistance < 0) return AudienceReactionTier.None;
+            return (AudienceReactionTier)Mathf.Clamp(columnDistance + (moodMatched ? 0 : 1), 0, 3);
+        }
     }
 
     public static class AudienceReactionResolver
@@ -225,7 +274,11 @@ namespace ContextStage
                 profile.ScoreFor(audience.Preference) + profile.ScoreFor(audience.Stage);
             int value = Mathf.RoundToInt(magnitude * multiplier);
             if (profile.PreventNegativeReaction && value < 0) value = 0;
-            return new AudienceReactionResult(audience.Id, value);
+            return new AudienceReactionResult(
+                audience.Id,
+                value,
+                Mathf.Abs((int)targetPreference - (int)audience.Preference),
+                audience.Stage == profile.TargetEngagement);
         }
 
         /// <summary>

@@ -50,8 +50,13 @@ namespace ContextStage
             public float Sum, Min = float.PositiveInfinity, Max = float.NegativeInfinity;
             public int Count;
             public float StartedAt;
+            public int Frame = -1;
             public readonly List<Rect> NumberSlots = new List<Rect>(12);
+            public readonly List<AudienceCardReacted> Reactions = new List<AudienceCardReacted>(10);
+            // 반응 시점의 액터. 이 카드로 떠나는 관객도 자기 숫자를 보여 줘야 팝업 합계가 판정 줄과 같다.
+            public readonly List<AudienceMemberActor> Actors = new List<AudienceMemberActor>(10);
         }
+        readonly List<int> _reactionPlayOrder = new List<int>(10);
         ReactionGroup _reactionGroup = new ReactionGroup();
         ReactionGroup _lastResolvedGroup;
 
@@ -63,8 +68,11 @@ namespace ContextStage
         // CardResolved는 개별 AudienceCardReacted가 모두 발행된 뒤 온다.
         void OnGestureCardResolved(CardResolved e)
         {
-            _lastResolvedGroup = _reactionGroup;
+            ReactionGroup resolved = _reactionGroup;
+            _lastResolvedGroup = resolved;
             _reactionGroup = new ReactionGroup();
+            if (resolved.Reactions.Count > 0 && resolved.Frame == Time.frameCount)
+                StartCoroutine(PlayReactionGroupAfterDelay(resolved));
         }
         void OnBossFanArrival(BossFanMoved e)
         {
@@ -96,6 +104,9 @@ namespace ContextStage
             foreach (AudienceMemberActor actor in _actors.Values)
                 ApplyPersistentPreferenceReveal(actor);
         }
+
+        /// <summary>모든 일반 관객의 취향 테두리를 상시 표시 중인가 (1스테이지, 취향 간파 증강).</summary>
+        public bool IsRevealingAllPreferences => _revealAllPreferences;
 
         /// <summary>[튜토리얼용 조회] 특정 관객의 화면 액터를 돌려준다. 없으면 false.</summary>
         public bool TryGetActor(AudienceId id, out AudienceMemberActor actor)
@@ -258,6 +269,10 @@ namespace ContextStage
                 return;
 
             ReactionGroup group = _reactionGroup;
+            // 카드 한 장의 반응과 CardResolved 는 같은 프레임에 온다. 짝 없이 남은 반응은 버린다.
+            if (group.Frame != Time.frameCount && group.Reactions.Count > 0)
+                _reactionGroup = group = new ReactionGroup();
+            group.Frame = Time.frameCount;
             if (group.Count == 0) group.StartedAt = Time.time;
             if (e.ReactionValue > 0)
             {
@@ -265,32 +280,67 @@ namespace ContextStage
                 group.Sum += x; group.Count++;
                 group.Min = Mathf.Min(group.Min, x); group.Max = Mathf.Max(group.Max, x);
             }
-            StartCoroutine(PlayReactionAfterDelay(e, group));
+            group.Reactions.Add(e);
+            group.Actors.Add(actor);
         }
 
-        IEnumerator PlayReactionAfterDelay(AudienceCardReacted reaction, ReactionGroup group)
+        IEnumerator PlayReactionGroupAfterDelay(ReactionGroup group)
         {
             if (cardReactionPresentationDelay > 0f)
                 yield return new WaitForSeconds(
                     cardReactionPresentationDelay);
 
+            // 지연 중 다음 카드가 이미 처리됐으면 이 카드의 숫자는 건너뛴다 (기존 동작 유지).
             if (!GameManager.HasInstance || !GameManager.Instance.IsPlaying ||
                 (cardReactionPresentationDelay > 0f && group != _lastResolvedGroup))
                 yield break;
-            if (_actors.TryGetValue(
-                    reaction.Current.Id,
-                    out AudienceMemberActor actor) &&
-                actor != null)
+
+            // 개혁안 A2: 최악 → 최고 → 나머지 순으로 화면 자리를 먼저 잡아 가장 큰 음수가 가려지지 않게 한다.
+            List<AudienceCardReacted> reactions = group.Reactions;
+            _reactionPlayOrder.Clear();
+            for (int i = 0; i < reactions.Count; i++) _reactionPlayOrder.Add(i);
+            _reactionPlayOrder.Sort((a, b) =>
             {
-                PlaceReactionNumber(actor, group.NumberSlots,
-                    actor.ReactionPopup != null && actor.ReactionPopup.IsStrongPositive(reaction.ReactionValue));
+                int pa = PlacementPriority(reactions[a]), pb = PlacementPriority(reactions[b]);
+                if (pa != pb) return pa.CompareTo(pb);
+                if (pa == 0 && reactions[a].ReactionValue != reactions[b].ReactionValue)
+                    return reactions[a].ReactionValue.CompareTo(reactions[b].ReactionValue);
+                return a.CompareTo(b);
+            });
+
+            for (int n = 0; n < _reactionPlayOrder.Count; n++)
+            {
+                AudienceCardReacted reaction = reactions[_reactionPlayOrder[n]];
+                AudienceMemberActor actor = group.Actors[_reactionPlayOrder[n]];
+                if (actor == null || actor.BoundId != reaction.Current.Id)
+                    continue;
+
+                AudienceReactionTier tier = reaction.Tier;
+                string caption = actor.ReactionPopup != null
+                    ? actor.ReactionPopup.CaptionFor(tier, reaction.ReactionValue) : null;
+                // 최악 숫자끼리는 HUD 구석보다도 겹침을 더 피한다 (A2 완료 기준: 둘 다 읽혀야 한다).
+                bool protect = PlacementPriority(reaction) == 0;
+                PlaceReactionNumber(actor, group.NumberSlots, caption, protect ? n : 0);
                 actor.PlayReaction(
                     reaction.ReactionValue,
-                    reaction.EngagementDelta);
+                    reaction.EngagementDelta,
+                    tier,
+                    reaction.MoodMatched,
+                    reaction.Previous.Stage);
                 actor.PlayCardMotion(reaction.CardId, reaction.ReactionValue,
                     group.Count > 0 ? group.Sum / group.Count : actor.LayoutLocalPosition.x,
                     group.Min, group.Max, group.StartedAt);
             }
+        }
+
+        static int PlacementPriority(AudienceCardReacted reaction)
+        {
+            AudienceReactionTier tier = reaction.Tier;
+            if (reaction.ReactionValue < 0 &&
+                (tier == AudienceReactionTier.Worst || tier == AudienceReactionTier.None))
+                return 0;
+            if (reaction.ReactionValue > 0 && tier == AudienceReactionTier.Best) return 1;
+            return 2;
         }
 
         void OnFeverBonusAwarded(FeverBonusAwarded e)
@@ -323,13 +373,17 @@ namespace ContextStage
         }
 
         // Reserve nearby screen-space lanes per card. Never move an actor or its hit area.
-        void PlaceReactionNumber(AudienceMemberActor actor, List<Rect> occupied, bool hasCaption = false)
+        void PlaceReactionNumber(AudienceMemberActor actor, List<Rect> occupied, string caption = null,
+            int protectedSlots = 0)
         {
             var popup = actor.ReactionPopup;
             if (_layoutCamera == null || popup == null) return;
             Vector3 from = _layoutCamera.WorldToViewportPoint(popup.RestWorldPosition);
             if (from.z <= 0) return;
-            float w = (hasCaption ? .14f : .084f) / Mathf.Max(1f, _layoutCamera.aspect);
+            bool hasCaption = !string.IsNullOrEmpty(caption);
+            // 라벨 폭에 맞춘다: LOVE IT!(8자) = .14, BOO!(4자)는 숫자 폭과 같다.
+            float w = (hasCaption ? Mathf.Max(.084f, caption.Length * .0175f) : .084f) /
+                Mathf.Max(1f, _layoutCamera.aspect);
             float h = hasCaption ? .078f : .048f;
             Vector2 best = default;
             float bestPenalty = float.MaxValue;
@@ -345,7 +399,8 @@ namespace ContextStage
                 // Keep the top corners free for the clock, rank, score and combo HUD.
                 float penalty = ((Vector2)from - pos).sqrMagnitude;
                 if (slot.yMax > .64f && slot.xMax > .73f || slot.yMax > .78f && slot.xMin < .16f) penalty += 2f;
-                foreach (Rect other in occupied) if (slot.Overlaps(other)) penalty += 1f;
+                for (int o = 0; o < occupied.Count; o++)
+                    if (slot.Overlaps(occupied[o])) penalty += o < protectedSlots ? 3f : 1f;
                 if (penalty >= bestPenalty) continue;
                 bestPenalty = penalty; best = pos;
                 if (penalty < .000001f) break;

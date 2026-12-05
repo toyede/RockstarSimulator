@@ -26,6 +26,35 @@ namespace ContextStage
         [SerializeField] Color feverTextColor =
             new Color32(0x2E, 0x22, 0x2F, 0xFF);
 
+        // 개혁안 B1: 카드가 노리는 기분(잔잔·달아오름). 관객 자세와 같은 그림 언어. 임시 에셋(ART-01).
+        [Header("Target Mood Icon (B1)")]
+        [SerializeField] Sprite calmMoodIcon;
+        [SerializeField] Sprite excitedMoodIcon;
+        [SerializeField, Tooltip("카드 오른쪽 위 모서리 기준 위치(px)")]
+        Vector2 moodIconOffset = new Vector2(-22f, -22f);
+        [SerializeField, Min(1f)] float moodIconSize = 32f;
+        Image _moodIcon;
+
+        // 개혁안 B6: 스페셜 관객 저격 카드(CardRole.Special) 표시. 좌상단 조준경 배지, 우하단 노리는 관객 아이콘.
+        // 관객 아이콘 아트는 아직 없다. 비어 있으면 그 자리를 그리지 않는다.
+        [Header("Sniping Card (B6)")]
+        [SerializeField] Sprite sniperBadge;
+        [SerializeField, Tooltip("카드 왼쪽 위 모서리 기준 위치(px). 카드 그림 1px = 2px")]
+        Vector2 sniperBadgeOffset = new Vector2(35f, -35f);
+        [SerializeField, Min(1f)] float sniperBadgeSize = 54f;
+        [SerializeField] Sprite chillTargetIcon;
+        [SerializeField] Sprite singalongTargetIcon;
+        [SerializeField] Sprite moshTargetIcon;
+        [SerializeField, Tooltip("카드 오른쪽 아래 모서리 기준 위치(px)")]
+        Vector2 targetIconOffset = new Vector2(-28f, 28f);
+        [SerializeField, Min(1f)] float targetIconSize = 40f;
+        Image _sniperBadge;
+        Image _targetIcon;
+        Image _sniperGlint;
+        [SerializeField, Min(0.5f), Tooltip("조준 배지가 반짝이는 간격(초)")] float sniperGlintInterval = 2.6f;
+        [SerializeField, Min(0.3f), Tooltip("특별 관객이 이 카드 종류를 요청하는 동안의 반짝임 간격(초)")]
+        float sniperGlintRequestedInterval = 1.1f;
+
         CardDefinition _boundCard;
         bool _feverVisual;
         bool _capturedBaseTextColors;
@@ -94,7 +123,9 @@ namespace ContextStage
             // 앙코르 사용 가능 여부는 콤보·피버에 따라 바뀌므로 X 표시를 함께 갱신한다.
             EventBus.Subscribe<ComboChanged>(OnComboChanged);
             EventBus.Subscribe<FeverStateChanged>(OnFeverStateChanged);
+            EventBus.Subscribe<StageRuntimeApplied>(OnStageApplied);
         }
+        void OnStageApplied(StageRuntimeApplied _) => RefreshSniperMarks(_boundCard);
         void OnComboChanged(ComboChanged _) => RefreshSeal();
         void OnFeverStateChanged(FeverStateChanged _) => RefreshSeal();
         void RefreshSeal()
@@ -207,8 +238,97 @@ namespace ContextStage
                 _grantedCardVfx = CardUpgradeVFX.Create(artwork);
             if (_grantedCardVfx != null)
                 _grantedCardVfx.Bind(artwork, granted, handIndex, grantedTier);
+            RefreshMoodIcon(card);
+            RefreshSniperMarks(card);
             ApplyFeverVisual();
             RefreshSeal();
+        }
+
+        /// <summary>표 거리 카드만 노리는 기분이 있다. 유틸리티·고정 반응 카드는 아이콘이 없다.</summary>
+        public static bool TryGetTargetMood(CardDefinition card, out AudienceEngagementStage mood)
+        {
+            mood = default;
+            if (card == null || card.Role == CardRole.Utility) return false;
+            AudienceReactionProfile profile = card.AudienceReaction;
+            if (profile == null || !profile.AppliesToAudience ||
+                profile.ReactionMode != AudienceReactionMode.GridDistance)
+                return false;
+            mood = profile.TargetEngagement;
+            return true;
+        }
+
+        public bool IsMoodIconShowing => _moodIcon != null && _moodIcon.enabled;
+
+        void RefreshMoodIcon(CardDefinition card)
+        {
+            Sprite sprite = null;
+            if (TryGetTargetMood(card, out AudienceEngagementStage mood))
+                sprite = mood == AudienceEngagementStage.Calm ? calmMoodIcon :
+                    mood == AudienceEngagementStage.Excited ? excitedMoodIcon : null;
+            SetCornerIcon(ref _moodIcon, "Target Mood Icon", sprite,
+                new Vector2(1f, 1f), moodIconOffset, moodIconSize);
+        }
+
+        public bool IsSniperBadgeShowing => _sniperBadge != null && _sniperBadge.enabled;
+        /// <summary>튜토리얼 조준경 표시에 같은 그림을 쓴다.</summary>
+        public Sprite SniperBadgeSprite => sniperBadge;
+        public Image SniperBadgeImage => IsSniperBadgeShowing ? _sniperBadge : null;
+        public Image MoodIconImage => _moodIcon != null && _moodIcon.enabled ? _moodIcon : null;
+
+        /// <summary>
+        /// 조준 배지는 특별 관객이 나오는 스테이지(특별 관객 요청 룰이 켜진 무대)부터 붙인다.
+        /// 투어 밖(Main 직접 실행)은 특별 관객이 기본으로 돌므로 붙인다.
+        /// </summary>
+        static bool SniperStageActive()
+        {
+            var director = StageRuntimeDirector.Active;
+            if (director == null || !director.HasStage) return true;
+            var rules = director.ActiveRules;
+            for (int i = 0; i < rules.Count; i++)
+                if (rules[i] is SpecialAudienceRequestsRule) return true;
+            return false;
+        }
+
+        void RefreshSniperMarks(CardDefinition card)
+        {
+            bool sniper = card != null && card.Role == CardRole.Special && SniperStageActive();
+            SetCornerIcon(ref _sniperBadge, "Sniper Badge", sniper ? sniperBadge : null,
+                new Vector2(0f, 1f), sniperBadgeOffset, sniperBadgeSize);
+            Sprite target = null;
+            if (sniper)
+                target = card.TargetPreference == CrowdPreference.Chill ? chillTargetIcon :
+                    card.TargetPreference == CrowdPreference.Singalong ? singalongTargetIcon :
+                    card.TargetPreference == CrowdPreference.Mosh ? moshTargetIcon : null;
+            SetCornerIcon(ref _targetIcon, "Sniper Target Icon", target,
+                new Vector2(1f, 0f), targetIconOffset, targetIconSize);
+        }
+
+        void SetCornerIcon(ref Image icon, string name, Sprite sprite, Vector2 anchor, Vector2 offset, float size)
+        {
+            if (sprite == null)
+            {
+                if (icon != null) icon.enabled = false;
+                return;
+            }
+
+            if (icon == null)
+            {
+                var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+                var created = (RectTransform)go.transform;
+                created.SetParent(transform, false);
+                created.pivot = new Vector2(0.5f, 0.5f);
+                icon = go.GetComponent<Image>();
+                icon.raycastTarget = false;
+                icon.preserveAspect = true;
+            }
+
+            var rect = icon.rectTransform;
+            rect.anchorMin = rect.anchorMax = anchor;
+            rect.anchoredPosition = offset;
+            rect.sizeDelta = new Vector2(size, size);
+            rect.SetAsLastSibling();
+            icon.sprite = sprite;
+            icon.enabled = true;
         }
 
         public void PlayUpgradeUseFlash()
@@ -232,6 +352,7 @@ namespace ContextStage
 
         void LateUpdate()
         {
+            if (_sniperBadge != null && _sniperBadge.enabled) AnimateSniperBadge();
             if (!_canShowSpecialIdleVfx) return;
 
             // 등장/종료 이벤트의 구독 순서와 무관하게 확정된 요청·드롭 영역을 확인한다.
@@ -239,6 +360,33 @@ namespace ContextStage
             if (active == _specialIdleActive) return;
             _specialIdleActive = active;
             _specialIdleVfx.Bind(background, active);
+        }
+
+        // 조준 배지가 주기적으로 반짝인다. 특별 관객이 이 카드 종류를 요청하는 동안에는 더 자주, 더 크게.
+        void AnimateSniperBadge()
+        {
+            bool requested = _boundCard != null && SpecialAudience.HasActiveRequest &&
+                             SpecialAudienceManager.HasInstance &&
+                             SpecialAudienceManager.Instance.CurrentRequestType == _boundCard.TargetStage;
+            float interval = requested ? sniperGlintRequestedInterval : sniperGlintInterval;
+            float t = (Time.unscaledTime + Mathf.Max(0, _handIndex) * 0.37f) % interval;
+            const float glintSeconds = 0.42f;
+            float glint = t < glintSeconds ? Mathf.Sin(t / glintSeconds * Mathf.PI) : 0f;
+            _sniperBadge.rectTransform.localScale = Vector3.one * (1f + (requested ? 0.28f : 0.12f) * glint);
+            if (_sniperGlint == null)
+            {
+                var go = new GameObject("Sniper Badge Glint", typeof(RectTransform), typeof(Image));
+                var rect = (RectTransform)go.transform;
+                rect.SetParent(_sniperBadge.rectTransform, false);
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                _sniperGlint = go.GetComponent<Image>();
+                _sniperGlint.raycastTarget = false;
+                _sniperGlint.sprite = sniperBadge;
+                _sniperGlint.preserveAspect = true;
+            }
+            _sniperGlint.color = new Color(1f, 0.96f, 0.82f, glint * (requested ? 0.9f : 0.5f));
         }
 
         bool HasUsableSpecialTarget()
@@ -264,6 +412,7 @@ namespace ContextStage
             CardInput.UseBlocked -= OnUseBlocked;
             EventBus.Unsubscribe<ComboChanged>(OnComboChanged);
             EventBus.Unsubscribe<FeverStateChanged>(OnFeverStateChanged);
+            EventBus.Unsubscribe<StageRuntimeApplied>(OnStageApplied);
             if (_sealVisual != null) _sealVisual.SetSealed(false, artwork);
             _handIndex = -1;
             _feverVisual = false;

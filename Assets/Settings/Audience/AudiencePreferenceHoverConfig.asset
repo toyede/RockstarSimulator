@@ -29,3 +29,5 @@ MonoBehaviour:
   singalongColor: {r: 0.39215687, g: 0.19215687, b: 0.91764706, a: 1}
   moshColor: {r: 0.9411765, g: 0.12156863, b: 0.12156863, a: 1}
   outlineThickness: 2
+  reactionPreview: {fileID: 11400000, guid: b5d97ba07d737bc4cb74e1f248378870, type: 2}
+  colorChip: {fileID: 21300000, guid: bff028420f951ec478e9e469a2ef0b65, type: 3}
