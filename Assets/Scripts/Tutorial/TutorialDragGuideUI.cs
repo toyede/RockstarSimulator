@@ -14,7 +14,7 @@ namespace ContextStage
     [DisallowMultipleComponent]
     public sealed class TutorialDragGuideUI : MonoBehaviour
     {
-        public enum Cue { FirstCard, Discovered, Outfit, Mood, Preview, PreviewPlay, Heat, Meter, Fever, Special, Caption }
+        public enum Cue { FirstCard, Discovered, Outfit, Mood, Inspect, Preview, PreviewPlay, Heat, Meter, Fever, Special, Caption }
 
         const float MatchLiftScale = 1.07f;
         const float ChipSize = 40f;
@@ -29,6 +29,9 @@ namespace ContextStage
         const int TagFontSize = 28;
         const int PromptFontSize = 26;
         const float QuietAlpha = 0.45f;
+        const float OutfitFanSeconds = 3f;   // 옷 읽기: 화살표가 표적 관객에 머무는 시간(살펴보면 바로 넘어간다)
+        const float OutfitTravelSeconds = .45f;
+        const float OutfitFlashSeconds = 1.2f;
         static readonly Color HighlightColor = new Color32(0xFF, 0xD2, 0x4A, 0xFF);
         static readonly Regex Emphasis = new Regex(@"\*([^*]+)\*");
 
@@ -78,6 +81,7 @@ namespace ContextStage
         string _cardId;
         string _caption = string.Empty;
         CrowdPreference _outfitTarget;
+        float _outfitFanAt, _outfitCardAt = -1f, _outfitFlashAt = -1f; // 옷 읽기 화살표: 관객을 가리킨 때, 카드로 넘어간 때, 이름표를 깜빡인 때
         bool _visible, _continuePrompt;
         float _clock;
         int _usedMarks, _usedTags, _moodBeat;
@@ -85,6 +89,41 @@ namespace ContextStage
         RectTransform _wobbleCard;
         Quaternion _wobbleRest;
         float _wobbleAt;
+
+        // 화면 대비(대본 에셋 값). 쓰지 않는 카드 그림자와 밝힌 카드 뒤 빛무리.
+        float _quietShade = QuietAlpha;
+        Color _backlightColor = new Color(1f, 0.86f, 0.45f, 0.5f);
+        float _backlightScale = 1.6f;
+        float _backlightFade;
+        TutorialOverlayUI _overlay;
+        AudiencePreferenceHoverController _hover;
+        Canvas _handCanvas;
+        Transform _backlightRoot;
+        readonly List<SpriteRenderer> _backlights = new List<SpriteRenderer>(4);
+        readonly Vector3[] _corners = new Vector3[4];
+        static Sprite s_glow;
+
+        /// <summary>[검증용] 지금 켜진 카드 빛무리 수.</summary>
+        public int BacklightCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (var light in _backlights) if (light != null && light.enabled) count++;
+                return count;
+            }
+        }
+
+        /// <summary>
+        /// 리허설 화면 대비. 이번 단계에 쓰지 않는 카드를 덮는 그림자 진하기와,
+        /// 월드가 어두운 동안 밝힌 카드 뒤에 까는 빛무리 색·크기.
+        /// </summary>
+        public void SetContrast(float quietShade, Color backlight, float backlightScale)
+        {
+            _quietShade = Mathf.Clamp01(quietShade);
+            _backlightColor = backlight;
+            _backlightScale = Mathf.Max(1f, backlightScale);
+        }
 
         /// <summary>[검증용] 지금 띄운 카드 수.</summary>
         public int LiftedCardCount => _liftedCards.Count;
@@ -98,6 +137,7 @@ namespace ContextStage
         {
             if (_root == null) Build(overlay);
             if (_root == null) return;
+            _overlay = overlay;
             ClearLift();
             ClearQuietCards();
             _cue = cue;
@@ -107,6 +147,9 @@ namespace ContextStage
             _moodBeat = 0;
             _continuePrompt = false;
             _clock = 0f;
+            _outfitFanAt = 0f;
+            _outfitCardAt = -1f;
+            _outfitFlashAt = -1f;
             SetCaptionText(caption);
             _root.SetAsLastSibling();
             _visible = true;
@@ -127,6 +170,15 @@ namespace ContextStage
         public void SetOutfitTarget(CrowdPreference target)
         {
             _outfitTarget = target;
+            if (_visible) Render();
+        }
+
+        /// <summary>옷 읽기 단계에서 다른 카드를 냈을 때: 화살표를 표적 관객에게 되돌리고 그 이름표를 크게 깜빡인다.</summary>
+        public void RemindOutfit()
+        {
+            if (_cue != Cue.Outfit) return;
+            _outfitFanAt = _outfitFlashAt = _clock;
+            _outfitCardAt = -1f;
             if (_visible) Render();
         }
 
@@ -236,8 +288,10 @@ namespace ContextStage
             _combo = FindFirstObjectByType<ComboTextUI>();
             _presenter = FindFirstObjectByType<AudienceRosterPresenter>();
             _preview = FindFirstObjectByType<AudienceReactionPreview>();
-            var hover = FindFirstObjectByType<AudiencePreferenceHoverController>();
-            _colors = hover != null ? hover.Config : null;
+            _hover = FindFirstObjectByType<AudiencePreferenceHoverController>();
+            _colors = _hover != null ? _hover.Config : null;
+            var handCanvas = _hand != null ? _hand.GetComponentInParent<Canvas>() : null;
+            _handCanvas = handCanvas != null ? handCanvas.rootCanvas : null;
             _art = PerformanceFieldGuideArt.Load();
             _worldCamera = Camera.main;
         }
@@ -642,10 +696,11 @@ namespace ContextStage
                 if (used >= _quietCards.Count)
                 {
                     var mask = Graphic("SoftCardShade", Vector2.zero);
-                    mask.color = new Color(0, 0, 0, QuietAlpha); mask.preserveAspect = true;
+                    mask.preserveAspect = true;
                     mask.transform.SetAsFirstSibling(); _quietCards.Add(mask);
                 }
                 var image = _quietCards[used++];
+                image.color = new Color(0f, 0f, 0f, _quietShade);
                 var rect = (RectTransform)view.transform;
                 Vector2 a = OnRect(rect, 0, 0), z = OnRect(rect, 1, 1);
                 image.sprite = card.Artwork; image.rectTransform.anchoredPosition = (a + z) * .5f;
@@ -675,7 +730,7 @@ namespace ContextStage
         }
 
         // 관객 머리 위 옷 이름표. 테두리는 그 성향 색.
-        void Tag(string label, Color accent, Vector2 position)
+        void Tag(string label, Color accent, Vector2 position, float scale = 1f)
         {
             if (string.IsNullOrEmpty(label)) return;
             while (_tags.Count <= _usedTags)
@@ -695,7 +750,8 @@ namespace ContextStage
             tagPlate.GetComponent<Outline>().effectColor = accent;
             Vector2 size = new Vector2(tagText.preferredWidth + 26f, TagFontSize * 1.55f);
             tagPlate.rectTransform.sizeDelta = size;
-            tagPlate.rectTransform.anchoredPosition = Inside(position + new Vector2(0f, size.y * .5f), size * .5f);
+            tagPlate.rectTransform.anchoredPosition = Inside(position + new Vector2(0f, size.y * .5f), size * .5f * scale);
+            tagPlate.rectTransform.localScale = Vector3.one * scale;
             tagPlate.gameObject.SetActive(true);
         }
 
@@ -708,7 +764,7 @@ namespace ContextStage
             if (_cue == Cue.Fever && (!FeverSystem.HasInstance || !FeverSystem.Instance.IsActive))
             { Hide(); return; }
             if (GameManager.HasInstance && !GameManager.Instance.IsPlaying)
-            { _root.gameObject.SetActive(false); return; }
+            { _root.gameObject.SetActive(false); UpdateBacklights(0); return; }
             _clock += Time.unscaledDeltaTime;
             Render();
         }
@@ -730,8 +786,9 @@ namespace ContextStage
             {
                 case Cue.FirstCard: PlayCard(ref s, card, index); break;
                 case Cue.Discovered: Discovered(ref s); break;
-                case Cue.Outfit: Outfit(ref s, card); break;
+                case Cue.Outfit: Outfit(ref s, card, index); break;
                 case Cue.Mood: Mood(ref s, pulse); break;
+                case Cue.Inspect: Inspect(ref s, pulse); break;
                 case Cue.Preview: HoldDemo(ref s, card, index); break;
                 case Cue.PreviewPlay: TapDemo(ref s, card, index); break;
                 case Cue.Heat: Heat(ref s, card, pulse); break;
@@ -753,6 +810,7 @@ namespace ContextStage
             bool dragging = CardDragHandler.Current != null;
             if (s.Quiet && !dragging) QuietCards(s.KeepMask);
             else ClearQuietCards();
+            UpdateBacklights(dragging ? 0 : BacklightMask(s));
 
             _arrow.enabled = s.Arrow;
             if (s.Arrow)
@@ -854,18 +912,26 @@ namespace ContextStage
         }
 
         // 옷차림 = 좋아하는 색: 관객 머리 위에 옷 이름, 모든 관객 옆과 손패 위에 같은 색 칩. 표적 색만 깜빡인다.
-        void Outfit(ref Shot s, RectTransform card)
+        // 화살표는 ① 표적 관객 이름표 위에서 아래를 가리키다가 ② 그 관객을 살펴보면(또는 몇 초 뒤) 같은 색 카드로 한 번 넘어간다.
+        // 낼 카드만 밝히고 나머지는 어둡게 둔다. 다른 카드를 내면 RemindOutfit 이 ①로 되돌리고 이름표를 깜빡인다.
+        void Outfit(ref Shot s, RectTransform card, int index)
         {
+            if (index >= 0 && index < 31) { s.Quiet = true; s.KeepMask = 1 << index; }
+            AudienceMemberActor targetFan = null;
+            float blink = .5f + .5f * Mathf.Sin(_clock * 9f);
+            float flash = _outfitFlashAt >= 0f ? Mathf.Clamp01(1f - (_clock - _outfitFlashAt) / OutfitFlashSeconds) : 0f;
+            float pop = flash * (.6f + .4f * blink);
             if (_colors != null && AudienceRosterSystem.HasInstance)
             {
                 Sprite chip = _colors.ColorChip;
-                float blink = .5f + .5f * Mathf.Sin(_clock * 9f);
                 foreach (var fan in AudienceRosterSystem.Instance.Members)
                 {
                     if (!TryFan(fan.Id, out var actor)) continue;
                     bool target = fan.Preference == _outfitTarget;
+                    if (target && targetFan == null) targetFan = actor;
                     Color color = _colors.GetColor(fan.Preference);
-                    Tag(_outfitLabels[(int)fan.Preference], color, Head(actor) + new Vector2(0f, 6f));
+                    Tag(_outfitLabels[(int)fan.Preference], target ? Color.Lerp(color, HighlightColor, pop) : color,
+                        Head(actor) + new Vector2(0f, 6f), target ? 1f + .3f * pop : 1f);
                     if (chip != null)
                         Mark(chip, color, FanSide(actor, 26f),
                             ChipSize * (target ? 1f + .18f * blink : 1f), target ? Mathf.Lerp(.35f, 1f, blink) : 1f);
@@ -876,16 +942,166 @@ namespace ContextStage
                     var rect = CardRect(i);
                     if (def == null || rect == null || def.Role == CardRole.Utility) continue;
                     bool target = def.TargetPreference == _outfitTarget;
-                    if (target) Lift(rect);
+                    if (i == index) Lift(rect);
+                    // 어둡게 덮인 카드의 칩은 반쯤만 보인다. 낼 카드의 칩이 관객 칩과 같은 박자로 뛴다.
+                    float alpha = target ? Mathf.Lerp(.35f, 1f, blink) : s.Quiet && i != index ? .5f : 1f;
                     Mark(chip, _colors.GetColor(def.TargetPreference), OnRect(rect, .5f, 1f) + new Vector2(0f, 26f),
-                        ChipSize * (target ? 1f + .18f * blink : 1f), target ? Mathf.Lerp(.35f, 1f, blink) : 1f);
+                        ChipSize * (target ? 1f + .18f * blink : 1f), alpha);
                 }
             }
             s.Caption = AboveHand(60f);
-            if (card == null) return;
+            if (targetFan == null) return;
+            float tagTop = TagFontSize * 1.55f * (1f + .3f * pop);
+            Vector2 atFan = Head(targetFan) + new Vector2(0f, 6f + tagTop + 46f);
+            if (card == null) { s.Arrow = true; s.ArrowAngle = -90f; s.ArrowPos = atFan; return; }
+            if (_outfitCardAt < 0f && (_clock - _outfitFanAt >= OutfitFanSeconds ||
+                                       (_hover != null && _hover.RevealedActor == targetFan)))
+                _outfitCardAt = _clock;
+            // 카드 쪽 화살표는 카드 옆(맨 오른쪽 카드면 오른쪽)에서 카드를 가리킨다. 위쪽은 자막과 칩 자리다.
+            bool fromRight = CardSystem.Instance.HandCount > 1 && index == CardSystem.Instance.HandCount - 1;
+            float cardAngle = fromRight ? 180f : 0f;
+            Vector2 atCard = OnRect(card, fromRight ? 1f : 0f, .5f) + new Vector2(fromRight ? 46f : -46f, 0f);
+            float travel = _outfitCardAt < 0f ? 0f
+                : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((_clock - _outfitCardAt) / OutfitTravelSeconds));
             s.Arrow = true;
-            s.ArrowAngle = 90f;
-            s.ArrowPos = OnRect(card, 0f, 1f) + new Vector2(-34f, 18f);
+            s.ArrowAngle = Mathf.LerpAngle(-90f, cardAngle, travel);
+            s.ArrowPos = Vector2.Lerp(atFan, atCard, travel);
+        }
+
+        // 살펴보기 시연: 발이 관객 몸통에 올라가 머무르면 고리가 차오르고 그 관객의 기분 아이콘이 뜬다.
+        // 한 번은 마우스 올리기(손가락), 한 번은 꾹 누르기(누른 발). 플레이어가 직접 살펴보면 시연을 멈춘다.
+        void Inspect(ref Shot s, float pulse)
+        {
+            s.Quiet = true;
+            s.KeepMask = 0;
+            s.Caption = AboveHand(60f);
+            if (_hover != null && _hover.RevealedActor != null) return;
+            if (_actor == null || !_actor.BoundId.Equals(_actorId) || !_actor.gameObject.activeInHierarchy) return;
+            var body = _actor.CharacterRenderer;
+            Vector2 center = body != null ? World(body.bounds.center) : World(_actor.PreferenceHoverCenter);
+            float loop = _clock % (HoldLoop * 2f);
+            bool pressStyle = loop >= HoldLoop;
+            float beat = loop % HoldLoop;
+            float arrive = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(beat / .45f));
+            bool resting = beat > .45f && beat < 2.5f;
+            float fill = Mathf.Clamp01((beat - .5f) / .8f);
+            s.Paw = beat < 2.9f;
+            s.Press = pressStyle && resting;
+            s.PawAngle = 12f;
+            s.PawPos = Vector2.Lerp(center + new Vector2(150f, -60f), center, arrive) +
+                       new Vector2(0f, s.Press ? -4f : 2f);
+            s.Gauge = resting && fill < 1f;
+            s.GaugePos = center;
+            s.GaugeFill = fill;
+            if (!resting || fill < 1f) return;
+            var mood = _actor.Snapshot.Stage == AudienceEngagementStage.Excited
+                ? AudienceEngagementStage.Excited
+                : AudienceEngagementStage.Calm;
+            float pop = Mathf.Clamp01((beat - 1.3f) / .18f);
+            Mark(MoodSprite(mood), Color.white, FanSide(_actor, 34f),
+                MoodMarkSize * (pop < 1f ? Mathf.Lerp(.3f, 1.2f, pop) : 1f + .15f * pulse), .9f);
+        }
+
+        // ---------------- 카드 빛무리 ----------------
+
+        // 카드를 쓰는 단계에서 밝힌 카드(손패 칸 비트). 조용히 둔 단계면 KeepMask, 아니면 손패 전부.
+        int BacklightMask(in Shot s)
+        {
+            switch (_cue)
+            {
+                case Cue.Discovered:
+                case Cue.Inspect:
+                case Cue.Meter:
+                case Cue.Caption:
+                    return 0;
+                default:
+                    return s.Quiet ? s.KeepMask : ~0;
+            }
+        }
+
+        // 월드가 어두운 동안 밝힌 카드 뒤(딤 바로 위, UI 아래)에 둥근 사각 빛무리를 깐다. 카드가 '조명 받은 자리'처럼 보인다.
+        void UpdateBacklights(int mask)
+        {
+            bool on = mask != 0 && _overlay != null && _overlay.IsWorldDimmed && _worldCamera != null &&
+                      _hand != null && CardSystem.HasInstance && _backlightColor.a > 0.001f;
+            _backlightFade = on ? Mathf.MoveTowards(_backlightFade, 1f, Time.unscaledDeltaTime * 4f) : 0f;
+            int used = 0;
+            if (on && _backlightFade > 0.001f)
+            {
+                Camera uiCamera = _handCanvas == null || _handCanvas.renderMode == RenderMode.ScreenSpaceOverlay
+                    ? null
+                    : _handCanvas.worldCamera;
+                float depth = _worldCamera.WorldToScreenPoint(Vector3.zero).z;
+                for (int i = 0; i < CardSystem.Instance.HandCount && i < 31; i++)
+                {
+                    if ((mask & (1 << i)) == 0) continue;
+                    var rect = CardRect(i);
+                    if (rect == null || !rect.gameObject.activeInHierarchy) continue;
+                    rect.GetWorldCorners(_corners);
+                    Vector3 a = ToWorld(uiCamera, _corners[0], depth);
+                    Vector3 b = ToWorld(uiCamera, _corners[1], depth);
+                    Vector3 d = ToWorld(uiCamera, _corners[3], depth);
+                    Vector3 across = d - a, up = b - a;
+                    if (across.sqrMagnitude < 1e-6f || up.sqrMagnitude < 1e-6f) continue;
+                    if (_backlightRoot == null) _backlightRoot = new GameObject("TutorialCardBacklights").transform;
+                    while (_backlights.Count <= used) _backlights.Add(CreateBacklight());
+                    var light = _backlights[used++];
+                    Vector3 center = a + (across + up) * 0.5f;
+                    light.transform.SetPositionAndRotation(new Vector3(center.x, center.y, 0f),
+                        Quaternion.Euler(0f, 0f, Mathf.Atan2(across.y, across.x) * Mathf.Rad2Deg));
+                    light.transform.localScale = new Vector3(across.magnitude * _backlightScale,
+                        up.magnitude * _backlightScale, 1f);
+                    Color color = _backlightColor;
+                    color.a *= _backlightFade;
+                    light.color = color;
+                    light.enabled = true;
+                }
+            }
+            for (int i = used; i < _backlights.Count; i++)
+                if (_backlights[i] != null) _backlights[i].enabled = false;
+        }
+
+        Vector3 ToWorld(Camera uiCamera, Vector3 uiWorld, float depth)
+        {
+            Vector2 screen = RectTransformUtility.WorldToScreenPoint(uiCamera, uiWorld);
+            return _worldCamera.ScreenToWorldPoint(new Vector3(screen.x, screen.y, depth));
+        }
+
+        SpriteRenderer CreateBacklight()
+        {
+            var go = new GameObject("CardBacklight");
+            go.transform.SetParent(_backlightRoot, false);
+            var light = go.AddComponent<SpriteRenderer>();
+            Material unlit = AudienceReactionPopup.UnlitIconMaterial;
+            if (unlit != null) light.sharedMaterial = unlit;
+            light.sprite = GlowFrame();
+            light.sortingOrder = TutorialOverlayUI.DimOrder + 1;
+            light.enabled = false;
+            return light;
+        }
+
+        // 1x1 월드 단위 둥근 사각 빛. 가운데(카드가 덮는 곳)는 꽉 차고 바깥으로 부드럽게 사라진다.
+        static Sprite GlowFrame()
+        {
+            if (s_glow != null) return s_glow;
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[size * size];
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float nx = Mathf.Abs(x + 0.5f - half) / half, ny = Mathf.Abs(y + 0.5f - half) / half;
+                float d = Mathf.Pow(nx * nx * nx * nx + ny * ny * ny * ny, 0.25f);
+                float a = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1f, d));
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255f * a));
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            tex.hideFlags = HideFlags.HideAndDontSave;
+            s_glow = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+            s_glow.hideFlags = HideFlags.HideAndDontSave;
+            return s_glow;
         }
 
         // 몰입 상태: ① 잔잔한 관객 + 물결 카드 ② 신난 관객 + 불꽃 카드 ③ 모두. 관객 옆과 카드의 같은 아이콘이 함께 뛴다.
@@ -994,6 +1210,9 @@ namespace ContextStage
             if (flame != null && fanShown)
                 Mark(flame, Color.white, FanSide(_actor, 52f), MoodMarkSize * 1.6f * (1f + .2f * pulse));
             if (flame != null) EchoCardMood(AudienceEngagementStage.Excited, flame, pulse, true);
+            // 불꽃 카드만 밝히고 나머지 카드는 어둡게 둔다.
+            s.KeepMask = MoodMask(AudienceEngagementStage.Excited);
+            s.Quiet = s.KeepMask != 0;
             if (fanShown) s.Caption = new Vector2(BelowFan(_actor).x, Mathf.Max(BelowFan(_actor).y, AboveHand(60f).y));
             if (card == null) return;
             s.Arrow = true;
@@ -1015,6 +1234,8 @@ namespace ContextStage
         // 드래그 중에는 화살표만 남긴다 (드래그도 그대로 통한다).
         void Special(ref Shot s, RectTransform card, int index, float pulse)
         {
+            // 저격 카드만 밝히고 나머지 카드는 어둡게 둔다.
+            if (index >= 0 && index < 31) { s.Quiet = true; s.KeepMask = 1 << index; }
             var target = SpecialAudience.CurrentDropTarget;
             if (target == null || !target.IsActive || target.HitCollider == null || target.WorldCamera == null) return;
             var bounds = target.HitCollider.bounds;
@@ -1075,12 +1296,17 @@ namespace ContextStage
         {
             ClearLift();
             ClearQuietCards();
+            UpdateBacklights(0);
             _visible = false;
             _continuePrompt = false;
             if (_root != null) _root.gameObject.SetActive(false);
         }
 
         void OnDisable() { EndWobble(); Hide(); }
-        void OnDestroy() { if (_root != null) Destroy(_root.gameObject); }
+        void OnDestroy()
+        {
+            if (_root != null) Destroy(_root.gameObject);
+            if (_backlightRoot != null) Destroy(_backlightRoot.gameObject);
+        }
     }
 }

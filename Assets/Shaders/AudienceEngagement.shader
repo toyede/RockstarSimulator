@@ -8,6 +8,8 @@ Shader "ContextStage/Audience/Engagement Lit"
         _Color("Tint", Color) = (1,1,1,1)
         _AudienceSaturation("Engagement Saturation", Range(0,1)) = 1
         [HideInInspector] _ThoughtForeground("Thought Focus Foreground", Float) = 0
+        [HideInInspector] _SpotlightUnlit("Spotlight Unlit", Range(0,1)) = 0
+        [HideInInspector] _SpotlightBrighten("Spotlight Brighten", Range(0,2)) = 0
     }
     SubShader
     {
@@ -32,6 +34,8 @@ Shader "ContextStage/Audience/Engagement Lit"
                 half4 _Color;
                 half _AudienceSaturation;
                 half _ThoughtForeground;
+                half _SpotlightUnlit;
+                half _SpotlightBrighten;
             CBUFFER_END
             Varyings Vertex(Attributes input)
             {
@@ -60,7 +64,11 @@ Shader "ContextStage/Audience/Engagement Lit"
                 SETUP_DEBUG_TEXTURE_DATA_2D_NO_TS(inputData, input.positionWS, input.positionCS, _MainTex);
                 surfaceData.normalWS = input.normalWS;
                 #endif
-                return CombinedShapeLightShared(surfaceData, inputData);
+                half4 lit = CombinedShapeLightShared(surfaceData, inputData);
+                // 튜토리얼 스포트라이트: 어두운 무대 조명 대신 원래 색(더 밝은 쪽)으로 그리고, 명도를 한 겹 더 올린다.
+                lit.rgb = lerp(lit.rgb, max(lit.rgb, main.rgb), _SpotlightUnlit);
+                lit.rgb *= 1 + _SpotlightBrighten; // 노출처럼 곱한다: 검은 외곽선은 검게 남는다
+                return lit;
             }
             ENDHLSL
         }
@@ -80,6 +88,8 @@ Shader "ContextStage/Audience/Engagement Lit"
                 half4 _Color;
                 half _AudienceSaturation;
                 half _ThoughtForeground;
+                half _SpotlightUnlit;
+                half _SpotlightBrighten;
             CBUFFER_END
             Varyings Vertex(Attributes input)
             {

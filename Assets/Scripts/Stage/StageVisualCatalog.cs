@@ -15,6 +15,9 @@ namespace ContextStage
         [Tooltip("불투명 Base 배경. night_city_ground 자리를 대체한다")]
         public Sprite backgroundBase;
 
+        [Tooltip("Base 에서 떼어 낸 무대 장비만 남긴 투명 레이어 (Base 와 같은 크기). 익명 관객 앞·조명 뒤(Sorting Order 0)에 그려 관객이 장비 뒤에 선다. 비우면 Base 에 장비가 그려져 있다는 뜻")]
+        public Sprite backgroundEquipment;
+
         [Tooltip("Base 위에 겹치는 투명 조명 레이어 (Sorting Order 1)")]
         public List<Sprite> lightOverlays = new List<Sprite>();
 
@@ -27,6 +30,10 @@ namespace ContextStage
         [Header("장식 관객")]
         [Tooltip("이 공연장 전용 장식 관객 스프라이트. 비우면 기본 people1/people2 유지")]
         public List<Sprite> decorativeCrowdVariants = new List<Sprite>();
+
+        [Tooltip("장비 레이어가 없는 배경에서 장식 관객을 세우지 않을 자리. Base 그림의 픽셀 좌표(왼쪽 위가 0,0: x·y·폭·높이). " +
+                 "이 사각형과 겹치는 실루엣은 숨겨 소품 위에 그려지지 않게 한다. 장비 레이어를 넣으면 비운다")]
+        public List<Rect> decorativeCrowdKeepOut = new List<Rect>();
 
         [Header("UI")]
         [Tooltip("맵 노드 썸네일 (512×288)")]

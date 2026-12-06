@@ -22,7 +22,7 @@ namespace ContextStage
         enum Phase
         {
             Idle,
-            FirstCard, Discovered, OutfitRead, MoodRead, Preview, PreviewPlay, FirstHeat, ComboFever, FeverPlay,
+            FirstCard, Discovered, OutfitRead, MoodRead, Inspect, Preview, PreviewPlay, FirstHeat, ComboFever, FeverPlay,
             Graduation, SpecialUse, SpecialExplain
         }
         public const string TutorialDoneKey = "tutorial_done";
@@ -60,6 +60,13 @@ namespace ContextStage
         public static bool IsRunning { get; private set; }
         public static bool IsOutfitFocusActive => IsRunning && s_active != null &&
             s_active._phase >= Phase.FirstCard && s_active._phase <= Phase.ComboFever;
+        /// <summary>리허설 딤이 켜진 동안 딤 위에 그려지는 무대 조명(빔·워시)을 약하게 한다.</summary>
+        public static bool SoftenStageLights => IsRunning && s_active != null &&
+            s_active.overlay != null && s_active.overlay.IsWorldDimmed;
+        /// <summary>SoftenStageLights 동안 무대 조명 세기 배율(대본 에셋 값).</summary>
+        public static float FocusLightOpacity => s_active != null && s_active._script != null
+            ? s_active._script.StageLightOpacity
+            : StageLightingRig.OutfitBeamOpacity;
         public enum StepAction { None, Click, PlayCard, Inspect }
         public static StepAction CurrentAction { get; private set; }
         public static string CurrentStepId { get; private set; } = "Idle";
@@ -89,7 +96,9 @@ namespace ContextStage
         float _previewSeenFor;
         int _stepPlays, _moodBeat;
         bool _moodSpotPending;
-        AudienceId _targetId, _heatedId, _discoveredId, _excitedId;
+        AudienceId _targetId, _heatedId, _discoveredId, _excitedId, _inspectedId;
+        float _inspectSeenFor;
+        AudiencePreferenceHoverController _hoverController;
         readonly List<AudienceMemberActor> _spotActors = new List<AudienceMemberActor>(5);
 
         // ---- Stage 2 실습 ----
@@ -167,6 +176,9 @@ namespace ContextStage
                     break;
                 case Phase.MoodRead:
                     UpdateMoodBeats();
+                    break;
+                case Phase.Inspect:
+                    UpdateInspectGate();
                     break;
                 case Phase.Preview:
                     UpdatePreviewGate();
@@ -266,11 +278,16 @@ namespace ContextStage
             IsRunning = true;
             _presenter = FindFirstObjectByType<AudienceRosterPresenter>();
             _reactionPreview = FindFirstObjectByType<AudienceReactionPreview>();
+            _hoverController = FindFirstObjectByType<AudiencePreferenceHoverController>();
             if (_dragGuide == null)
             {
                 _dragGuide = overlay.GetComponent<TutorialDragGuideUI>();
                 if (_dragGuide == null) _dragGuide = overlay.gameObject.AddComponent<TutorialDragGuideUI>();
             }
+            // 중요한 것만 밝고 나머지는 확실히 어둡게: 대비 값은 대본 에셋에 둔다.
+            overlay.SetContrast(_script.WorldDimAlpha, _script.HudDimAlpha, _script.FanHighlight, _script.FanHighlightScale);
+            overlay.SetFanLift(_script.FanUnlit, _script.FanBrighten);
+            _dragGuide.SetContrast(_script.QuietCardShade, _script.CardBacklight, _script.CardBacklightScale);
             PlaytestMetrics.StartTutorial(_specialLesson ? "stage_02" : "stage_01");
             EventBus.Raise(new TutorialPlaybackChanged(true));
             TakeControl();
@@ -556,12 +573,14 @@ namespace ContextStage
                    SpecialAudienceManager.Instance.CurrentRequestType == request.RequestedStage;
         }
 
-        // 막힌 카드는 글 대신 카드를 흔들어 알린다.
+        // 막힌 카드는 글 대신 카드를 흔들어 알린다. 옷 읽기에서는 화살표를 표적 관객에게 되돌려 누구를 볼지 다시 짚는다.
         void OnCardBlocked(int handIndex)
         {
             if (!IsRunning) return;
             PlaytestMetrics.RecordTutorialBlock();
-            if (_dragGuide != null) _dragGuide.Wobble(handIndex);
+            if (_dragGuide == null) return;
+            _dragGuide.Wobble(handIndex);
+            if (_phase == Phase.OutfitRead) _dragGuide.RemindOutfit();
         }
 
         void OnContinueClicked()
@@ -572,14 +591,19 @@ namespace ContextStage
                 overlay.ShowOutfitChart(false);
                 BeginSpecialLessons();
             }
-            else if (_phase == Phase.MoodRead && _continueArmed) EnterPreview();
+            else if (_phase == Phase.MoodRead && _continueArmed) EnterInspect();
         }
 
         // 첫 카드로 알아낸 관객을 기억해 두었다가 '알아냄' 장면에서 비춘다.
         void OnDiscovered(AudiencePreferenceDiscovered e)
         {
-            if (IsRunning && !_specialLesson && _phase == Phase.FirstCard && !_discoveredId.IsValid)
-                _discoveredId = e.Id;
+            if (!IsRunning || _specialLesson) return;
+            if (e.ByInspection)
+            {
+                if (_phase == Phase.Inspect) _inspectedId = e.Id;
+                return;
+            }
+            if (_phase == Phase.FirstCard && !_discoveredId.IsValid) _discoveredId = e.Id;
         }
 
         // 일반 반응은 물론 조준 카드(SpecialCardTarget)로 달아오른 경우도 같은 상태 이벤트로 들어온다.
@@ -653,7 +677,7 @@ namespace ContextStage
             StepAction next;
             if (!IsRunning || phase == Phase.Idle) next = StepAction.None;
             else if (phase == Phase.Graduation) next = StepAction.Click;
-            else if (phase == Phase.Preview) next = StepAction.Inspect;
+            else if (phase == Phase.Preview || phase == Phase.Inspect) next = StepAction.Inspect;
             else if (phase == Phase.Discovered || phase == Phase.MoodRead || phase == Phase.SpecialExplain)
                 next = StepAction.None;
             else next = StepAction.PlayCard;
@@ -761,15 +785,28 @@ namespace ContextStage
         }
 
         // 2. 옷차림 = 좋아하는 색. 관객 머리 위에 옷 이름, 관객 옆과 손패에 같은 색 칩. 관객과 손패만 밝다.
+        // 자막은 누구에게 낼지를 말하고, 화살표는 그 관객 → 같은 색 카드 순서로 짚는다.
         void EnterOutfitRead()
         {
             SetPhase(Phase.OutfitRead);
             UseHand(_script.OutfitHand);
             Focus(true, TutorialOverlayUI.HudPart.None, FanActors(null));
+            string outfit = OutfitLabel(_script.OutfitTarget);
             _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Outfit,
-                L("*옷차림*을 보고 좋아하는 *색*을 판단할 수 있어요", "Read the *outfit* to tell their favorite *color*"),
+                L($"*{outfit}* 관객이 좋아하는 *색*의 카드를 내 보세요",
+                  $"Play the card in the *{outfit}* fan's favorite *color*"),
                 cardId: _script.OutfitCard);
             _dragGuide.SetOutfitTarget(_script.OutfitTarget);
+        }
+
+        string OutfitLabel(CrowdPreference preference)
+        {
+            switch (preference)
+            {
+                case CrowdPreference.Chill: return _script.ChillOutfit;
+                case CrowdPreference.Singalong: return _script.SingalongOutfit;
+                default: return _script.MoshOutfit;
+            }
         }
 
         // 3. 몰입 상태. ① 잔잔한 관객 + 물결 카드 ② 신난 관객이 들어와 불꽃 카드와 짝 ③ 모두. 천천히 보여 주고 클릭해서 넘어간다.
@@ -826,6 +863,59 @@ namespace ContextStage
                     out AudienceSnapshot snapshot)) return;
             _excitedId = snapshot.Id;
             roster.SetMoodLock(_excitedId, true);
+        }
+
+        // 3b. 관객 살펴보기: 마우스를 올리거나(터치는 꾹) 관객의 기분·속마음이 보인다. 처음 살펴본 관객은 '알아냄!'.
+        // 직접 살펴봐야 넘어간다. 살펴보는 동안 '클릭해서 계속' 화면 버튼을 깔지 않는다(UI 가 호버를 막는다).
+        void EnterInspect()
+        {
+            SetPhase(Phase.Inspect);
+            _inspectedId = default;
+            _inspectSeenFor = -1f;
+            AudienceMemberActor demo = InspectDemoActor();
+            Focus(true, TutorialOverlayUI.HudPart.None, FanActors(null));
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Inspect,
+                L("관객에게 마우스를 *올리거나* *꾹* 누르면 속마음이 보여요",
+                    "*Hover* over a fan, or *press and hold*, to see what they think"), demo);
+        }
+
+        // 시연은 아직 모르는 관객에게 한다. 3단계에서 들어온 신난 관객이 우선이다.
+        AudienceMemberActor InspectDemoActor()
+        {
+            if (_presenter == null || !AudienceRosterSystem.HasInstance) return null;
+            AudienceMemberActor fallback = null;
+            if (_excitedId.IsValid && _presenter.TryGetActor(_excitedId, out AudienceMemberActor excited) && excited != null)
+            {
+                if (_reactionPreview == null || !_reactionPreview.IsKnown(_excitedId)) return excited;
+                fallback = excited;
+            }
+            foreach (var fan in AudienceRosterSystem.Instance.Members)
+            {
+                if (!_presenter.TryGetActor(fan.Id, out AudienceMemberActor actor) || actor == null) continue;
+                if (_reactionPreview == null || !_reactionPreview.IsKnown(fan.Id)) return actor;
+                if (fallback == null) fallback = actor;
+            }
+            return fallback;
+        }
+
+        void UpdateInspectGate()
+        {
+            bool revealed = _inspectedId.IsValid ||
+                             (_hoverController != null && _hoverController.RevealedActor != null);
+            if (_inspectSeenFor < 0f)
+            {
+                if (revealed)
+                {
+                    _inspectSeenFor = 0f;
+                    _dragGuide.SetCaption(L("관객의 기분 {calm}{hot}과 *속마음*이 보여요",
+                        "You can see the fan's mood {calm}{hot} and *thoughts*"));
+                }
+                // 살펴보지 못하는 환경(입력 없음 등)에서 멈추지 않게 한참 뒤에는 넘어간다.
+                else if (_phaseTimer >= PreviewUnlockFallbackSeconds * 2f) EnterPreview();
+                return;
+            }
+            _inspectSeenFor += Time.unscaledDeltaTime;
+            if (_inspectSeenFor >= _script.InspectSeenSeconds) EnterPreview();
         }
 
         // 4a. 표시가 있는 관객은 카드를 꾹 누르면 반응이 보인다. 직접 꾹 눌러 미리보기를 봐야 넘어간다.
@@ -956,8 +1046,8 @@ namespace ContextStage
                 outlinesStay
                     ? L("취향 간파 덕분에 테두리가 계속 보여요. 옷 색이 곧 좋아하는 카드 색이에요.",
                         "Preference Insight keeps the outlines on. Outfit color is the favorite card color.")
-                    : L("이제 테두리 없이 옷을 보고 맞혀 보세요. 옷 색이 곧 좋아하는 카드 색이에요.",
-                        "No more outlines. Read the outfits: outfit color is the favorite card color."),
+                    : L("이제 테두리 없이 옷을 보고 맞혀 보세요. 옷 색이 곧 좋아하는 카드 색이에요.\n헷갈리면 관객에게 마우스를 올려 확인할 수 있어요.",
+                        "No more outlines. Read the outfits: outfit color is the favorite card color.\nNot sure? Hover over a fan to check."),
                 true);
             overlay.ShowOutfitChart(true);
         }

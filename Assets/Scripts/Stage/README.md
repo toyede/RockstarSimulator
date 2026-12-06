@@ -14,8 +14,8 @@ StageDefinition (Settings/Tour/Stage0x.asset)
 | `StageRuntimeDirector` | Main 씬 `[StageRuntime]`. Awake(실행 순서 100)에서 현재 스테이지를 읽어 관객 프리셋 적용 → 특별 관객·위기 OFF 기준 상태 → `venueRuleIds` 룰만 활성화. GameOver 에 전부 해제, Ready 에 재적용. `StageRuntimeApplied` 발행 |
 | `AudienceStagePreset` | 스테이지별 관객 수·최대·성향 가중치·시작 호응도·자연 감소·유입. `AudienceRosterSystem.ConfigureForStage` 에 넘긴다 (전역 Config 는 수정하지 않음) |
 | `StageContentCatalog` | presetId → 프리셋. 빈/중복 ID 검증 |
-| `StageVisualCatalog` | stageId → Base 배경, 조명 레이어, 좌우 전경 소품, 장식 관객 변형, 맵 썸네일, 룰 아이콘, 룰 카드 제목/본문 |
-| `StageBackgroundView` | `Background` 오브젝트. Base 스프라이트 교체(Order 0). 씬에 `[StageSets]/<stageId>` 소품 세트가 있으면 그것을 켜고, 없으면 카탈로그로 조명 레이어(Order 1)·전경 소품(Order 46)을 런타임 생성. 장식 관객 교체 |
+| `StageVisualCatalog` | stageId → Base 배경, 배경 장비 레이어(`backgroundEquipment`), 장식 관객 금지 구역(`decorativeCrowdKeepOut`), 조명 레이어, 좌우 전경 소품, 장식 관객 변형, 맵 썸네일, 룰 아이콘, 룰 카드 제목/본문 |
+| `StageBackgroundView` | `Background` 오브젝트. Base 스프라이트 교체(Order −2 이하). 씬에 `[StageSets]/<stageId>` 소품 세트가 있으면 그것을 켜고, 없으면 카탈로그로 조명 레이어(Order 1)·전경 소품(Order 46)을 런타임 생성. 배경 장비 레이어(Order 0)를 배경 자식으로 깔아 장식 관객(−1)이 장비 뒤에 서게 하고, 장비가 Base 에 붙은 맵은 금지 구역을 장식 관객에 넘긴다(`Scripts/Crowd/README.md` 정렬 주의). 장식 관객 교체 |
 | `StageSet` | 스테이지별 소품·조명 묶음 (씬 오브젝트). `ST01_FG_AmpLeft` 같은 소품이 각자 GameObject 라 **위치·크기·회전을 씬에서 바로 조절**하고, 나중에 Animator·스쿼시/바운스 컴포넌트를 붙일 수 있다. 코드에서는 `StageBackgroundView.ActiveSet.Props` / `FindProp("ST01_FG_AmpLeft")` 로 접근 |
 | `IStageRule` / `StageRuleBehaviour` | 룰 인터페이스와 공통 뼈대. `Activate(StageRuleContext)` / `Deactivate()` 중복 호출 안전 |
 | `Rules/BuskingWalkInRule` | `busking_walk_in` — Stage 1. 기본 상태(특별 관객·위기 OFF) 그대로, 자연 유입 수만 센다 |
@@ -83,6 +83,7 @@ Tools/Tour/Fix Stage Sprite Import  Sprites/Stages 를 Single · Point · Mipmap
 - `SpecialAudienceManager.SetRuntimeConfig(config)` / `SetAutoStart(bool)`
 - `NearbyConcertCrisisDirector.ConfigureForStage(config, active)`
 - `DecorativeCrowd.ReplaceVariants(sprites)`
+- `DecorativeCrowd.SetKeepOutZones(worldRects)` — 배경 소품이 그려진 자리에 장식 관객을 세우지 않는다(`null` 이면 해제)
 - `TutorialFlow.skipDuringTourStage` — 투어에서는 첫 스테이지 첫 플레이만 튜토리얼 자동 실행 (에디터·개발 빌드는 항상, `Scripts/Tutorial/README.md` §0)
 
 ## 투어 없이 Main 을 직접 실행할 때

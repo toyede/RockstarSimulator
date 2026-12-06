@@ -695,8 +695,8 @@ namespace ContextStage
                 null;
             if (pixelSpotlight != null)
             {
-                float beam = TutorialFlow.IsOutfitFocusActive ? StageLightingRig.OutfitBeamOpacity : 1f;
-                Color beamColor = TutorialFlow.IsOutfitFocusActive
+                float beam = TutorialFlow.SoftenStageLights ? TutorialFlow.FocusLightOpacity : 1f;
+                Color beamColor = TutorialFlow.SoftenStageLights
                     ? Color.Lerp(color, Color.white, StageLightingRig.OutfitBeamWhiteMix) : color;
                 pixelSpotlight.SetVisualLight(beamColor,
                     usePixelSpotlightShader && !_showHintMode ? finalIntensity * pixelSpotlightIntensity * beam : 0f);

@@ -171,6 +171,9 @@ namespace ContextStage
                 NodeSlot slot = nodeSlots[i];
                 slot.Index = i;
                 if (slot.button == null) continue;
+                // 클릭 영역(점 중심 150×150)보다 위로 솟은 핀·마이크도 누르면 노드 버튼으로 올라가게 한다.
+                if (slot.pin != null) slot.pin.raycastTarget = true;
+                if (slot.icon != null) slot.icon.raycastTarget = true;
                 UIInteractionSfx.Ensure(slot.button);
                 NodeSlot captured = slot;
                 slot.button.onClick.AddListener(() => OnNodeClicked(captured));

@@ -27,6 +27,7 @@ TourRunManager: Map → Dialogue → Performance → Result → Reward → Map �
 - 지도(`0910_art/배경/map_background_v2`) 위에 노드를 점으로 찍고 노드 사이를 빗금(경로 방향으로 회전한 점)으로 잇는다. 배경·경로·노드·버스는 전부 `MapContent`(1920×1080, 중앙 기준) 아래에 있고, 축소 연출은 이 오브젝트 하나의 scale/position 만 움직인다
 - 노드 배치: 1 왼쪽 작은 섬 마을 · 2 큰 섬 위쪽 마을 · 3 큰 섬 아래 도시 · 4 도시 섬 · 5 우하단 스타디움 돔
 - 노드 상태: 클리어 = 핀 + 마이크 + 랭크 글자 / 현재 = 활성 핀 / 다음 = 클릭 가능한 회색 점 / 잠김 = 흐린 점. 보스 노드는 마이크 대신 보스 아이콘
+- 노드 클릭 영역은 점 중심 150×150 투명 이미지다. 핀은 점 위로 솟아 마이크가 그 밖에 오므로, `BindSceneObjects` 가 핀·아이콘 이미지의 raycast 를 켜서 그 클릭도 노드 버튼으로 올라가게 한다
 - 너구리 얼굴은 좌 30° ↔ 우 30° 두 프레임을 `frameInterval`(0.4초)마다 교대, 버스는 살짝 들썩인다
 - 다음 노드 클릭 → `travelStartDelay` 뒤 버스가 빗금을 따라 이동(`travelSecondsPerSegment`, Linear) → 도착 핀과 아이콘이 `pinPopStartScale`(0.3배)에서 1배로 한 번 커지며 등장(`pinPopDuration`) → `arrivalBlinkDuration` 동안 가만히 → `NodeSelected` → `TourRunManager.SelectNode` → 대화창(이전 화면 블러)
 - 핀은 버스가 도착한 뒤에야 나타난다(`NodeSlot.Revealed`). 맵이 열렸을 때 버스가 이미 열린 노드 위에 서 있으면(투어 시작 노드 1, 허브 복귀) 클릭을 기다리지 않고 `travelStartDelay` 뒤 바로 팝한다. 이미 등장한 핀을 클릭하면 다시 팝하지 않고 0.35초 머문 뒤 대화로 간다. 팝 도중 호버는 팝이 끝난 뒤 반영된다

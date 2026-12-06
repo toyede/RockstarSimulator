@@ -124,9 +124,11 @@ namespace ContextStage
             public float Visibility; // 0 = 없음, 1 = 완전히 서 있음
             public float Target;
             public float DelayLeft;
+            public bool Blocked;     // 배경 소품과 겹치는 자리 → 세우지 않는다
         }
 
         readonly List<Decoration> _decorations = new List<Decoration>();
+        readonly List<Rect> _keepOut = new List<Rect>();
 
         /// <summary>
         /// 보여줄 순서. 인덱스 0..N 을 그대로 쓰면 4명일 때 <b>왼쪽 4자리만</b> 켜져 한쪽에 몰린다.
@@ -241,6 +243,7 @@ namespace ContextStage
             }
 
             BuildRevealOrder();
+            RefreshBlocked();
         }
 
         /// <summary>
@@ -342,14 +345,22 @@ namespace ContextStage
             if (_targetCount == count) return;
 
             _targetCount = count;
+            ApplyTargets();
+        }
 
+        void ApplyTargets()
+        {
             // 한꺼번에 나타나면 우르르 떠오르는 느낌이라 한 명씩 늦춘다
             int changeIndex = 0;
+            int standing = 0;
             for (int order = 0; order < _revealOrder.Count; order++)
             {
-                // 인덱스 순이 아니라 "퍼져 보이는 순서"로 켠다 (한쪽에 몰리지 않게)
+                // 인덱스 순이 아니라 "퍼져 보이는 순서"로 켠다 (한쪽에 몰리지 않게).
+                // 소품과 겹치는 자리는 건너뛰고 다음 자리에 세운다.
                 Decoration decoration = _decorations[_revealOrder[order]];
-                float target = order < _targetCount ? 1f : 0f;
+                bool stand = !decoration.Blocked && standing < _targetCount;
+                if (stand) standing++;
+                float target = stand ? 1f : 0f;
                 if (Mathf.Approximately(decoration.Target, target)) continue;
 
                 decoration.Target = target;
@@ -451,6 +462,52 @@ namespace ContextStage
                 SpriteRenderer renderer = _decorations[i].Renderer;
                 if (renderer != null) renderer.sprite = variants[random.Next(variants.Count)];
             }
+
+            // 그림 크기가 바뀌면 소품과 겹치는 자리도 달라진다
+            if (_keepOut.Count > 0)
+            {
+                RefreshBlocked();
+                ApplyTargets();
+            }
+        }
+
+        /// <summary>
+        /// [스테이지 전용] 배경에 그려진 소품과 겹치는 자리를 비운다 (월드 좌표 사각형).
+        /// 장비를 떼어 낸 레이어가 없는 배경에서 실루엣이 소품 위에 그려지지 않게 한다.
+        /// null 이나 빈 목록이면 모두 해제한다. 스테이지를 적용할 때만 부른다.
+        /// </summary>
+        public void SetKeepOutZones(IReadOnlyList<Rect> worldRects)
+        {
+            _keepOut.Clear();
+            if (worldRects != null)
+                for (int i = 0; i < worldRects.Count; i++) _keepOut.Add(worldRects[i]);
+
+            RefreshBlocked();
+            ApplyTargets();
+        }
+
+        void RefreshBlocked()
+        {
+            for (int i = 0; i < _decorations.Count; i++)
+                _decorations[i].Blocked = _keepOut.Count > 0 && OverlapsKeepOut(_decorations[i]);
+        }
+
+        /// <summary>완전히 서 있을 때의 몸 사각형(그림 크기 × 배율, 들썩임 제외)이 금지 구역과 겹치는가.</summary>
+        bool OverlapsKeepOut(Decoration decoration)
+        {
+            Sprite sprite = decoration.Renderer != null ? decoration.Renderer.sprite : null;
+            if (sprite == null) return false;
+
+            Bounds local = sprite.bounds;
+            Vector3 a = transform.TransformPoint(decoration.Home + local.min * decoration.Scale);
+            Vector3 b = transform.TransformPoint(decoration.Home + local.max * decoration.Scale);
+            Rect body = Rect.MinMaxRect(
+                Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y),
+                Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+
+            for (int i = 0; i < _keepOut.Count; i++)
+                if (_keepOut[i].Overlaps(body)) return true;
+            return false;
         }
 
 #if UNITY_EDITOR

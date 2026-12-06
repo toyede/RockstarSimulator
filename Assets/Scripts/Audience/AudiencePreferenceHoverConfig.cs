@@ -51,6 +51,23 @@ namespace ContextStage
 
         public Sprite ColorChip => colorChip;
 
+        [Header("살펴본 관객의 기분 아이콘")]
+        [SerializeField, Tooltip("잔잔한 관객 (~). 카드 모서리의 기분 아이콘과 같은 그림(ART-01)")]
+        Sprite calmMoodIcon;
+        [SerializeField, Tooltip("신난 관객 (불꽃). 카드 모서리의 기분 아이콘과 같은 그림(ART-01)")]
+        Sprite excitedMoodIcon;
+        [SerializeField, Min(0.1f), Tooltip("아이콘 높이(월드 단위)")]
+        float inspectMoodIconHeight = 0.46f;
+        [SerializeField, Tooltip("몸통 오른쪽 끝에서 띄우는 거리(월드 단위)")]
+        float inspectMoodIconGap = 0.1f;
+
+        public float InspectMoodIconHeight => Mathf.Max(0.1f, inspectMoodIconHeight);
+        public float InspectMoodIconGap => inspectMoodIconGap;
+
+        /// <summary>몰입 상태에 맞는 기분 아이콘. 잔잔·신남 두 단계만 있다.</summary>
+        public Sprite MoodIconFor(AudienceEngagementStage stage) =>
+            stage == AudienceEngagementStage.Excited ? excitedMoodIcon : calmMoodIcon;
+
         public float RevealDelay => Mathf.Max(0f, revealDelay);
         public float DialogueDelay => Mathf.Max(RevealDelay, dialogueDelay);
         public float OutlineThickness => Mathf.Max(0f, outlineThickness);

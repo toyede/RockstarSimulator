@@ -27,11 +27,19 @@ namespace ContextStage
         public bool StageChanged => Previous.Stage != Current.Stage;
     }
 
-    /// <summary>플레이어가 카드 반응으로 그 관객의 취향을 처음 알아냈다('알아냄' 도장). 튜토리얼이 읽는다.</summary>
+    /// <summary>
+    /// 플레이어가 그 관객의 취향을 처음 알아냈다('알아냄' 도장). 튜토리얼이 읽는다.
+    /// ByInspection: 카드 반응이 아니라 관객을 살펴봐서(마우스 올리기·꾹 누르기) 알아냈다.
+    /// </summary>
     public readonly struct AudiencePreferenceDiscovered
     {
-        public AudiencePreferenceDiscovered(AudienceId id) { Id = id; }
+        public AudiencePreferenceDiscovered(AudienceId id, bool byInspection = false)
+        {
+            Id = id;
+            ByInspection = byInspection;
+        }
         public AudienceId Id { get; }
+        public bool ByInspection { get; }
     }
 
     public readonly struct AudienceDeparted

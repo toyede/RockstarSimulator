@@ -149,9 +149,10 @@ namespace ContextStage
             if (scoreText == null) return;
             string line = FormatCardReceipt(result);
             if (line.Length == 0) { ClearReceipt(); return; }
-            if (_receipt == null) _receipt = MakeHudLine("CardScoreBreakdown", 22);
-            PositionHudLine(_receipt, _openingGoal != null && _openingGoal.enabled ? 28f : 0f);
-            _receiptRemaining = 1.65f;
+            if (_receipt == null) _receipt = MakeHudLine("CardScoreBreakdown", 24);
+            PositionHudLine(_receipt, _openingGoal != null && _openingGoal.enabled ? HudLineHeight : 0f);
+            // 관객 머리 위 큰 반응('알아냄!' 등)과 따로 읽히도록 카드 득실을 조금 더 오래 둔다.
+            _receiptRemaining = 2.4f;
             _receipt.text = line;
             _receipt.color = result.Delta < 0 ? new Color32(255, 164, 139, 255) :
                 result.Delta > 0 ? new Color32(255, 224, 144, 255) : Color.white;
@@ -174,15 +175,24 @@ namespace ContextStage
             return line;
         }
 
+        const float HudLineHeight = 32f;
+        const float HudLineRightFromLabel = 214f; // SCORE 라벨 왼쪽 끝에서 이만큼: 페달 버튼(보유 증강) 왼쪽 끝 바로 앞
+
         void PositionHudLine(Text line, float down)
         {
             var value = scoreText.rectTransform;
             var rect = line.rectTransform;
             rect.anchorMin = rect.anchorMax = value.anchorMax;
             rect.pivot = new Vector2(1, 1);
-            rect.sizeDelta = new Vector2(392f, 28f);
-            rect.anchoredPosition = value.anchoredPosition + new Vector2(
-                (1f - value.pivot.x) * value.rect.width, -value.pivot.y * value.rect.height - 2f - down);
+            rect.sizeDelta = new Vector2(392f, HudLineHeight);
+            float top = value.anchoredPosition.y - value.pivot.y * value.rect.height - 2f - down;
+            float right = value.anchoredPosition.x + (1f - value.pivot.x) * value.rect.width;
+            // 점수 숫자 오른쪽 끝 아래는 페달 버튼이 덮는다. 줄 오른쪽 끝을 페달 앞에 두고 왼쪽으로 늘린다.
+            if (scoreLabel != null && _hasLabelBase && scoreLabel.parent == value.parent &&
+                scoreLabel.anchorMax == value.anchorMax && scoreLabel.anchorMin == value.anchorMin)
+                right = Mathf.Min(right,
+                    _labelBasePosition.x - scoreLabel.pivot.x * scoreLabel.rect.width + HudLineRightFromLabel);
+            rect.anchoredPosition = new Vector2(right, top);
         }
 
         void OnPerformanceTime(PerformanceTimeChanged _) => RefreshOpeningGoal();
@@ -202,12 +212,12 @@ namespace ContextStage
             _shownGoal = goal;
             _shownGoalEnglish = english;
             if (goal > 0) {
-                if (_openingGoal == null) _openingGoal = MakeHudLine("OpeningShowGoal", 22);
+                if (_openingGoal == null) _openingGoal = MakeHudLine("OpeningShowGoal", 26);
                 _openingGoal.text = english ? $"GOAL {goal:N0}" : $"목표 {goal:N0}점";
                 _openingGoal.color = new Color32(255, 231, 164, 255);
             }
             if (_openingGoal != null) _openingGoal.enabled = goal > 0;
-            if (_receipt != null) PositionHudLine(_receipt, goal > 0 ? 28f : 0f);
+            if (_receipt != null) PositionHudLine(_receipt, goal > 0 ? HudLineHeight : 0f);
         }
 
         void ClearReceipt()

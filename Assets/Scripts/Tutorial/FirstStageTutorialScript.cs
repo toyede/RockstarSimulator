@@ -73,9 +73,35 @@ namespace ContextStage
         [SerializeField] string[] feverHand = { "guitar_solo", "open_mosh_pit", "hands_up" };
         [SerializeField, Min(1)] int feverPlays = 3;
 
+        [Header("3b. 관객 살펴보기 (마우스 올리기·꾹 누르기)")]
+        [SerializeField, Min(0.3f), Tooltip("관객을 처음 살펴본 뒤 도장·기분·속마음을 보여 주고 다음으로 넘어가기까지(초)")]
+        float inspectSeenSeconds = 2.2f;
+
         [Header("끝")]
         [SerializeField, Min(0.1f)] float curtainFadeSeconds = 0.45f;
         [SerializeField, Min(0f)] float showTimeHoldSeconds = 0.9f;
+
+        [Header("화면 대비 (두 스테이지 리허설 공통)")]
+        [SerializeField, Range(0f, 1f), Tooltip("배경·밴드·비추지 않은 관객을 덮는 딤 어둡기")]
+        float worldDimAlpha = 0.85f;
+        [SerializeField, Range(0f, 1f), Tooltip("이번 단계에 쓰지 않는 HUD 의 불투명도. 리니어 색 공간이라 작은 값도 꽤 밝게 보인다(0.08 ≈ 30%)")]
+        float hudDimAlpha = 0.03f;
+        [SerializeField, Range(0f, 1f), Tooltip("이번 단계에 쓰지 않는 카드를 덮는 그림자 진하기. 리니어 색 공간이라 0.7 이면 60% 가까이 밝게 보인다")]
+        float quietCardShade = 0.85f;
+        [SerializeField, Range(0f, 1f), Tooltip("딤 위에 그려지는 무대 조명(빔·워시) 세기 배율")]
+        float stageLightOpacity = 0.06f;
+        [SerializeField, Tooltip("밝힌 관객 뒤의 빛무리 색. 알파가 세기")]
+        Color fanHighlight = new Color(1f, 0.93f, 0.78f, 0.42f);
+        [SerializeField, Min(0.5f), Tooltip("빛무리 지름 (관객 몸통 높이 대비)")]
+        float fanHighlightScale = 1.9f;
+        [SerializeField, Range(0f, 1f), Tooltip("밝힌 관객을 어두운 무대 조명 대신 원래 색으로 그리는 정도 (1 = 조명 무시)")]
+        float fanUnlit = 1f;
+        [SerializeField, Range(0f, 2f), Tooltip("밝힌 관객의 명도(노출) 추가. 0.2 = 1.2배. 검은 외곽선은 검게 남는다. 0.35 이상은 흰 털이 날아간다")]
+        float fanBrighten = 0.2f;
+        [SerializeField, Tooltip("밝힌 카드 뒤의 빛무리 색. 알파가 세기")]
+        Color cardBacklight = new Color(1f, 0.86f, 0.45f, 0.5f);
+        [SerializeField, Min(1f), Tooltip("카드 빛무리 크기 (카드 크기 대비)")]
+        float cardBacklightScale = 1.6f;
 
         public float StartEngagement => startEngagement;
         public float HeatTargetEngagement => heatTargetEngagement;
@@ -105,6 +131,17 @@ namespace ContextStage
         public int FeverPlays => feverPlays;
         public float CurtainFadeSeconds => curtainFadeSeconds;
         public float ShowTimeHoldSeconds => showTimeHoldSeconds;
+        public float InspectSeenSeconds => inspectSeenSeconds;
+        public float WorldDimAlpha => worldDimAlpha;
+        public float HudDimAlpha => hudDimAlpha;
+        public float QuietCardShade => quietCardShade;
+        public float StageLightOpacity => stageLightOpacity;
+        public Color FanHighlight => fanHighlight;
+        public float FanHighlightScale => fanHighlightScale;
+        public float FanUnlit => fanUnlit;
+        public float FanBrighten => fanBrighten;
+        public Color CardBacklight => cardBacklight;
+        public float CardBacklightScale => cardBacklightScale;
 
         static FirstStageTutorialScript s_cached;
 

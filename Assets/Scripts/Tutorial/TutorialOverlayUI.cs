@@ -16,6 +16,9 @@ namespace ContextStage
     ///
     /// 모든 참조는 null-safe — 셋업 메뉴가 연결하지만, 빠져도 컴파일·실행된다.
     /// </summary>
+    // 관객 깊이 정렬(AudienceDepthSorting, 20000) 뒤에 LateUpdate 가 돌아야 한다. 취향 테두리를 켠 관객은
+    // SortingGroup 으로 그려지는데, 그룹 순서는 그리기 직전(beginContextRendering)에 바꾸면 그 프레임에 반영되지 않는다.
+    [DefaultExecutionOrder(20001)]
     [DisallowMultipleComponent]
     public sealed class TutorialOverlayUI : MonoBehaviour
     {
@@ -67,8 +70,53 @@ namespace ContextStage
         readonly List<(UnityEngine.Rendering.SortingGroup group, int order)> _boostedGroups =
             new List<(UnityEngine.Rendering.SortingGroup, int)>();
 
-        const int DimOrder = 400;
+        internal const int DimOrder = 400;
         const int BoostOffset = 500;
+
+        // 대본(FirstStageTutorialScript)이 정하는 대비. SetContrast 전에는 씬 값·기본값을 쓴다.
+        float _dimStrength = -1f;
+        float _hudDimAlpha = HudFocusDimAlpha;
+        Color _haloColor = new Color(1f, 0.93f, 0.78f, 0.42f);
+        float _haloScale = 1.9f;
+        readonly List<AudienceMemberActor> _haloActors = new List<AudienceMemberActor>(6);
+        readonly List<SpriteRenderer> _halos = new List<SpriteRenderer>(6);
+        static Sprite s_radial;
+
+        // 밝힌 관객의 명도(관객 셰이더 AudienceEngagement). 0 이면 평소 그대로.
+        static readonly int SpotlightUnlitId = Shader.PropertyToID("_SpotlightUnlit");
+        static readonly int SpotlightBrightenId = Shader.PropertyToID("_SpotlightBrighten");
+        float _fanUnlit, _fanBrighten;
+        readonly List<SpriteRenderer> _lifted = new List<SpriteRenderer>(12);
+        MaterialPropertyBlock _liftBlock;
+
+        float DimStrength => _dimStrength >= 0f ? _dimStrength : dimAlpha;
+
+        /// <summary>
+        /// 밝힌 관객을 더 밝게: unlit 만큼 어두운 무대 조명 대신 원래 색으로 그리고, brighten 만큼 노출을 올린다.
+        /// 딤이 켜진 동안 딤 위로 끌어올린 관객에게만 적용한다.
+        /// </summary>
+        public void SetFanLift(float unlit, float brighten)
+        {
+            _fanUnlit = Mathf.Clamp01(unlit);
+            _fanBrighten = Mathf.Clamp(brighten, 0f, 2f);
+            ApplyLift();
+        }
+
+        /// <summary>딤이 켜져 있는가(밝힌 카드 뒤 빛무리 판단용).</summary>
+        public bool IsWorldDimmed => _dimTarget > 0.01f;
+
+        /// <summary>
+        /// 리허설 화면 대비. 월드 딤·흐린 HUD 불투명도·밝힌 관객 뒤 빛무리.
+        /// 중요한 것만 밝고 나머지는 확실히 어둡게 보이도록 대본 에셋 값으로 맞춘다.
+        /// </summary>
+        public void SetContrast(float worldDim, float hudDim, Color halo, float haloScale)
+        {
+            _dimStrength = Mathf.Clamp01(worldDim);
+            _hudDimAlpha = Mathf.Clamp01(hudDim);
+            _haloColor = halo;
+            _haloScale = Mathf.Max(0.5f, haloScale);
+            if (_dimTarget > 0f) _dimTarget = DimStrength;
+        }
 
         void Awake()
         {
@@ -184,7 +232,7 @@ namespace ContextStage
                 HudSlot slot = _hud[i];
                 if (slot.Group == null) continue;
                 bool on = (lit & slot.Part) != 0;
-                slot.Target = on ? slot.Alpha : Mathf.Min(slot.Alpha, HudFocusDimAlpha);
+                slot.Target = on ? slot.Alpha : Mathf.Min(slot.Alpha, _hudDimAlpha);
                 slot.Group.ignoreParentGroups = on ? slot.IgnoreParent || UnderDimmedHud(slot.Group, lit) : slot.IgnoreParent;
                 _hud[i] = slot;
             }
@@ -424,6 +472,13 @@ namespace ContextStage
             }
         }
 
+        void OnEnable() => UnityEngine.Rendering.RenderPipelineManager.beginContextRendering += OnBeginRendering;
+        void OnDisable() => UnityEngine.Rendering.RenderPipelineManager.beginContextRendering -= OnBeginRendering;
+
+        // 관객 깊이 정렬(AudienceDepthSorting, LateUpdate 실행 순서 20000)이 매 프레임 순서를 다시 매긴다.
+        // 그리기 직전에 다시 딤 위로 띄워야 밝힌 관객이 실제로 밝게 보인다.
+        void OnBeginRendering(UnityEngine.Rendering.ScriptableRenderContext context, List<Camera> cameras) => KeepBoosted();
+
         void OnDestroy()
         {
             if (continueButton != null) continueButton.onClick.RemoveListener(RequestContinue);
@@ -454,6 +509,7 @@ namespace ContextStage
 
             KeepBoosted();
             FadeHud();
+            UpdateHalos();
 
             // 글로우가 대상을 따라다닌다 (관객은 반동·점프로 계속 움직인다)
             if (_glow != null)
@@ -465,7 +521,8 @@ namespace ContextStage
                     Vector3 p = _spotTarget.position;
                     _glow.transform.position = new Vector3(p.x, p.y - (_outfitFocus ? 0.80f : 0.35f), p.z);
                     float pulse = 1f + Mathf.Sin(Time.unscaledTime * glowPulseSpeed) * (_outfitFocus ? 0.04f : 0.12f);
-                    _glow.transform.localScale = Vector3.one * 2.2f * pulse;
+                    Vector2 ps = ParentScale();
+                    _glow.transform.localScale = new Vector3(2.2f * pulse / ps.x, 2.2f * pulse / ps.y, 1f);
                 }
             }
         }
@@ -515,17 +572,19 @@ namespace ContextStage
         }
 
         public void SetDim(bool on, bool outfitFocus = false) =>
-            _dimTarget = on ? (outfitFocus ? Mathf.Min(dimAlpha, 0.12f) : dimAlpha) : 0f;
+            _dimTarget = on ? (outfitFocus ? Mathf.Min(DimStrength, 0.12f) : DimStrength) : 0f;
 
         /// <summary>대상 관객을 강조한다. 옷차림 단계에서는 복장 위로 색을 덮지 않는 옅은 발밑 빛을 쓴다.</summary>
         public void Spotlight(AudienceMemberActor actor, bool outfitFocus = false)
         {
             RestoreBoosted();
+            _haloActors.Clear();
             _spotTarget = null;
             _outfitFocus = outfitFocus;
             if (actor == null) return;
 
             _spotTarget = actor.transform;
+            if (!outfitFocus) _haloActors.Add(actor);
             if (_glow != null)
             {
                 Color color = GlowColorFor(actor.Snapshot.Preference);
@@ -540,21 +599,27 @@ namespace ContextStage
             Boost(actor.transform);
         }
 
-        /// <summary>여러 관객을 한꺼번에 딤 위로 끌어올린다. 발밑 빛은 쓰지 않는다.</summary>
+        /// <summary>여러 관객을 한꺼번에 딤 위로 끌어올리고 뒤에 빛무리를 깐다. 성향 색 발밑 빛은 쓰지 않는다.</summary>
         public void SpotlightFans(IReadOnlyList<AudienceMemberActor> actors)
         {
             RestoreBoosted();
+            _haloActors.Clear();
             _spotTarget = null;
             _outfitFocus = false;
             if (actors == null) return;
             for (int i = 0; i < actors.Count; i++)
-                if (actors[i] != null) Boost(actors[i].transform);
+            {
+                if (actors[i] == null) continue;
+                Boost(actors[i].transform);
+                _haloActors.Add(actors[i]);
+            }
         }
 
         /// <summary>관객 액터가 아닌 대상(특별 관객)을 딤 위로 끌어올리고, 발밑에 성향 색 빛을 둔다.</summary>
         public void SpotlightRoot(Transform root, CrowdPreference glowColor)
         {
             RestoreBoosted();
+            _haloActors.Clear();
             _spotTarget = root;
             _outfitFocus = false;
             if (root == null) return;
@@ -569,6 +634,7 @@ namespace ContextStage
             {
                 _boosted.Add((sr, sr.sortingOrder));
                 sr.sortingOrder += BoostOffset;
+                if (sr.sharedMaterial != null && sr.sharedMaterial.HasProperty(SpotlightUnlitId)) _lifted.Add(sr);
             }
             foreach (var group in root.GetComponentsInChildren<UnityEngine.Rendering.SortingGroup>(true))
             {
@@ -702,6 +768,7 @@ namespace ContextStage
         // 특별 관객은 자리를 옮길 때 정렬 순서를 다시 정한다. 주인이 바꾼 값을 새 원래 값으로 삼아 다시 띄운다.
         void KeepBoosted()
         {
+            ApplyLift();
             for (int i = 0; i < _boosted.Count; i++)
             {
                 var (sr, order) = _boosted[i];
@@ -718,8 +785,32 @@ namespace ContextStage
             }
         }
 
+        // 관객 쪽 코드는 블록을 읽어 자기 값만 바꿔 쓰므로(Get→Set) 여기서 넣은 값이 유지된다. 매 프레임 다시 넣어 확실히 한다.
+        void ApplyLift()
+        {
+            float strength = DimStrength > 0f ? Mathf.Clamp01(_dimCurrent / DimStrength) : 0f;
+            SetLift(_fanUnlit * strength, _fanBrighten * strength);
+        }
+
+        void SetLift(float unlit, float brighten)
+        {
+            if (_lifted.Count == 0) return;
+            if (_liftBlock == null) _liftBlock = new MaterialPropertyBlock();
+            for (int i = _lifted.Count - 1; i >= 0; i--)
+            {
+                SpriteRenderer sr = _lifted[i];
+                if (sr == null) { _lifted.RemoveAt(i); continue; }
+                sr.GetPropertyBlock(_liftBlock);
+                _liftBlock.SetFloat(SpotlightUnlitId, unlit);
+                _liftBlock.SetFloat(SpotlightBrightenId, brighten);
+                sr.SetPropertyBlock(_liftBlock);
+            }
+        }
+
         void RestoreBoosted()
         {
+            SetLift(0f, 0f);
+            _lifted.Clear();
             for (int i = 0; i < _boosted.Count; i++)
                 if (_boosted[i].renderer != null)
                     _boosted[i].renderer.sortingOrder = _boosted[i].order;
@@ -728,6 +819,49 @@ namespace ContextStage
                 if (_boostedGroups[i].group != null)
                     _boostedGroups[i].group.sortingOrder = _boostedGroups[i].order;
             _boostedGroups.Clear();
+        }
+
+        // 밝힌 관객마다 몸통 뒤에 둥근 빛무리. 딤 바로 위·끌어올린 관객 아래라 '조명 받은 자리'처럼 보인다.
+        void UpdateHalos()
+        {
+            int used = 0;
+            float strength = DimStrength > 0f ? Mathf.Clamp01(_dimCurrent / DimStrength) : 0f;
+            Vector2 ps = ParentScale();
+            float sx = ps.x, sy = ps.y;
+            if (strength > 0.01f)
+            {
+                for (int i = 0; i < _haloActors.Count; i++)
+                {
+                    AudienceMemberActor actor = _haloActors[i];
+                    if (actor == null || !actor.isActiveAndEnabled) continue;
+                    SpriteRenderer body = actor.CharacterRenderer;
+                    if (body == null) continue;
+                    while (_halos.Count <= used) _halos.Add(CreateHalo());
+                    SpriteRenderer halo = _halos[used++];
+                    Bounds bounds = body.bounds;
+                    halo.transform.position = new Vector3(bounds.center.x, bounds.center.y, 0f);
+                    float diameter = bounds.size.y * _haloScale;
+                    halo.transform.localScale = new Vector3(diameter / sx, diameter / sy, 1f);
+                    Color color = _haloColor;
+                    color.a *= strength;
+                    halo.color = color;
+                    halo.enabled = true;
+                }
+            }
+            for (int i = used; i < _halos.Count; i++)
+                if (_halos[i] != null) _halos[i].enabled = false;
+        }
+
+        SpriteRenderer CreateHalo()
+        {
+            var go = new GameObject("TutorialFanHalo");
+            go.transform.SetParent(transform, false);
+            var halo = go.AddComponent<SpriteRenderer>();
+            if (s_radial == null) s_radial = CreateRadialSprite();
+            halo.sprite = s_radial;
+            halo.sortingOrder = DimOrder + 1;
+            halo.enabled = false;
+            return halo;
         }
 
         void EnsureDim()
@@ -761,8 +895,17 @@ namespace ContextStage
             float h = cam.orthographicSize * 2f * 1.2f; // 흔들림 여유
             float w = h * cam.aspect * 1.2f;
             Vector3 c = cam.transform.position;
+            Vector2 ps = ParentScale();
             _dim.transform.position = new Vector3(c.x, c.y, 0f);
-            _dim.transform.localScale = new Vector3(w, h, 1f);
+            _dim.transform.localScale = new Vector3(w / ps.x, h / ps.y, 1f);
+        }
+
+        // 딤·빛무리·글로우는 이 오브젝트(캔버스) 아래라 화면 크기에 따라 배율이 바뀐다
+        // (기준 1920×1080, 웹 기본 960×540이면 0.5). 월드 크기를 그대로 쓰려면 부모 배율로 나눈다.
+        Vector2 ParentScale()
+        {
+            Vector3 s = transform.lossyScale;
+            return new Vector2(Mathf.Abs(s.x) > 1e-5f ? s.x : 1f, Mathf.Abs(s.y) > 1e-5f ? s.y : 1f);
         }
 
         static Sprite CreateSolidSprite()

@@ -19,6 +19,8 @@ namespace ContextStage
     public sealed class StageBackgroundView : MonoBehaviour
     {
         internal const int AnonymousCrowdOrder = -1;
+        // Base 에서 떼어 낸 장비 레이어. 익명 관객(-1) 앞, 조명(1) 뒤.
+        internal const int BackgroundEquipmentOrder = AnonymousCrowdOrder + 1;
 
         static void PlaceBackdropBehindCrowd(SpriteRenderer backdrop)
         {
@@ -53,6 +55,7 @@ namespace ContextStage
         StageDefinition previewStage;
 
         readonly List<SpriteRenderer> _spawned = new List<SpriteRenderer>();
+        readonly List<Rect> _zoneBuffer = new List<Rect>();
         StageSet _activeSet;
 
         /// <summary>지금 켜진 씬 소품 세트 (없으면 null). 소품 애니메이션을 걸 때 여기서 Props 를 얻는다.</summary>
@@ -113,6 +116,7 @@ namespace ContextStage
                 }
                 if (defaultLightRenderer != null) defaultLightRenderer.enabled = _originalLightEnabled;
             }
+            if (decorativeCrowd != null) decorativeCrowd.SetKeepOutZones(null);
             _appliedStageId = null;
         }
 
@@ -133,6 +137,8 @@ namespace ContextStage
             if (usesSceneBackground) PlaceBackdropBehindCrowd(set.SceneBackground);
             if (baseRenderer != null)
                 baseRenderer.enabled = !usesSceneBackground && _originalBaseEnabled;
+            PlaceBackgroundEquipment(entry.backgroundEquipment,
+                usesSceneBackground ? set.SceneBackground : baseRenderer);
             if (set != null)
             {
                 if (baseRenderer != null && set.BaseBackgroundOverride != null) baseRenderer.sprite = set.BaseBackgroundOverride;
@@ -171,6 +177,33 @@ namespace ContextStage
             {
                 decorativeCrowd.ReplaceVariants(entry.decorativeCrowdVariants);
             }
+
+            if (decorativeCrowd != null)
+                decorativeCrowd.SetKeepOutZones(ToWorldZones(entry.decorativeCrowdKeepOut,
+                    usesSceneBackground ? set.SceneBackground : baseRenderer));
+        }
+
+        /// <summary>Base 그림의 픽셀 사각형(왼쪽 위 원점)을 그 배경 렌더러 기준 월드 사각형으로 바꾼다.</summary>
+        List<Rect> ToWorldZones(List<Rect> pixelRects, SpriteRenderer backdrop)
+        {
+            _zoneBuffer.Clear();
+            if (pixelRects == null || backdrop == null || backdrop.sprite == null) return _zoneBuffer;
+
+            Sprite sprite = backdrop.sprite;
+            float ppu = sprite.pixelsPerUnit;
+            Vector2 pivot = sprite.pivot;
+            float height = sprite.rect.height;
+            Transform t = backdrop.transform;
+            for (int i = 0; i < pixelRects.Count; i++)
+            {
+                Rect px = pixelRects[i];
+                Vector3 a = t.TransformPoint(new Vector3((px.xMin - pivot.x) / ppu, (height - px.yMax - pivot.y) / ppu, 0f));
+                Vector3 b = t.TransformPoint(new Vector3((px.xMax - pivot.x) / ppu, (height - px.yMin - pivot.y) / ppu, 0f));
+                _zoneBuffer.Add(Rect.MinMaxRect(
+                    Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y),
+                    Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y)));
+            }
+            return _zoneBuffer;
         }
 
         /// <summary>stageId 가 맞는 세트만 켜고 나머지는 끈다. null 이면 전부 끈다. 켠 세트를 돌려준다 (없으면 null).</summary>
@@ -189,6 +222,23 @@ namespace ContextStage
                 if (match) _activeSet = set;
             }
             return _activeSet;
+        }
+
+        /// <summary>
+        /// 장비 레이어는 Base 와 같은 1920×1080 이라 Base 렌더러의 자식으로 같은 자리·크기에 겹친다.
+        /// 관객 실루엣이 그 사이(-1)에 들어가 조명 장비·케이스 뒤에 서게 된다.
+        /// </summary>
+        void PlaceBackgroundEquipment(Sprite sprite, SpriteRenderer backdrop)
+        {
+            if (sprite == null || backdrop == null) return;
+
+            SpriteRenderer equipment = SpawnRenderer("BackgroundEquipment", backdrop.transform, sprite,
+                BackgroundEquipmentOrder);
+            equipment.sortingLayerID = backdrop.sortingLayerID;
+            equipment.transform.localPosition = Vector3.zero;
+            equipment.transform.localRotation = Quaternion.identity;
+            equipment.transform.localScale = Vector3.one;
+            equipment.color = backdrop.color;
         }
 
         void PlaceForeground(Sprite sprite, string name, bool left)
@@ -233,7 +283,10 @@ namespace ContextStage
         {
             for (int i = 0; i < _spawned.Count; i++)
             {
-                if (_spawned[i] != null) Destroy(_spawned[i].gameObject);
+                if (_spawned[i] == null) continue;
+                // Destroy 는 프레임 끝에 일어난다. 같은 프레임에 다른 스테이지를 그려도 겹치지 않게 먼저 끈다.
+                _spawned[i].gameObject.SetActive(false);
+                Destroy(_spawned[i].gameObject);
             }
             _spawned.Clear();
         }

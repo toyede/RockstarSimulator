@@ -31,3 +31,7 @@ MonoBehaviour:
   outlineThickness: 2
   reactionPreview: {fileID: 11400000, guid: b5d97ba07d737bc4cb74e1f248378870, type: 2}
   colorChip: {fileID: 21300000, guid: bff028420f951ec478e9e469a2ef0b65, type: 3}
+  calmMoodIcon: {fileID: 21300000, guid: dc2124ee85245f4499f41e76436b6d36, type: 3}
+  excitedMoodIcon: {fileID: 21300000, guid: 5edbb9fda3253b14dbdc552dd2e6a71f, type: 3}
+  inspectMoodIconHeight: 0.46
+  inspectMoodIconGap: 0.1

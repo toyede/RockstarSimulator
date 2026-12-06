@@ -32,6 +32,9 @@ namespace ContextStage
         int _lastDialogueIndex = -1;
         AudienceThoughtFocus _thoughtFocus;
         AudienceReactionPreview _reactionPreview;
+        SpriteRenderer _moodIcon;
+        float _moodIconShownAt;
+        static int _effectsLayer = -1;
 
         /// <summary>카드 호버 미리보기와 '알아낸 관객' 기록. 설정이 없으면 null.</summary>
         public AudienceReactionPreview ReactionPreview => _reactionPreview;
@@ -162,9 +165,9 @@ namespace ContextStage
             if (!_revealed && _hoverElapsed >= config.RevealDelay)
             {
                 _revealed = true;
-                // 물어봤다: 마우스를 올려 테두리를 드러낸 관객은 이번 공연 동안 '알아낸 관객'이다.
+                // 물어봤다: 마우스를 올려 테두리를 드러낸 관객은 이번 공연 동안 '알아낸 관객'이다. 처음이면 도장을 찍는다.
                 if (_reactionPreview != null)
-                    _reactionPreview.MarkKnown(_hoveredActor.BoundId);
+                    _reactionPreview.DiscoverByInspection(_hoveredActor.BoundId);
                 if (!_revealAllPreferences)
                 {
                     _hoveredActor.SetPreferenceReveal(
@@ -173,6 +176,7 @@ namespace ContextStage
                         config.OutlineThickness);
                 }
             }
+            if (_revealed) UpdateMoodIcon();
 
             if (_dialogueShown || _hoverElapsed < config.DialogueDelay) return;
 
@@ -233,8 +237,73 @@ namespace ContextStage
                 : EventSystem.current.IsPointerOverGameObject();
         }
 
+        // ---------------- 살펴본 관객의 기분 아이콘 ----------------
+
+        /// <summary>
+        /// 테두리가 드러난 동안 몸통 오른쪽 옆에 지금 기분(잔잔 ~ / 신남 🔥)을 띄운다.
+        /// 튜토리얼 몰입 상태 단계의 아이콘과 같은 자리·같은 그림이다. 기분이 바뀌면 바로 바뀐다.
+        /// </summary>
+        void UpdateMoodIcon()
+        {
+            AudienceMemberActor actor = _hoveredActor;
+            Sprite sprite = actor != null ? config.MoodIconFor(actor.Snapshot.Stage) : null;
+            if (sprite == null || sprite.bounds.size.y <= 0f)
+            {
+                HideMoodIcon();
+                return;
+            }
+
+            if (_moodIcon == null) _moodIcon = CreateMoodIcon();
+            if (_moodIcon.sprite != sprite || !_moodIcon.gameObject.activeSelf)
+            {
+                _moodIcon.sprite = sprite;
+                _moodIconShownAt = Time.unscaledTime;
+            }
+
+            SpriteRenderer body = actor.CharacterRenderer;
+            Bounds bounds = body != null ? body.bounds : new Bounds(actor.PreferenceHoverCenter, Vector3.one);
+            float height = config.InspectMoodIconHeight;
+            _moodIcon.transform.position = new Vector3(
+                bounds.max.x + config.InspectMoodIconGap + height * 0.5f, bounds.center.y, bounds.center.z);
+
+            // 튀어나왔다가(0.2초) 박자에 맞춰 살짝 뛴다
+            float since = Time.unscaledTime - _moodIconShownAt;
+            float pop = since < 0.12f
+                ? Mathf.Lerp(0.3f, 1.2f, since / 0.12f)
+                : Mathf.Lerp(1.2f, 1f, Mathf.Clamp01((since - 0.12f) / 0.1f));
+            float beat = 1f + 0.08f * (0.5f - 0.5f * Mathf.Cos(Time.unscaledTime * Mathf.PI * 2f / 1.1f));
+            float scale = height / sprite.bounds.size.y * pop * beat;
+            _moodIcon.transform.localScale = new Vector3(scale, scale, 1f);
+
+            // 속마음 집중 화면(Effects, 30999)과 튜토리얼 딤에 가려지지 않게 그 위에 둔다
+            if (_effectsLayer < 0) _effectsLayer = SortingLayer.NameToID("Effects");
+            _moodIcon.sortingLayerID = _effectsLayer;
+            _moodIcon.sortingOrder = AudienceThoughtFocus.ForegroundOrder + 4;
+            _moodIcon.gameObject.SetActive(true);
+        }
+
+        SpriteRenderer CreateMoodIcon()
+        {
+            var go = new GameObject("Inspect Mood Icon", typeof(SpriteRenderer));
+            go.transform.SetParent(transform, false);
+            var renderer = go.GetComponent<SpriteRenderer>();
+            Material unlit = AudienceReactionPopup.UnlitIconMaterial;
+            if (unlit != null) renderer.sharedMaterial = unlit;
+            go.SetActive(false);
+            return renderer;
+        }
+
+        void HideMoodIcon()
+        {
+            if (_moodIcon != null && _moodIcon.gameObject.activeSelf) _moodIcon.gameObject.SetActive(false);
+        }
+
+        /// <summary>[튜토리얼·검증용] 기분 아이콘이 지금 보이는가.</summary>
+        public bool IsMoodIconShowing => _moodIcon != null && _moodIcon.gameObject.activeSelf;
+
         void ClearHover()
         {
+            HideMoodIcon();
             _thoughtFocus?.End();
             if (_hoveredActor != null) _hoveredActor.SetInspectionHold(false);
             if (_hoveredActor != null && !_revealAllPreferences)

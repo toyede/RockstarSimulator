@@ -123,9 +123,20 @@ Tools/Art/Setup Decorative Crowd   →   Ctrl+S
 
 ### 정렬 주의
 
-현재 씬의 sortingOrder: `night_city_ground` = 0, `stage_lights` = 1, 관객 = 5부터, 밴드 = 45.
-장식 군중의 기본값은 **2**(+ `sortingOrderSpan` 3단계)라 배경 앞·관객 뒤에 선다.
-**0보다 낮게 두면 배경에 가려 아예 보이지 않는다.**
+장식 군중(Anonymous)은 **배경 소품 뒤**에 선다. 순서(Default 레이어):
+
+| Order | 그림 |
+|---|---|
+| −2 이하 | Base 배경(벽·바닥·하늘). `StageBackgroundView` 가 −2 이하로 내린다 |
+| −1 | 장식 군중 SortingGroup (`StageBackgroundView.AnonymousCrowdOrder`) |
+| 0 | 배경 장비 레이어(`backgroundEquipment`, Base 에서 떼어 낸 삼각대·횃불·앰프 등 투명 PNG) |
+| 1 | 조명 레이어 |
+| 5~ | 실제 관객 |
+| 44·46 | 밴드·전경 소품 |
+
+장비가 Base 에 그려진 채인 맵(분리 그림이 없는 맵)은 `StageVisualCatalog` 의 `decorativeCrowdKeepOut`
+(Base 그림 픽셀 좌표 사각형, 왼쪽 위가 0,0)에 걸치는 자리에 장식 군중을 세우지 않는다
+(`DecorativeCrowd.SetKeepOutZones`). 분리 그림이 오면 `backgroundEquipment` 를 넣고 keep-out 을 비운다.
 
 ### 확인
 

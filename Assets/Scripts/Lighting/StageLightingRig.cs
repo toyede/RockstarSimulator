@@ -100,7 +100,7 @@ namespace ContextStage
                     studio=Mathf.SmoothStep(0.2f,1,Mathf.Clamp01((showAge-(i==0?1:3)*profile.studioStepSeconds)/profile.studioStepSeconds));
                 Color beamColor = i % 2 == 0 ? a : b;
                 if (softenBeams) beamColor = Color.Lerp(beamColor, Color.white, OutfitBeamWhiteMix);
-                beam.SetVisual(beamColor,strength*(softenBeams?OutfitBeamOpacity:1f)*(dropPreview?Mathf.Lerp(0.35f,0.5f,charge):announce?0.75f:1)*synchronized*studio*(1+pulse*0.35f+opening*0.2f));
+                beam.SetVisual(beamColor,strength*(softenBeams?TutorialFlow.FocusLightOpacity:1f)*(dropPreview?Mathf.Lerp(0.35f,0.5f,charge):announce?0.75f:1)*synchronized*studio*(1+pulse*0.35f+opening*0.2f));
             }
             for(int i=0;i<lasers.Length;i++)
             {
@@ -143,6 +143,7 @@ namespace ContextStage
             {
                 Color wash=a;
                 wash.a=blackout || ended || fever?0:Mathf.Lerp(profile.washAlpha,profile.washPeakAlpha,Mathf.Clamp01(washPulse));
+                if(softenBeams)wash.a*=TutorialFlow.FocusLightOpacity;
                 audienceWash.color=wash;
             }
             if(audienceSweep!=null)

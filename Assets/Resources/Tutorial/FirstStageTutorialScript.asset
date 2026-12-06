@@ -65,5 +65,16 @@ MonoBehaviour:
   - open_mosh_pit
   - hands_up
   feverPlays: 3
+  inspectSeenSeconds: 2.2
   curtainFadeSeconds: 0.45
   showTimeHoldSeconds: 0.9
+  worldDimAlpha: 0.85
+  hudDimAlpha: 0.03
+  quietCardShade: 0.85
+  stageLightOpacity: 0.06
+  fanHighlight: {r: 1, g: 0.93, b: 0.78, a: 0.42}
+  fanHighlightScale: 1.9
+  fanUnlit: 1
+  fanBrighten: 0.2
+  cardBacklight: {r: 1, g: 0.86, b: 0.45, a: 0.5}
+  cardBacklightScale: 1.6

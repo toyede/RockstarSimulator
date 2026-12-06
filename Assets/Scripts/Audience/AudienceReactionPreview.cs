@@ -117,6 +117,19 @@ namespace ContextStage
         /// <summary>그 관객을 '알아낸 관객'으로 조용히 기록한다(도장 없이 표시만). 이미 알면 아무 일도 하지 않는다.</summary>
         public bool MarkKnown(AudienceId id) => id.IsValid && _known.Add(id);
 
+        /// <summary>
+        /// 관객을 살펴봐서(마우스 올리기·꾹 누르기) 처음 알아냈다. 카드 반응 때와 같은 '알아냄!' 도장을 찍되,
+        /// 반응을 받은 게 아니므로 '좋아함' 얼굴은 넣지 않는다. 처음 알아낸 관객이면 true.
+        /// </summary>
+        public bool DiscoverByInspection(AudienceId id)
+        {
+            if (!MarkKnown(id)) return false;
+            if (AugmentRuntime.Current.RevealAudiencePreferences || Mode == AudienceReactionPreviewMode.Off) return true;
+            PlayDiscovery(id, withFace: false);
+            EventBus.Raise(new AudiencePreferenceDiscovered(id, byInspection: true));
+            return true;
+        }
+
         public bool IsKnown(AudienceId id) =>
             _known.Contains(id) || AugmentRuntime.Current.RevealAudiencePreferences;
 
@@ -361,7 +374,7 @@ namespace ContextStage
 
         // ---------------- '알아냄' ----------------
 
-        void PlayDiscovery(AudienceId id)
+        void PlayDiscovery(AudienceId id, bool withFace = true)
         {
             if (_config == null || _presenter == null) return;
             if (!_presenter.TryGetActor(id, out AudienceMemberActor actor) || actor == null) return;
@@ -386,7 +399,8 @@ namespace ContextStage
             StopStamp(id);
             _markReveal[id] = 0f;
             _stampRoutines[id] = StartCoroutine(Stamp(
-                id, actor, index * _config.StampStagger, 1f + index * _config.StampPitchStep, index * StampBurstLift));
+                id, actor, index * _config.StampStagger, 1f + index * _config.StampPitchStep, index * StampBurstLift,
+                withFace));
             if (index == 0) TryShowFirstHint(actor);
         }
 
@@ -411,14 +425,14 @@ namespace ContextStage
 
         // 쾅 찍히고(1.6→1, 기울기·흔들림, 반짝이 터짐) → 안에 '좋아함' 얼굴이 튀어나오고 →
         // 줄어들며 몸통 가운데로 내려앉아 작은 표시가 된다.
-        IEnumerator Stamp(AudienceId id, AudienceMemberActor actor, float delay, float pitch, float lift)
+        IEnumerator Stamp(AudienceId id, AudienceMemberActor actor, float delay, float pitch, float lift, bool withFace)
         {
             if (delay > 0f) yield return new WaitForSecondsRealtime(delay);
             if (!IsAlive(actor, id)) { EndStamp(id); yield break; }
             StampView view = AcquireStamp(actor);
             if (view == null) { EndStamp(id); yield break; }
             _activeStamps[id] = view;
-            LayoutStamp(view, GameLanguage.Pick("알아냄!", "GOT IT!"));
+            LayoutStamp(view, GameLanguage.Pick("알아냄!", "GOT IT!"), withFace);
             PlayStampSound(pitch);
 
             float total = _config.StampSeconds;
@@ -518,20 +532,21 @@ namespace ContextStage
         }
 
         // 글자 | 얼굴 자리를 판 안에 나란히 놓는다. 크기는 도장 자체 단위이고, 월드 크기는 루트 배율로 맞춘다.
-        void LayoutStamp(StampView view, string text)
+        // 얼굴이 없으면(살펴봐서 알아냄) 글자만 판 가운데에 둔다.
+        void LayoutStamp(StampView view, string text, bool withFace)
         {
             view.Label.text = text;
             view.Label.color = _config.StampColor;
             Vector2 size = view.Label.GetPreferredValues(text);
             float pad = size.y * 0.35f;
             float face = size.y * 1.15f;
-            view.Width = size.x + face + pad * 3f;
+            view.Width = withFace ? size.x + face + pad * 3f : size.x + pad * 2f;
             view.Height = Mathf.Max(size.y, face) + pad * 2f;
             view.Plate.size = new Vector2(view.Width, view.Height);
             view.Label.rectTransform.sizeDelta = size;
-            view.Label.transform.localPosition = new Vector3(-(face + pad) * 0.5f, 0f, 0f);
+            view.Label.transform.localPosition = withFace ? new Vector3(-(face + pad) * 0.5f, 0f, 0f) : Vector3.zero;
 
-            Sprite like = _config.SpriteFor(1);
+            Sprite like = withFace ? _config.SpriteFor(1) : null;
             view.Face.sprite = like;
             float faceHeight = like != null ? like.bounds.size.y : 0f;
             view.FaceScale = Vector3.one * (faceHeight > 0f ? face / faceHeight : 1f);
@@ -547,6 +562,9 @@ namespace ContextStage
             // 머리 위 반응 숫자와 같은 Effects 레이어, 그보다 위. 튜토리얼 딤에 가려지지 않는 보상 순간이다.
             if (s_effectsLayer < 0) s_effectsLayer = SortingLayer.NameToID("Effects");
             int order = actor.SortingOrder + _config.SortingOrderOffset + 10;
+            // 살펴보는 관객이면 속마음 집중 화면(30999)이 곧 깔린다. 도장이 그 아래로 묻히지 않게 올린다.
+            if (_hoverController != null && _hoverController.RevealedActor == actor)
+                order = Mathf.Max(order, AudienceThoughtFocus.ForegroundOrder + 2);
             view.Plate.sortingLayerID = s_effectsLayer;
             view.Plate.sortingOrder = order;
             view.Label.sortingLayerID = s_effectsLayer;
