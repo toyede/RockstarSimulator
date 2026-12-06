@@ -22,6 +22,8 @@ namespace ContextStage
 
         public bool IsActive => _isActive;
         public float Remaining => Mathf.Max(0f, _remaining);
+        /// <summary>진행 중인 피버의 전체 시간(증강·앙코르 포함). 피버가 아니면 0.</summary>
+        public float ActiveDuration => _isActive ? Mathf.Max(0f, _activeDuration) : 0f;
         public ComboFeverConfig Config => config;
         public bool AutomaticTriggerEnabled => _automaticTriggerEnabled;
         /// <summary>튜토리얼이 잔여 시간을 멈춰 둔 상태. HUD는 이때 남은 초를 숨긴다.</summary>

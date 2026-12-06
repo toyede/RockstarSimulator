@@ -605,6 +605,7 @@ GameObject:
   - component: {fileID: 56732748}
   - component: {fileID: 56732750}
   - component: {fileID: 56732749}
+  - component: {fileID: 56732751}
   m_Layer: 5
   m_Name: GaugeBack
   m_TagString: Untagged
@@ -619,19 +620,19 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 56732747}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0, y: 0, z: -0.7071068, w: 0.7071068}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1439920627}
-  m_Father: {fileID: 116187249}
+  m_Father: {fileID: 317807458}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 1}
-  m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -41.006, y: -21}
-  m_SizeDelta: {x: 55.0262, y: 197.5153}
-  m_Pivot: {x: 1, y: 1}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 138, y: -80}
+  m_SizeDelta: {x: 64, y: 250}
+  m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &56732749
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -670,6 +671,22 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 56732747}
   m_CullTransparentMesh: 1
+--- !u!114 &56732751
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 56732747}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5319d796e82c3af4d979a74fe040afd1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ContextStage.FeverComboGaugeUI
+  fill: {fileID: 1439920628}
+  fillLerpSpeed: 14
+  feverPulsePeriod: 0.45
+  feverPulseMinAlpha: 0.7
 --- !u!1 &57017220
 GameObject:
   m_ObjectHideFlags: 0
@@ -783,7 +800,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -101.4094, y: -33.1403}
+  m_AnchoredPosition: {x: -38, y: -33.1403}
   m_SizeDelta: {x: 183.7649, y: 215.6675}
   m_Pivot: {x: 1, y: 1}
 --- !u!114 &60982849
@@ -1119,7 +1136,6 @@ RectTransform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 60982848}
-  - {fileID: 56732748}
   m_Father: {fileID: 2095474761}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 1}
@@ -1140,7 +1156,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ContextStage.ScoreRankUI
   rankImage: {fileID: 60982849}
-  gaugeFill: {fileID: 1439920628}
+  gaugeFill: {fileID: 0}
   rankTiers:
   - label: F
     minRatio: 0
@@ -2045,10 +2061,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 712134194}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 0, y: 0}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0, y: 0}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 288, y: -28}
+  m_SizeDelta: {x: 72, y: 56}
   m_Pivot: {x: 0, y: 0.5}
 --- !u!114 &196548575
 MonoBehaviour:
@@ -3103,11 +3119,12 @@ RectTransform:
   - {fileID: 1386152751}
   - {fileID: 1877605229}
   - {fileID: 712134194}
+  - {fileID: 56732748}
   m_Father: {fileID: 2095474761}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -343, y: -150}
+  m_AnchoredPosition: {x: -280, y: -150}
   m_SizeDelta: {x: 250, y: 130}
   m_Pivot: {x: 1, y: 1}
 --- !u!114 &317807459
@@ -12402,7 +12419,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &712134194
 RectTransform:
   m_ObjectHideFlags: 0
@@ -26614,10 +26631,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 712134194}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 0, y: 0}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0, y: 0}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 56, y: -28}
+  m_SizeDelta: {x: 216, y: 56}
   m_Pivot: {x: 0, y: 0.5}
 --- !u!114 &1143272017
 MonoBehaviour:
