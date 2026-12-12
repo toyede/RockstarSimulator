@@ -207,8 +207,13 @@ namespace ContextStage
         Action _exitCompleted;
 
         public AudienceId BoundId => _boundId;
+        internal bool DepartureWarningVisible => !_exiting && warningRoot != null && warningRoot.activeSelf;
         public AudienceSnapshot Snapshot => _snapshot;
         public bool IsBound => _boundId.IsValid;
+        internal void PlayFlagCheer()
+        {
+            if (IsBound && !_exiting) _reactionJumpRemaining = loveItJumpDuration;
+        }
 
         /// <summary>캐릭터 본체 렌더러. 정전 실루엣 등 연출이 색을 덮어쓸 때 쓴다 (되돌리는 것은 연출 담당 책임).</summary>
         public SpriteRenderer CharacterRenderer => characterRenderer;
@@ -265,8 +270,10 @@ namespace ContextStage
             }
         }
 
-        public void SetWalkArea(Rect area, int slot = 0)
+        Rect _stageFloor;
+        public void SetWalkArea(Rect area, int slot = 0, Rect stageFloor = default)
         {
+            _stageFloor = stageFloor;
             _floorSlot = Mathf.Max(0, slot);
             _walkArea = area;
             _hasWalkArea = area.width > 0f && area.height > 0f;
@@ -280,8 +287,19 @@ namespace ContextStage
             float side = (id & 1) == 0 ? -1f : 1f;
             int slot = (id / 2) % 10;
             float half = _walkArea.width * .5f;
-            float x = _walkArea.center.x + side * half * Mathf.Lerp(.58f, .92f, (slot % 5) / 4f);
-            float y = Mathf.Lerp(_walkArea.yMin, _walkArea.yMax, slot < 5 ? .25f : .75f);
+            // Keep the middle open for engaged fans, but stagger quiet neighbours across
+            // both rows instead of squeezing five bodies into one narrow strip by the wall.
+            float lane = (slot % 5) / 4f;
+            float depth = slot < 5 ? .25f : .75f;
+            float inner = .58f;
+            if (_stageFloor.width > 0)
+            {
+                inner = .28f;
+                depth = (slot & 1) == 0 ? .19f : .83f;
+                if (slot >= 5) lane += .065f;
+            }
+            float x = _walkArea.center.x + side * half * Mathf.Lerp(inner, .94f, lane);
+            float y = Mathf.Lerp(_walkArea.yMin, _walkArea.yMax, depth);
             return new Vector3(x, y, _restLayoutPosition.z);
         }
 
@@ -384,6 +402,7 @@ namespace ContextStage
             _depthLayout = null;
             _hasStableDepthOrder = false;
             _hasWalkArea = false;
+            _stageFloor = default;
             _walkExitDuration = 0f;
             _inspectionHold = false;
             _wanderOffset = _wanderTarget = Vector2.zero;
@@ -445,6 +464,7 @@ namespace ContextStage
                 throw new ArgumentException("Audience snapshot requires a valid id.", nameof(snapshot));
 
             _boundId = snapshot.Id;
+            _nextSigh = 0f;
             AudienceDepthSorting.Register(this, characterRenderer, snapshot.Id.Value,
                 () => GroundSortY, ApplyDepthOrder);
             _inspectionHold = false;
@@ -532,12 +552,30 @@ namespace ContextStage
             ApplyTransform();
         }
 
+        float _nextSigh;
+        void RefreshDispleasure(int value)
+        {
+            if (value >= 0)
+            {
+                reactionVFX.ClearBored();
+                _shakeRemaining = 0;
+                return;
+            }
+            // Use the head shake for the negative response; avoid stacking two clouds.
+            if (_moodShiftVFX != null && _moodShiftVFX.IsPlaying && !_moodShiftVFX.LastWasHeatUp)
+                _moodShiftVFX.ResetVisual();
+            if (Time.time < _nextSigh) return;
+            reactionVFX.PlayBored();
+            _nextSigh = Time.time + .65f;
+        }
+
         public void PlayReaction(int reactionValue, float engagementDelta)
         {
             if (_exiting || !enabled || reactionPopup == null) return;
             if (reactionValue != 0)
                 _reactionPulseRemaining = reactionPulseDuration;
 
+            RefreshDispleasure(reactionValue);
             if (reactionPopup.IsStrongPositive(reactionValue))
             {
                 _reactionJumpRemaining = loveItJumpDuration;
@@ -547,10 +585,7 @@ namespace ContextStage
             {
                 reactionVFX.PlayInterested();
             }
-            else if (reactionPopup.IsStrongNegative(reactionValue))
-            {
-                reactionVFX.PlayBored();
-            }
+
 
             reactionPopup.Show(
                 reactionValue,
@@ -585,6 +620,7 @@ namespace ContextStage
             if (reactionValue != 0)
                 _reactionPulseRemaining = reactionPulseDuration;
 
+            RefreshDispleasure(reactionValue);
             if (reactionValue > 0 && tier == AudienceReactionTier.Best)
             {
                 _reactionJumpRemaining = loveItJumpDuration;
@@ -596,7 +632,6 @@ namespace ContextStage
             }
             else if (reactionValue < 0)
             {
-                reactionVFX.PlayBored();
                 _shakeIsWorst = tier == AudienceReactionTier.Worst;
                 _shakeDuration = _shakeIsWorst ? worstShakeDuration : headShakeDuration;
                 _shakeRemaining = _shakeDuration;
@@ -618,6 +653,7 @@ namespace ContextStage
 
             _reactionPulseRemaining = reactionPulseDuration;
             reactionVFX.PlayFeverBurst();
+            RefreshDispleasure(0);
             reactionPopup.ShowFever(
                 score,
                 characterRenderer.sortingOrder + 30);
@@ -645,6 +681,8 @@ namespace ContextStage
                     _walkExitTarget.x = transform.parent != null ? transform.parent.InverseTransformPoint(edge).x : edge.x;
                 }
                 else _walkExitTarget.x += side * 12f;
+                if (_stageFloor.width > 0f)
+                    _walkExitTarget.x = side < 0f ? _walkArea.xMin : _walkArea.xMax;
                 _walkExitDuration = Mathf.Max(.5f, Mathf.Abs(_walkExitTarget.x - _walkExitStart.x) / lostInterestWalkSpeed);
                 _snapshot = new AudienceSnapshot(_snapshot.Id, _snapshot.Preference, 0,
                     AudienceEngagementStage.Calm, _snapshot.JoinedAt);
@@ -718,6 +756,12 @@ namespace ContextStage
             if (GameManager.HasInstance &&
                 (GameManager.Instance.State == GameState.Paused || GameManager.Instance.State == GameState.GameOver)) return;
 
+            if (DepartureWarningVisible)
+            {
+                float urgency = 1f - Mathf.Clamp01(_snapshot.Engagement / _warningUpperBound);
+                float pulse = .5f + .5f * Mathf.Sin(Time.time * 9f);
+                warningFillRenderer.color = Color.Lerp(warningFillColor, new Color32(255, 222, 147, 255), urgency * pulse);
+            }
             float deltaTime = Time.deltaTime;
             _saturation = Mathf.MoveTowards(_saturation, PresentationSaturation(_snapshot.Stage), deltaTime * 2f);
             _cardMotionRemaining = Mathf.Max(0f, _cardMotionRemaining - deltaTime);
@@ -777,9 +821,9 @@ namespace ContextStage
                 _exitElapsed += deltaTime;
                 if (_exitStyle == AudienceExitStyle.LostInterest)
                 {
-                    _visibility = 1f;
-                    ApplyTransform();
                     float progress = Mathf.Clamp01(_exitElapsed / _walkExitDuration);
+                    _visibility = _stageFloor.width > 0f ? Mathf.Clamp01((1f - progress) * 4f) : 1f;
+                    ApplyTransform();
                     transform.localPosition = Vector3.Lerp(_walkExitStart, _walkExitTarget, progress);
                     characterRenderer.flipX = FlipToFace(_walkExitTarget.x - _walkExitStart.x);
                     if (progress < 1f) return;
@@ -1164,6 +1208,16 @@ namespace ContextStage
             Vector3 oldFoot = new Vector3(0, bottom * _currentLayoutScale * visualScaleMultiplier, 0);
             Vector3 newFoot = transform.localRotation * new Vector3(0, bottom * transform.localScale.y, 0);
             transform.localPosition += oldFoot - newFoot;
+            if (_stageFloor.width > 0f && characterRenderer.sprite != null)
+            {
+                // Keep the landing point on the floor, without pinning airborne reactions to the ground.
+                Vector3 at = transform.localPosition;
+                float foot = at.y + newFoot.y - Mathf.Max(0, reactionJump + bob);
+                at.y += Mathf.Clamp(foot, _stageFloor.yMin + .04f, _stageFloor.yMax - .12f) - foot;
+                float side = characterRenderer.sprite.bounds.extents.x * transform.localScale.x;
+                at.x = Mathf.Clamp(at.x, _stageFloor.xMin + side, _stageFloor.xMax - side);
+                transform.localPosition = at;
+            }
             warningRoot.transform.rotation = Quaternion.identity;
             reactionPopup.transform.rotation = Quaternion.identity;
 

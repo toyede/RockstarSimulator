@@ -81,8 +81,48 @@ namespace ContextStage
         {
             if (e.Current == GameState.Ready)
                 StartRun();
-            else if (e.Previous == GameState.Ready && e.Current == GameState.Playing && _hand.Count == 0)
-                StartRun();
+            else if (e.Previous == GameState.Ready && e.Current == GameState.Playing)
+            {
+                if (_hand.Count == 0) StartRun();
+                if (ProtectOpeningHand(true)) RaiseHandChanged();
+            }
+        }
+
+        // Only the alley's live deck. Never invent a score, insert a card, or edit scripted hands.
+        bool ProtectOpeningHand(bool opening)
+        {
+            if (_deck == null || _hand.Count == 0 || TutorialFlow.IsRunning ||
+                StageRuntimeDirector.CurrentStage?.StageId != "stage_01") return false;
+            int swap = -1;
+            bool hasMusic = false;
+            for (int i = 0; i < _hand.Count; i++)
+            {
+                CardDefinition card = _hand[i];
+                if (card == null || card.IsEncoreFever) continue;
+                if (card.Role != CardRole.Utility)
+                {
+                    if (!opening || PositiveStart(card)) return false;
+                    hasMusic = true;
+                }
+                if (swap < 0 || card.Role == CardRole.Utility) swap = i;
+            }
+            if (swap < 0) return false;
+            var held = _hand[swap];
+            if (!(opening && _deck.TryExchange(ref held, PositiveStart)) &&
+                (hasMusic || !_deck.TryExchange(ref held, c => c != null && c.Role == CardRole.Normal)))
+                return false;
+            _hand[swap] = held;
+            return true;
+        }
+
+        bool PositiveStart(CardDefinition card)
+        {
+            if (!AudienceRosterSystem.HasInstance || card == null || card.Role != CardRole.Normal) return false;
+            int sum = 0;
+            var fans = AudienceRosterSystem.Instance.Members;
+            for (int i = 0; i < fans.Count; i++)
+                if (TryPreviewAudienceReaction(card, fans[i], out var preview)) sum += preview.Value;
+            return sum > 0;
         }
 
         /// <summary>새 공연용 현재 덱과 대기 덱을 만들고 기본 손패를 준비한다.</summary>
@@ -225,6 +265,7 @@ namespace ContextStage
                 int gainedScore = 0;
                 int positiveReactionCount = 0;
                 int reactionAudienceCount = 0;
+                int upgradeReaction = 0;
                 bool isSpecialHit = false;
                 int specialBonusScore = 0;
                 bool isFeverActive =
@@ -289,7 +330,8 @@ namespace ContextStage
                         cardUpgrade.AudienceReactionBonus,
                         out gainedScore,
                         out positiveReactionCount,
-                        out reactionAudienceCount))
+                        out reactionAudienceCount,
+                        out upgradeReaction))
                 {
                     return false;
                 }
@@ -375,6 +417,9 @@ namespace ContextStage
                     HypeMultiplier = combo.Multiplier,
                     CrowdMultiplier = 1f,
                     GainedScore = finalScore,
+                    UpgradeScoreDelta = isFeverActive || isSpecialHit || upgradeReaction == 0 ? 0 :
+                        comboScore - (card.Role == CardRole.Utility ? 0 :
+                            Mathf.RoundToInt((rawScore - upgradeReaction) * combo.Multiplier)),
                     HypeDelta = 0f,
                     IsSpecialHit = isSpecialHit,
                     RawAudienceScore = gainedScore,
@@ -392,6 +437,7 @@ namespace ContextStage
                     card,
                     handCountBeforeUse,
                     cardUpgrade.ExtraCardsAfterUse);
+                ProtectOpeningHand(false);
                 RaiseHandChanged();
                 return true;
             }
@@ -407,8 +453,10 @@ namespace ContextStage
             int audienceReactionBonus,
             out int gainedScore,
             out int positiveReactionCount,
-            out int audienceCount)
+            out int audienceCount,
+            out int upgradeReaction)
         {
+            upgradeReaction = 0;
             _audienceReactions.Clear();
             IReadOnlyList<AudienceSnapshot> members = audienceRoster.Members;
             gainedScore = 0;
@@ -423,6 +471,9 @@ namespace ContextStage
                     members[i],
                     audienceReactionBonus);
                 _audienceReactions.Add(reaction);
+                // Replay only the pure lookup on the same snapshot: flooring can mask part of the boost.
+                if (audienceReactionBonus != 0)
+                    upgradeReaction += reaction.Value - ResolveAudienceReaction(card, profile, members[i], 0).Value;
                 gainedScore += reaction.Value;
                 if (reaction.Value > 0) positiveReactionCount++;
             }

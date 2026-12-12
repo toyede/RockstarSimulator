@@ -17,6 +17,7 @@ namespace ContextStage
     /// <summary>결과창이 표시할 내용 전부. 기사 선택(ResultHeadlineSelector)이 만들고 결과 화면(ResultNewspaperView)은 표시만 한다.</summary>
     public sealed class ResultPresentation
     {
+        public PerformanceReport report;
         public ResultNewspaperCatalog.Skin skin;
         public string mastheadInfo;     // 공연장 · 스테이지 번호
         public string headline;
@@ -74,6 +75,7 @@ namespace ContextStage
 
             var p = new ResultPresentation
             {
+                report = result.report,
                 skin = catalog != null ? catalog.ResolveSkin(result.stageId) : null,
                 mastheadInfo = stage != null ? $"{stage.DisplayName}\nSTAGE {stageNumber}" : $"STAGE {stageNumber}",
                 success = success,

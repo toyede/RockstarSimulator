@@ -21,6 +21,7 @@ namespace ContextStage
         int _cards;
         bool _missed;
 
+        protected override MissionGoal Goal => new(_cards, minimumCards, _missed);
         protected override string Instruction =>
             $"관객을 기억해 공연 카드 {minimumCards}장 이상을 Miss 없이 내세요. 드로우·리롤 등은 판정에서 제외돼요.";
         protected override string ProgressText => $"공연 {_cards}/{minimumCards}장 · {(_missed ? "Miss 발생" : "Miss 0")}";

@@ -22,7 +22,8 @@ namespace ContextStage
         [SerializeField, Min(1f), Tooltip("판정 창(초)")] protected float window = 8f;
         [SerializeField, Tooltip("특별 관객 요청이 진행 중이면 그 요청이 끝날 때까지 미룬다")] protected bool waitForSpecialRequest = true;
         [SerializeField, Min(0f), Tooltip("시작 직후 큐시트를 읽는 동안 제한시간을 멈추는 시간(초). 카드 판정은 그대로 받는다")]
-        protected float readHoldSeconds = 2f;
+        protected float readHoldSeconds = DefaultReadSeconds;
+        internal const float DefaultReadSeconds = 2.5f;
         [SerializeField, Min(0f), Tooltip("피버 진입 직후 이 시간(공연 경과 초) 동안은 새 이벤트 시작을 미룬다")]
         protected float deferAfterFeverStart = 2f;
 
@@ -32,6 +33,7 @@ namespace ContextStage
 
         static readonly List<StageEventRule> s_activeRules = new List<StageEventRule>();
         static StageEventRule s_running;
+        internal static StageEventRule Running => s_running;
 
         float _remaining;
         float _readHoldRemaining;
@@ -58,13 +60,8 @@ namespace ContextStage
         /// <summary>알림에 보여줄 지시문 (시작 시점 값).</summary>
         protected abstract string Instruction { get; }
 
-        /// <summary>
-        /// 시작 직후 읽기 시간 동안 제한시간을 멈출지. 버티기형(시간이 지날수록 불리한 이벤트)은 false 로 둔다 —
-        /// 멈추면 불리한 구간만 길어진다.
-        /// </summary>
-        protected virtual bool PauseTimerWhileReading => true;
-
         /// <summary>진행도 문구 (매 프레임). 없으면 빈 문자열.</summary>
+        protected virtual MissionGoal Goal => default;
         protected virtual string ProgressText => "";
 
         // ---------------- 룰 수명 ----------------
@@ -104,14 +101,17 @@ namespace ContextStage
             if (!IsActive || !GameManager.HasInstance || !GameManager.Instance.IsPlaying) return;
             if (PerfectClearFinishDirector.IsHolding) return; // 완벽주의 마무리 연출 중에는 진행을 멈춘다
 
+            if (SpecialAudienceManager.HasInstance && SpecialAudienceManager.Instance.BossHold) return;
             if (IsEventActive)
             {
                 float dt = Time.deltaTime;
                 // 큐시트를 처음 읽는 동안은 제한시간만 멈춘다 (판정·틱은 그대로)
-                if (_readHoldRemaining > 0f) _readHoldRemaining = Mathf.Max(0f, _readHoldRemaining - dt);
-                else _remaining = Mathf.Max(0f, _remaining - dt);
+                float reading = Mathf.Min(dt, _readHoldRemaining);
+                _readHoldRemaining -= reading;
+                _remaining = Mathf.Max(0f, _remaining - (dt - reading));
                 OnEventTick(dt);
-                EventBus.Raise(new StageEventProgress(RuleId, _remaining, window, ProgressText));
+                if (!IsEventActive) return;
+                EventBus.Raise(new StageEventProgress(RuleId, _remaining, window, ProgressText, Goal));
 
                 if (CheckSuccess()) Resolve(true);
                 else if (_remaining <= 0f) Resolve(OnWindowExpired());
@@ -154,13 +154,13 @@ namespace ContextStage
         {
             s_running = this;
             _remaining = window;
-            _readHoldRemaining = PauseTimerWhileReading
-                ? Mathf.Max(readHoldSeconds, eventsResolved == 0 ? 3f : 2f) + MissionCueSheetView.DockSeconds
-                : 0f;
+            _readHoldRemaining = readHoldSeconds;
             OnEventBegin();
             Debug.Log($"[StageEvent] 시작: {title} ({RuleId}) · {window:0}s · {Instruction}", this);
-            EventBus.Raise(new StageEventStarted(RuleId, title, Instruction, window));
+            EventBus.Raise(new StageEventStarted(RuleId, title, Instruction, window, Goal));
         }
+
+        readonly List<AudienceSnapshot> _beforeReward = new();
 
         void Resolve(bool success)
         {
@@ -168,16 +168,32 @@ namespace ContextStage
             s_running = null;
             eventsResolved++;
             if (success) eventsSucceeded++;
+            // Snapshot BEFORE rules clear their targets. Report only changes actually applied
+            // (e.g. a full house or a disabled engagement pulse gives no additional reward).
+            MissionGoal goal = Goal;
+            var roster = Context.AudienceRoster;
+            _beforeReward.Clear();
+            if (roster != null)
+                for (int i = 0; i < roster.Count; ++i) _beforeReward.Add(roster.Members[i]);
+            int before = GameManager.HasInstance ? GameManager.Instance.Score : 0;
             string result = OnEventEnd(success);
+            int points = GameManager.HasInstance ? GameManager.Instance.Score - before : 0;
+            int fans = roster != null ? roster.Count - _beforeReward.Count : 0;
+            int boosted = 0;
+            if (roster != null)
+                foreach (var old in _beforeReward)
+                    if (roster.TryGet(old.Id, out var current) && current.Engagement > old.Engagement) boosted++;
+            _beforeReward.Clear();
             Debug.Log($"[StageEvent] {(success ? "성공" : "실패")}: {title} · {result}", this);
-            EventBus.Raise(new StageEventResolved(RuleId, title, success, result));
+            EventBus.Raise(new StageEventResolved(RuleId, title, success, result, points, fans, boosted, goal));
         }
 
         /// <summary>룰 해제·공연 종료로 조용히 끝낸다 (결과 이벤트 없음).</summary>
-        void Cancel()
+        protected void Cancel()
         {
             if (s_running == this) s_running = null;
             OnEventCancel();
+            EventBus.Raise(new MissionCancelled(RuleId));
         }
 
         // ---------------- 하위 클래스 훅 ----------------

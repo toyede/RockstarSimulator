@@ -247,7 +247,14 @@ namespace ContextStage
             if (valueText != null) valueText.color = Color.Lerp(_urgentTextColor, warning, pulse * 0.85f);
         }
 
-        void OnTimeChanged(PerformanceTimeChanged e) => Refresh(e.Elapsed, e.Duration, e.Normalized);
+        void OnTimeChanged(PerformanceTimeChanged e)
+        {
+            int prior = Mathf.CeilToInt(_remaining);
+            Refresh(e.Elapsed, e.Duration, e.Normalized);
+            int current = Mathf.CeilToInt(_remaining);
+            if (current > 0 && current <= 10 && current < prior && GameManager.HasInstance && GameManager.Instance.IsPlaying)
+                ShowAudio.Tick(current);
+        }
 
         void Refresh(float elapsed, float duration, float normalized)
         {

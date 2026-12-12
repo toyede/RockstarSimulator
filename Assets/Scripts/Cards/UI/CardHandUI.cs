@@ -90,6 +90,13 @@ namespace ContextStage
 
         void OnEnable()
         {
+            // Reserve the same space before and during a mission so a hovered card never moves.
+            if (transform is RectTransform hand && hand.anchorMin.y == 0 && hand.pivot.y == 0)
+            {
+                float clearance = MissionCueSheetLayout.Position.y + MissionCueSheetLayout.Size.y + 8f;
+                if (hand.anchoredPosition.y < clearance)
+                    hand.anchoredPosition = new Vector2(hand.anchoredPosition.x, clearance);
+            }
             _timerUI = FindFirstObjectByType<PerformanceTimerUI>();
             EventBus.Subscribe<GameStateChanged>(OnVisualStateChanged);
             EventBus.Subscribe<HandChanged>(OnHandChanged);
@@ -130,10 +137,17 @@ namespace ContextStage
             ResetHandSpacing();
         }
 
+        bool _missionVisible;
+        internal void SetMissionVisible(bool visible)
+        {
+            _missionVisible = visible;
+            RefreshBasicHint();
+        }
+
         void RefreshBasicHint()
         {
             // 튜토리얼은 시연으로 보여 주므로 기본 조작 문구를 겹쳐 띄우지 않는다.
-            if (hintText != null) hintText.enabled = !TutorialFlow.IsRunning;
+            if (hintText != null) hintText.enabled = !_missionVisible && !TutorialFlow.IsRunning;
         }
 
         void OnHandChanged(HandChanged _)

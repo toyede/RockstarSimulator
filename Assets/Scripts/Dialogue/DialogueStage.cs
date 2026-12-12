@@ -27,6 +27,9 @@ namespace ContextStage
         float smokeTime;
         Vector2 origin;
         int slot;
+        string previousEmote;
+        string previousSpeaker;
+        Vector2 anchor;
 
         sealed class Bubble
         {
@@ -96,6 +99,7 @@ namespace ContextStage
         public void Clear()
         {
             Leave();
+            previousEmote = previousSpeaker = null;
             smoking = false;
             smokeTime = 0;
             foreach (var puff in smoke) puff.enabled = false;
@@ -127,8 +131,20 @@ namespace ContextStage
                 scale = rt.localScale;
                 position = rt.anchoredPosition;
                 rotation = rt.localRotation;
-                float h = rt.rect.height;
-                origin = (Vector2)rt.localPosition + new Vector2(isLeft ? .26f : -.29f, .39f) * h;
+                // Anchor to the visible image, not the padded full-height UI rectangle.
+                float ratio = actor.sprite.rect.width / actor.sprite.rect.height;
+                float h = Mathf.Min(rt.rect.height, rt.rect.width / ratio);
+                Vector2 point = line.speakerId switch
+                {
+                    "raccoon" => new Vector2(.213f, .36f),
+                    "hedgehog" => new Vector2(-.201f, .366f),
+                    "skunk" => new Vector2(-.253f, .35f),
+                    _ => new Vector2(-.24f, .36f)
+                };
+                if (beat.Emote == "Sweat") point.y -= .039f;
+                if (beat.Face == "Raccoon_Startled" || beat.Face == "Skunk_Rage") point.y += .021f;
+                anchor = rt.rect.center + point * h;
+                origin = ActorAnchor();
             }
             else origin = Midpoint();
             if (prop.Length > 0)
@@ -136,7 +152,16 @@ namespace ContextStage
                 insert.sprite = Art.Insert(prop);
                 if (prop == "tv") PlayStatic();
             }
-            var clip = Art.Animation(beat.Emote);
+            // On a rapid advance, a fading mark must never point at the next speaker.
+            bool repeated = previousSpeaker == line.speakerId && previousEmote == beat.Emote;
+            previousEmote = beat.Emote;
+            previousSpeaker = line.speakerId;
+            foreach (var old in bubbles)
+            {
+                old.Clip = null;
+                old.Image.enabled = false;
+            }
+            var clip = repeated ? null : Art.Animation(beat.Emote);
             if (clip != null && actor != null)
             {
                 Bubble b = bubbles[slot];
@@ -146,9 +171,9 @@ namespace ContextStage
                 b.Clip = clip;
                 b.Image.rectTransform.localScale = new Vector3(!isLeft && beat.Emote == "Attention" ? -1 : 1, 1, 1);
                 b.Image.sprite = clip.At(0);
-                Place(b.Image, origin, 144);
+                Place(b.Image, origin, 120);
             }
-            var particle = Art.Get(beat.Burst);
+            var particle = repeated && beat.Emote.Length > 0 ? null : Art.Get(beat.Burst);
             foreach (var image in motes) image.sprite = particle;
             Tick(0);
         }
@@ -162,10 +187,20 @@ namespace ContextStage
         internal static float Opacity(float elapsed, float fadeAt) =>
             1f - Mathf.SmoothStep(0, 1, (elapsed - fadeAt) / Fade);
 
+        Vector2 ActorAnchor()
+        {
+            var rt = actor.rectTransform;
+            return rt.localPosition + rt.localRotation * Vector3.Scale(anchor, rt.localScale);
+        }
+
         public void Tick(float dt)
         {
             age += dt;
-            if (actor != null && age - dt <= .32f) MovePortrait();
+            if (actor != null && age - dt <= .32f)
+            {
+                MovePortrait();
+                origin = ActorAnchor();
+            }
             foreach (var b in bubbles)
             {
                 if (b.Clip == null) continue;
@@ -178,7 +213,7 @@ namespace ContextStage
                     continue;
                 }
                 b.Image.sprite = b.Clip.At(b.Time);
-                b.Image.color = new Color(1, 1, 1, a);
+                Place(b.Image, origin, 120, a);
             }
             if (!string.IsNullOrEmpty(prop)) AnimateInsert();
             if (motes[0].sprite != null && prop != null && age - dt <= .7f) Burst();

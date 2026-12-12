@@ -18,6 +18,7 @@ namespace ContextStage
         System.Random _random;
         BossBattleRule _boss;
 
+        protected override MissionGoal Goal => new(0, 1, preference: _preference);
         protected override string Instruction => $"스탠딩석의 팬이 {PreferenceLabel(_preference)}을(를) 외칩니다! 그 성향 카드로 좋은 반응을!";
 
         protected override void OnEventRuleActivate(StageRuleContext context)

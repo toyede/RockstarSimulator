@@ -37,19 +37,28 @@ namespace ContextStage
         static readonly Color32 Success = new Color32(111, 209, 164, 255);
         static readonly Color32[] Accents =
         {
-            new Color32(86, 220, 229, 255), new Color32(201, 160, 255, 255),
-            new Color32(255, 120, 130, 255), Gold,
+            new Color32(49, 223, 234, 255), new Color32(100, 49, 234, 255),
+            new Color32(240, 31, 31, 255), Gold,
         };
 
         readonly List<ChipView> _chips = new List<ChipView>(6);
         readonly List<RectTransform> _markers = new List<RectTransform>(8);
         readonly List<RectTransform> _targets = new List<RectTransform>(8);
         MissionCueSheetView _cue;
-        RectTransform _strip, _row;
-        TMP_Text _heading, _note;
+        RectTransform _strip;
+        TMP_Text _heading;
         TMP_FontAsset _font;
-        bool _hasContent;
-        bool _visible;
+        bool _hasContent, _visible;
+        string _action;
+        public void SetHint(string hint, bool cycling = false)
+        {
+            _heading.text = hint ?? _action;
+            _heading.color = cycling ? Gold : Paper;
+            float pulse = cycling ? .5f - .5f * Mathf.Cos(Time.time * 10f) : 0f;
+            _heading.rectTransform.localScale = Vector3.one * (1 + pulse * .08f);
+            foreach (var marker in _markers)
+                if (marker) marker.localScale = Vector3.one * (1 + pulse * .28f);
+        }
 
         public static MissionAssistView Create(MissionCueSheetView cue, TMP_FontAsset font)
         {
@@ -57,7 +66,7 @@ namespace ContextStage
             var view = go.GetComponent<MissionAssistView>();
             var rect = (RectTransform)go.transform;
             rect.SetParent(cue.transform, false);
-            Place(rect, new Vector2(.026f, 0), new Vector2(.974f, 0), new Vector2(0f, -54f), new Vector2(0f, 94f));
+            Place(rect, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             view._cue = cue;
             view._font = font;
             view.Build();
@@ -66,34 +75,33 @@ namespace ContextStage
 
         void Build()
         {
-            _strip = Child(transform, "MissionAssistSlate");
+            _strip = Child(transform, "Objectives");
             Place(_strip, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Pixel(_strip, MissionAssistPixel.Shape.Plate, Charcoal, Paper);
-            _heading = Label(_strip, "Heading", 15f, Gold, TextAlignmentOptions.MidlineLeft);
-            Place(_heading.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(13, -15), new Vector2(-26, 17));
-            _row = Child(_strip, "Steps");
-            Place(_row, Vector2.zero, Vector2.one, new Vector2(0, 1), new Vector2(-24, -49));
-            _note = Label(_strip, "Status", 15f, Paper, TextAlignmentOptions.MidlineLeft);
-            Place(_note.rectTransform, Vector2.zero, Vector2.right, new Vector2(13, 12), new Vector2(-26, 17));
+            _heading = Label(_strip, "Action", 21, Paper, TextAlignmentOptions.Center);
+            Place(_heading.rectTransform, Vector2.one * .5f, Vector2.one * .5f, new Vector2(-74, 1), new Vector2(102, 46));
+            _heading.enableAutoSizing = true;
+            _heading.fontSizeMin = 14;
+            _heading.fontSizeMax = 21;
             _strip.gameObject.SetActive(false);
         }
 
-        // heading and status are localized by the presenter. This class does not inspect mission text or types.
-        public void Show(string heading, IReadOnlyList<Chip> chips, string status = null)
+        public void Show(string heading, IReadOnlyList<Chip> chips, bool ordered)
         {
-            _heading.text = heading ?? string.Empty;
-            _note.text = status ?? string.Empty;
-            int count = chips?.Count ?? 0;
+            _heading.text = _action = heading;
+            int count = chips.Count;
+            float spacing = Mathf.Min(86, 278f / Mathf.Max(1, count));
             while (_chips.Count < count) _chips.Add(BuildChip());
             for (int i = 0; i < _chips.Count; i++)
             {
                 var view = _chips[i];
                 view.Root.gameObject.SetActive(i < count);
                 if (i >= count) continue;
-                float left = i / (float)count;
-                float right = (i + 1) / (float)count;
-                Place(view.Root, new Vector2(left, 0), new Vector2(right, 1), Vector2.zero, new Vector2(-5, 0));
-                view.Bind(chips[i], count >= 5);
+                var center = Vector2.one * .5f;
+                float x = 120 + (i - (count - 1) * .5f) * spacing;
+                float size = Mathf.Min(44, spacing - (ordered ? 14 : 6));
+                Place(view.Root, center, center, new Vector2(x, 1), new Vector2(size, 46));
+                view.Bind(chips[i], ordered && i > 0, spacing);
+                view.Root.localScale = Vector3.one * (chips[i].State == ChipState.Next ? 1.04f : .9f);
             }
             _hasContent = true;
             RefreshVisibility();
@@ -103,8 +111,11 @@ namespace ContextStage
         {
             _targets.Clear();
             if (eligibleCards != null)
-                foreach (var target in eligibleCards)
+                for (int i = 0; i < eligibleCards.Count; i++)
+                {
+                    var target = eligibleCards[i];
                     if (target != null && !_targets.Contains(target)) _targets.Add(target);
+                }
             RefreshMarkers();
         }
 
@@ -137,7 +148,7 @@ namespace ContextStage
 
         void RefreshVisibility()
         {
-            bool next = _hasContent && isActiveAndEnabled && _cue != null && !_cue.IsPresenting;
+            bool next = _hasContent && isActiveAndEnabled && _cue != null;
             if (_visible == next) return;
             _visible = next;
             _strip.gameObject.SetActive(next);
@@ -158,7 +169,7 @@ namespace ContextStage
                     // Never parent markers to pooled cards. Track their top edge from our own canvas.
                     var world = target.TransformPoint(new Vector3(target.rect.center.x, target.rect.yMax, 0f));
                     var local = ((RectTransform)transform).InverseTransformPoint(world);
-                    marker.anchoredPosition = new Vector2(local.x, local.y + 29f);
+                    marker.anchoredPosition = new Vector2(local.x, local.y + 31f + Mathf.Round(Mathf.Sin(Time.time * 7f) * 3f));
                     marker.gameObject.SetActive(true);
                 }
             }
@@ -176,30 +187,34 @@ namespace ContextStage
         RectTransform BuildMarker()
         {
             var marker = Child(transform, "MissionTargetArrow");
-            marker.gameObject.SetActive(false);
             var root = (RectTransform)transform;
-            Place(marker, root.pivot, root.pivot, Vector2.zero, new Vector2(54, 48));
+            Place(marker, root.pivot, root.pivot, Vector2.zero, new Vector2(54, 54));
             var arrow = Child(marker, "DownGlyph");
             Place(arrow, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             Pixel(arrow, MissionAssistPixel.Shape.Down, Gold, Ink);
             return marker;
         }
 
+
         ChipView BuildChip()
         {
-            var root = Child(_row, "MissionStep");
+            var root = Child(_strip, "MissionStep");
             var plate = Pixel(root, MissionAssistPixel.Shape.Plate, DarkPaper, Muted);
-            var iconSlot = Child(root, "Icon");
-            Place(iconSlot, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(16, 0), new Vector2(23, 28));
-            var glyph = Pixel(iconSlot, MissionAssistPixel.Shape.Card, Paper, Ink);
+            var glyph = Child(root, "Symbol");
+            Place(glyph, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-8, -10));
+            var icon = Pixel(glyph, MissionAssistPixel.Shape.Card, Paper, Ink);
             var cover = Child(root, "CardThumbnail");
-            Place(cover, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(17, 0), new Vector2(19, 30));
-            var artwork = cover.gameObject.AddComponent<Image>();
-            artwork.raycastTarget = false;
-            artwork.preserveAspect = true;
-            var label = Label(root, "StepLabel", 16f, Paper, TextAlignmentOptions.MidlineLeft);
-            Place(label.rectTransform, Vector2.zero, Vector2.one, new Vector2(13, 0), new Vector2(-38, -4));
-            return new ChipView(root, plate, glyph, artwork, label);
+            Place(cover, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-6, -6));
+            cover.gameObject.AddComponent<RectMask2D>();
+            var crop = Child(cover, "Art");
+            // 80x120: the centre is the illustration, not the title or role ribbon.
+            Place(crop, new Vector2(0, -.25f), new Vector2(1, 1.25f), Vector2.zero, Vector2.zero);
+            var art = crop.gameObject.AddComponent<Image>();
+            art.raycastTarget = false;
+            var arrow = Child(root, "Then");
+            arrow.localRotation = Quaternion.Euler(0, 0, 90);
+            Pixel(arrow, MissionAssistPixel.Shape.Down, Paper, Ink);
+            return new ChipView(root, plate, icon, art, arrow);
         }
 
         TMP_Text Label(Transform parent, string name, float size, Color color, TextAlignmentOptions alignment)
@@ -242,21 +257,31 @@ namespace ContextStage
         sealed class ChipView
         {
             public RectTransform Root { get; }
+            readonly RectTransform _arrow;
             readonly MissionAssistPixel _plate, _glyph;
             readonly Image _artwork;
-            readonly TMP_Text _label;
-
-            public ChipView(RectTransform root, MissionAssistPixel plate, MissionAssistPixel glyph, Image artwork, TMP_Text label)
+            public ChipView(RectTransform root, MissionAssistPixel plate, MissionAssistPixel glyph, Image artwork, RectTransform arrow)
             {
-                Root = root; _plate = plate; _glyph = glyph; _artwork = artwork; _label = label;
+                Root = root;
+                _plate = plate;
+                _glyph = glyph;
+                _artwork = artwork;
+                _arrow = arrow;
             }
 
-            public void Bind(Chip chip, bool compact)
+            public void Bind(Chip chip, bool then, float spacing)
             {
+                _arrow.gameObject.SetActive(then);
+                if (then)
+                {
+                    float size = Mathf.Min(18, spacing - Root.sizeDelta.x - 2);
+                    Place(_arrow, Vector2.one * .5f, Vector2.one * .5f, new Vector2(-spacing * .5f, 0), Vector2.one * size);
+                }
+                Root.name = chip.State + " " + chip.Label;
                 bool next = chip.State == ChipState.Next;
                 bool done = chip.State == ChipState.Complete;
                 Color32 accent = Accents[(int)chip.Symbol];
-                _plate.Set(MissionAssistPixel.Shape.Plate, next ? DarkPaper : Charcoal, next ? accent : done ? Success : Muted);
+                _plate.Set(MissionAssistPixel.Shape.Plate, next && chip.Symbol != Icon.Card ? accent : Charcoal, next ? Paper : done ? Success : Muted);
                 var shape = done ? MissionAssistPixel.Shape.Check : chip.Symbol switch
                 {
                     Icon.Chill => MissionAssistPixel.Shape.Chill,
@@ -268,10 +293,7 @@ namespace ContextStage
                 _glyph.enabled = !hasArt;
                 _artwork.enabled = hasArt;
                 _artwork.sprite = chip.Artwork;
-                _glyph.Set(shape, done ? Success : accent, Ink);
-                _label.fontSize = compact ? 13f : 16f;
-                _label.color = next ? Paper : done ? Success : Muted;
-                _label.text = chip.Label ?? string.Empty;
+                _glyph.Set(shape, done ? Success : next ? Paper : accent, Ink);
             }
         }
     }

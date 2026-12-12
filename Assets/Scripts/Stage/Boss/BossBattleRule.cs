@@ -112,9 +112,11 @@ namespace ContextStage
             EventBus.Unsubscribe<SpecialHitLanded>(OnSpecialHit);
             EventBus.Unsubscribe<AudienceDeparted>(OnAudienceDeparted);
 
+            if (_pending != null) EventBus.Raise(new MissionCancelled(_pending.Id));
             _pending = null;
             if (_active != null)
             {
+                EventBus.Raise(new MissionCancelled(_active.Id));
                 _active.Cancel(); // 기본 구현은 End(false) 그대로. B2B 는 미션 도움 상태를 취소로 정리한다
                 _active = null;
             }
@@ -156,10 +158,11 @@ namespace ContextStage
 
             if (_active != null)
             {
+                if (CardInput.Locked) return;
                 _active.Tick(Time.deltaTime);
                 _remaining = Mathf.Max(0f, _remaining - Time.deltaTime);
                 EventBus.Raise(new BossPatternProgress(
-                    _active.Id, _remaining, _active.Window, _active.ProgressText, _active.Achieved));
+                    _active.Id, _remaining, _active.Window, _active.ProgressText, _active.Achieved, _active.Goal));
 
                 if (_active.Achieved) Resolve(true);
                 else if (_active.Broken || _remaining <= 0f) Resolve(false);
@@ -191,7 +194,7 @@ namespace ContextStage
         {
             // 팬 쟁탈 쪽도 예고/패턴을 기다린다. 역방향 시작 역시 막아
             // 먼저 열린 도전이 종료되기 전에 두 판정이 겹치지 않도록 한다.
-            if (StageEventRule.AnyRunning) return;
+            if (StageEventRule.AnyRunning || SpecialAudience.HasActiveRequest || CardInput.Locked) return;
             BossPattern pattern = PickPattern();
             if (pattern == null)
             {
@@ -237,7 +240,7 @@ namespace ContextStage
             _active.Begin();
             float window = _remaining;
             Debug.Log($"[Boss] 패턴 시작: {pattern.Title}{(pattern.Enhanced ? " (REVENGE)" : "")} · {window:0.0}s · {pattern.Instruction}", this);
-            EventBus.Raise(new BossPatternStarted(pattern.Id, pattern.Title, pattern.Instruction, window, pattern.Enhanced));
+            EventBus.Raise(new BossPatternStarted(pattern.Id, pattern.Title, pattern.Instruction, window, pattern.Enhanced, pattern.Goal));
         }
 
         BossPattern PickPattern()

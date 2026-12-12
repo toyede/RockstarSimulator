@@ -34,6 +34,41 @@ namespace ContextStage
             English = f[12].Replace("\\n", "\n");
         }
 
+        // Only an immediately preceding show from this run can add a backstage pick-up.
+        // Script IDs, the authored lines, and the ending selector stay untouched.
+        internal static void PrependRecap(List<DialogueBeat> lines, string key, StageResult last)
+        {
+            if (lines == null || last == null || !last.cleared || last.report == null) return;
+            string next = last.stageId switch
+            {
+                "stage_01" => "intro_stage_02", "stage_02" => "intro_stage_03",
+                "stage_03" => "intro_stage_04", "stage_04" => "intro_stage_05_boss", _ => null
+            };
+            if (next == null || next != key) return;
+
+            bool high = last.rank == "A" || last.rank == "S";
+            bool narrow = last.rank == "D";
+            var r = last.report;
+            bool missed = r.MissionsWon < r.MissionsTotal;
+            bool hasCue = r.MissionsTotal > 0;
+            if (!hasCue && !high && !narrow) return;
+            var words = hasCue
+                ? missed
+                    ? (narrow ? ("아까 신호 놓쳤을 때, 진짜 끝난 줄 알았어.", "I missed that cue. Thought we were done for.")
+                              : ("다들 따라 불러 주는데 나만 신호를 놓쳤네.", "They were all singing along, and I still missed the cue."))
+                    : (high ? ("우리, 이제 눈만 봐도 들어갈 타이밍 아네!", "One look and we all came in together!")
+                            : ("아까 네가 고개 안 끄덕였으면 나 한 박자 늦었어.", "Without that nod, I’d have come in a beat late."))
+                : (high ? ("골목 끝에서도 따라 부르더라. 우리 노래를!", "Even at the end of the alley they were singing our song!")
+                        : ("하마터면 저 골목에서 짐 쌀 뻔했네.", "We almost had to pack up in that alley."));
+            if (!hasCue && last.stageId != "stage_01")
+                words = high ? ("아직도 귀가 울려. 떼창 소리 때문에!", "My ears are still ringing from that chorus!")
+                             : ("마지막 소절에 겨우 숨 돌렸다.", "I only caught my breath on the last line.");
+            bool smile = high && !missed;
+            lines.Insert(0, new DialogueBeat(new[] { key, "recap_" + last.stageId, "raccoon", "너구리",
+                smile ? "happy" : "nervous", smile ? "Raccoon_Joy" : "Raccoon_Nervous",
+                smile ? "lean" : "tilt", "", "", "", "", "", words.Item2 }, words.Item1));
+        }
+
         public static List<DialogueBeat> Read(string key)
         {
             var script = Resources.Load<TextAsset>(Root + "Script");

@@ -7,18 +7,25 @@ namespace ContextStage
     /// <summary>카드 아트의 알파를 그대로 쓰는 봉인 음영 + 폰트에 의존하지 않는 X.</summary>
     public sealed class CardSealVisual : MonoBehaviour
     {
-        Image _shade;
+        Image _shade, _lock;
         RectTransform _cross;
         readonly Image[] _strokes = new Image[2];
         bool _sealed;
         float _age = 1f, _fade;
         public bool IsSealed => _sealed;
 
-        public void SetSealed(bool active, Image artwork)
+        public void SetSealed(bool active, Image artwork, bool boss = false)
         {
             if (active && _shade == null) Build(artwork);
             if (_shade != null) _shade.sprite = artwork != null ? artwork.sprite : null;
-            if (active && !_sealed) Pulse();
+            if (active)
+            {
+                if (!_sealed) Pulse();
+                bool showLock = boss && _lock.sprite != null;
+                _lock.enabled = showLock;
+                foreach (var stroke in _strokes) stroke.enabled = !showLock;
+            }
+            if (_sealed && !active && _lock != null && _lock.enabled) Pulse();
             _sealed = active;
             if (!gameObject.activeInHierarchy) { _fade = 0f; Apply(0f); }
         }
@@ -35,6 +42,11 @@ namespace ContextStage
             _cross = (RectTransform)cross.transform;
             _cross.anchorMin = _cross.anchorMax = _cross.pivot = new Vector2(.5f,.5f);
             _cross.sizeDelta = Vector2.one * 100f;
+            _lock = new GameObject("BossLock", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            _lock.rectTransform.SetParent(_cross, false);
+            _lock.rectTransform.sizeDelta = Vector2.one * 64f;
+            _lock.sprite = Resources.Load<Sprite>("UI/MissionArt/mission_boss_lock");
+            _lock.raycastTarget = false;
             for (int i = 0; i < 2; i++)
             {
                 var line = new GameObject("Stroke", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
@@ -64,6 +76,8 @@ namespace ContextStage
             _shade.color = new Color(0,0,0,visibility * Mathf.Lerp(.28f, .8f, flash));
             _cross.localScale = Vector3.one * (1f + flash * .12f);
             _cross.anchoredPosition = new Vector2(Mathf.Sin(_age * 80f) * flash * 3f,0);
+            _lock.rectTransform.anchoredPosition = new Vector2(0, 14 * Mathf.Pow(Mathf.Clamp01(1 - _age / .12f), 2));
+            _lock.color = new Color(1, 1, 1, visibility);
             foreach (var image in _strokes)
             { var color = image.color; color.a = visibility; image.color = color; }
         }

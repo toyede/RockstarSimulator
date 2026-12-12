@@ -344,14 +344,16 @@ MonoBehaviour:
   excitedMoodIcon: {fileID: 21300000, guid: 5edbb9fda3253b14dbdc552dd2e6a71f, type: 3}
   moodIconOffset: {x: -22, y: -22}
   moodIconSize: 32
-  sniperBadge: {fileID: 21300000, guid: 9e1a9ceca73073e4e99b38f6138f326a, type: 3}
-  sniperBadgeOffset: {x: 35, y: -35}
-  sniperBadgeSize: 54
+  sniperBadge: {fileID: 21300000, guid: 5cd7f0906b3d1834797b210952e7cb03, type: 3}
+  sniperBadgeOffset: {x: 27, y: -27}
+  sniperBadgeSize: 42
   chillTargetIcon: {fileID: 0}
   singalongTargetIcon: {fileID: 0}
   moshTargetIcon: {fileID: 0}
   targetIconOffset: {x: -28, y: 28}
   targetIconSize: 40
+  sniperGlintInterval: 2.6
+  sniperGlintRequestedInterval: 1.1
 --- !u!223 &5935867061832703138
 Canvas:
   m_ObjectHideFlags: 0

@@ -75,13 +75,7 @@ namespace ContextStageEditor
             var panel = Rect("CueSheet", _preview.transform);
             MissionCueSheetLayout.Apply(panel, MissionCueSheetLayout.Position, MissionCueSheetLayout.Size);
             var cue = MissionCueSheetView.Create(panel, font);
-            cue.SetTitle(b2b ? "B2B" : "대형 스크린");
-            cue.SetBody(b2b
-                ? "지목된 카드로 라이벌의 연주에 답하세요."
-                : "큐시트 순서대로 공연 카드를 내세요.");
-            cue.Timer.text = "08.0s";
-            cue.SetProgress(b2b ? "1 / 2" : "1 / 3");
-            cue.SetSecondary("");
+            cue.Begin(b2b ? "b2b" : "arena_big_screen", b2b ? "B2B" : "카메라 큐", 8, default, false, false);
 
             Sprite tempo = Artwork("Card_01_TempoUp");
             Sprite hands = Artwork("Card_03_HandsUp");
@@ -110,7 +104,7 @@ namespace ContextStageEditor
                 };
             // Show the docked design even if a tutorial currently owns the gameplay clock.
             var assist = cue.GetOrCreateAssist();
-            assist.Show("다음 큐", chips, "화살표가 뜬 카드를 내세요");
+            assist.Show(b2b ? "각 1장" : "순서대로", chips, !b2b);
             assist.SetCardMarkers(new[] { b2b ? shreds : sings });
         }
 

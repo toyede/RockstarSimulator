@@ -492,7 +492,7 @@ namespace ContextStage.EditorTools
             rain.EditorConfigure("소나기", new[] { 45f }, 12f);
             rules.Add(rain);
             var flag = EnsureRule<FlagWaveRule>(root, "Rule_FestivalFlagWave", RuleFlag);
-            flag.EditorConfigure("깃발 웨이브", new float[0], 4f);
+            flag.EditorConfigure("깃발 웨이브", new float[0], 7f);
             rules.Add(flag);
             var screen = EnsureRule<BigScreenRule>(root, "Rule_ArenaBigScreen", RuleScreen);
             screen.EditorConfigure("큐시트", new[] { 40f, 80f }, 12f);

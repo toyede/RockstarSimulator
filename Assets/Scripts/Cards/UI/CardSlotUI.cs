@@ -51,7 +51,7 @@ namespace ContextStage
         Image _sniperBadge;
         Image _targetIcon;
         Image _sniperGlint;
-        [SerializeField, Min(0.5f), Tooltip("조준 배지가 반짝이는 간격(초)")] float sniperGlintInterval = 2.6f;
+
         [SerializeField, Min(0.3f), Tooltip("특별 관객이 이 카드 종류를 요청하는 동안의 반짝임 간격(초)")]
         float sniperGlintRequestedInterval = 1.1f;
 
@@ -134,12 +134,15 @@ namespace ContextStage
             bool sealedCard = _boundCard != null && CardUseRestriction.IsBlocked(_boundCard);
             if (_sealVisual == null && sealedCard && artwork != null)
                 _sealVisual = artwork.gameObject.AddComponent<CardSealVisual>();
-            if (_sealVisual != null) _sealVisual.SetSealed(sealedCard, artwork);
+            if (_sealVisual != null) _sealVisual.SetSealed(sealedCard, artwork, KillSwitchPattern.IsCardSealed(_boundCard));
         }
         void OnUseBlocked(int index)
         {
             if (index == _handIndex && CardUseRestriction.IsBlocked(_boundCard) && _sealVisual != null)
+            {
+                _blockedUntil = Time.unscaledTime + .7f;
                 _sealVisual.Pulse();
+            }
         }
 
         public bool IsBreathingArrival => _arrivalFeedback != null && _arrivalFeedback.IsBreathing;
@@ -228,7 +231,7 @@ namespace ContextStage
                 deck.TryGetGrantedCardTier(card.Id, out grantedTier);
             EnsureSpecialIdleVfx();
             _canShowSpecialIdleVfx = card.Role == CardRole.Special && !granted;
-            _specialIdleActive = HasUsableSpecialTarget();
+            _specialIdleActive = _canShowSpecialIdleVfx && HasUsableSpecialTarget();
             _specialIdleVfx.Bind(background, _specialIdleActive);
             // 비강화 상태에서도 미리 생성해 디졸브의 재사용 대상 목록에 포함시킨다.
             if (_upgradeFrame == null && upgradeFrameSprite != null)
@@ -352,6 +355,7 @@ namespace ContextStage
 
         void LateUpdate()
         {
+            RefreshInputCue();
             if (_sniperBadge != null && _sniperBadge.enabled) AnimateSniperBadge();
             if (!_canShowSpecialIdleVfx) return;
 
@@ -362,14 +366,62 @@ namespace ContextStage
             _specialIdleVfx.Bind(background, active);
         }
 
-        // 조준 배지가 주기적으로 반짝인다. 특별 관객이 이 카드 종류를 요청하는 동안에는 더 자주, 더 크게.
+        Text _inputCue;
+        float _blockedUntil;
+
+        void RefreshInputCue()
+        {
+            string cue = null;
+            var pointer = CardDragHandler.Pressed != null ? CardDragHandler.Pressed : CardDragHandler.Hovered;
+            bool focus = pointer != null && pointer.HandIndex == _handIndex;
+            if (_boundCard != null && !CardInput.Locked && !TutorialFlow.IsRunning &&
+                CardDragHandler.Current == null && CardDragHandler.TapArmed == null &&
+                GameManager.HasInstance && GameManager.Instance.IsPlaying)
+            {
+                if ((focus || Time.unscaledTime < _blockedUntil) && CardUseRestriction.IsBlocked(_boundCard))
+                    cue = KillSwitchPattern.IsCardSealed(_boundCard) ? GameLanguage.Pick("봉인 중", "SEALED")
+                        : FeverSystem.HasInstance && FeverSystem.Instance.IsActive ? GameLanguage.Pick("피버 종료 후", "After FEVER")
+                        : GameLanguage.Pick("필요 콤보 ", "Combo needed: ") + _boundCard.EncoreComboCost;
+                else if (focus && pointer.ReleaseCancels) cue = GameLanguage.Pick("떼면 취소", "Release to cancel");
+                else if (focus && HasUsableSpecialTarget() && SpecialAudienceManager.Instance.RequireDropOnTarget)
+                    cue = GameLanguage.Pick("클릭 후 관객 선택", "Tap, then pick a fan");
+            }
+            if (cue == null)
+            {
+                if (_inputCue != null) _inputCue.enabled = false;
+                return;
+            }
+            if (_inputCue == null)
+            {
+                var go = new GameObject("Input cue", typeof(RectTransform), typeof(Text), typeof(Outline));
+                _inputCue = go.GetComponent<Text>();
+                var r = _inputCue.rectTransform;
+                r.SetParent(transform, false);
+                r.anchorMin = r.anchorMax = new Vector2(.5f, .44f);
+                r.sizeDelta = new Vector2(158, 35);
+                var overlay = FindFirstObjectByType<TutorialOverlayUI>(FindObjectsInactive.Include);
+                _inputCue.font = overlay != null && overlay.GuideFont != null ? overlay.GuideFont
+                    : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                _inputCue.raycastTarget = false;
+                _inputCue.alignment = TextAnchor.MiddleCenter;
+                _inputCue.resizeTextForBestFit = true;
+                _inputCue.resizeTextMinSize = 12;
+                _inputCue.fontSize = _inputCue.resizeTextMaxSize = 19;
+                _inputCue.color = new Color32(255, 231, 155, 255);
+                go.GetComponent<Outline>().effectColor = new Color32(24, 15, 27, 255);
+                go.GetComponent<Outline>().effectDistance = new Vector2(2, -2);
+                go.GetComponent<Outline>().useGraphicAlpha = false;
+            }
+            _inputCue.enabled = true;
+            _inputCue.text = cue;
+        }
+
         void AnimateSniperBadge()
         {
-            bool requested = _boundCard != null && SpecialAudience.HasActiveRequest &&
-                             SpecialAudienceManager.HasInstance &&
-                             SpecialAudienceManager.Instance.CurrentRequestType == _boundCard.TargetStage;
-            float interval = requested ? sniperGlintRequestedInterval : sniperGlintInterval;
-            float t = (Time.unscaledTime + Mathf.Max(0, _handIndex) * 0.37f) % interval;
+            bool requested = HasUsableSpecialTarget();
+            float t = requested ? Mathf.Max(0, SpecialAudienceManager.Instance.RequestDuration -
+                SpecialAudience.RemainingTime) % Mathf.Max(.5f, sniperGlintRequestedInterval) : 1f;
+            if (CardDragHandler.TapArmed != null || CardDragHandler.Current != null) t = 1f;
             const float glintSeconds = 0.42f;
             float glint = t < glintSeconds ? Mathf.Sin(t / glintSeconds * Mathf.PI) : 0f;
             _sniperBadge.rectTransform.localScale = Vector3.one * (1f + (requested ? 0.28f : 0.12f) * glint);
@@ -391,7 +443,8 @@ namespace ContextStage
 
         bool HasUsableSpecialTarget()
         {
-            if (!_canShowSpecialIdleVfx || _boundCard == null ||
+            if (_boundCard == null || _boundCard.Role != CardRole.Special || CardUseRestriction.IsBlocked(_boundCard) ||
+                CardInput.Locked ||
                 !SpecialAudience.HasActiveRequest)
                 return false;
 
@@ -417,6 +470,8 @@ namespace ContextStage
             _handIndex = -1;
             _feverVisual = false;
             _boundCard = null;
+            _blockedUntil = 0;
+            if (_inputCue != null) _inputCue.enabled = false;
             _canShowSpecialIdleVfx = false;
             _specialIdleActive = false;
             if (_specialIdleVfx != null) _specialIdleVfx.SetActive(false);

@@ -558,6 +558,13 @@ namespace ContextStage
             return frontRowScale * Mathf.Pow(rowScaleFalloff, depth / Mathf.Max(.1f, rowSpacing));
         }
 
+        Rect _floor;
+        internal void SetStageFloor(Rect world)
+        {
+            _floor = world;
+            Relayout();
+        }
+
         void Relayout()
         {
             int count = _order.Count;
@@ -574,6 +581,14 @@ namespace ContextStage
             {
                 _lastAspect = _layoutCamera.aspect; _lastCameraSize = _layoutCamera.orthographicSize;
                 halfWidth = Mathf.Min(halfWidth, Mathf.Max(1f, _lastCameraSize * _lastAspect - 1f));
+            }
+            Rect localFloor = default;
+            if (memberRoot && _floor.width > 0f)
+            {
+                Vector3 lo = memberRoot.InverseTransformPoint(_floor.min);
+                Vector3 hi = memberRoot.InverseTransformPoint(_floor.max);
+                localFloor = Rect.MinMaxRect(lo.x, lo.y, hi.x, hi.y);
+                halfWidth = Mathf.Min(halfWidth, Mathf.Min(-lo.x, hi.x) - .62f);
             }
             for (int index = 0; index < count; index++)
             {
@@ -602,9 +617,18 @@ namespace ContextStage
                     // 정중앙 한 명만 남아도 앞쪽 너구리의 왕관에 가리지 않게 한다.
                     y = floorOffsetY + row * verticalSpacing + .4f;
                 }
+                Rect walk = Rect.MinMaxRect(-halfWidth, floorOffsetY - .15f, halfWidth, rearRowMaximumY + .25f);
+                if (localFloor.height > 0f)
+                {
+                    // Reserve a half-body above the foot line, then let each actor refine it for its sprite.
+                    walk.yMin = localFloor.yMin + .85f;
+                    walk.yMax = localFloor.yMax + .48f;
+                    float depth = maximumRows <= 1 ? .48f : Mathf.Lerp(.19f, .86f, row / (maximumRows - 1f));
+                    y = Mathf.Lerp(walk.yMin, walk.yMax, depth) + (_tutorialLayout ? .12f : jitterY);
+                    y = Mathf.Clamp(y, walk.yMin, walk.yMax);
+                }
                 int sortingOrder = baseSortingOrder + 10 - Mathf.RoundToInt(y * 2f);
-                actor.SetWalkArea(Rect.MinMaxRect(-halfWidth, floorOffsetY - .15f,
-                    halfWidth, rearRowMaximumY + .25f), slot);
+                actor.SetWalkArea(walk, slot, localFloor);
                 actor.SetLayout(new Vector3(x, y, 0f), scale, sortingOrder, this);
             }
         }

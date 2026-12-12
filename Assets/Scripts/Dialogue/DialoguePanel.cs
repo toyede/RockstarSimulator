@@ -139,6 +139,7 @@ namespace ContextStage
         DialogueSequence _sequence;
         List<DialogueBeat> _beats;
         DialogueStage _stage;
+        DialogueFaceTag _faceTag;
         DialogueBeat.Page[] _pages;
         int _page;
         DialoguePresentationContext _context;
@@ -190,6 +191,7 @@ namespace ContextStage
             if (_state == State.Hidden || _state == State.Finishing) return;
 
             _stage?.Tick(Time.unscaledDeltaTime);
+            _faceTag?.Tick(Time.unscaledDeltaTime);
             if (AdvancePressedThisFrame()) Advance();
             else if ((style == null || style.SkipWithFKey) && SkipPressedThisFrame()) Skip();
 
@@ -258,8 +260,11 @@ namespace ContextStage
             StopFade();
 
             _stage?.Clear();
+            _faceTag?.Clear();
             _sequence = sequence;
             _beats = sequence != null ? DialogueBeat.Read(sequence.SequenceId) : null;
+            if (_beats != null && TourRunManager.HasInstance && TourRunManager.Instance.HasActiveRun)
+                DialogueBeat.PrependRecap(_beats, sequence.SequenceId, TourRunManager.Instance.CurrentRun.LatestStageResult);
             if (_beats != null && _stage == null && portraitLeft != null && portraitRight != null)
                 _stage = new DialogueStage(portraitLeft, portraitRight);
             _context = context;
@@ -392,6 +397,14 @@ namespace ContextStage
             bool named = !string.IsNullOrWhiteSpace(current.Speaker);
             if (nameTag != null) nameTag.gameObject.SetActive(named);
             if (nameText != null) nameText.text = named ? current.Speaker : string.Empty;
+            if (nameTag != null && _beats != null && !_context.hidePortraits)
+            {
+                _faceTag ??= new DialogueFaceTag(nameTag.transform);
+                var line = _beats[_lineIndex].Line;
+                Image standing = line.side == DialogueSpeakerSide.Left ? portraitLeft : portraitRight;
+                _faceTag.Show(current.Speaker, line, standing && standing.enabled ? standing.sprite : null);
+            }
+            else _faceTag?.Clear();
             string text = current.Text;
             bool typewriter = style == null || style.UseHangulTypewriter;
             if (bodyText == null || !typewriter || !isActiveAndEnabled)

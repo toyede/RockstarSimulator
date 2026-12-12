@@ -118,7 +118,7 @@ namespace ContextStage
         sealed class Decoration
         {
             public SpriteRenderer Renderer;
-            public Vector3 Home;
+            public Vector3 Home, LayoutSlot;
             public float Scale;
             public float Phase;      // 개체 고유 위상 (다 같이 뛰지 않게)
             public float Visibility; // 0 = 없음, 1 = 완전히 서 있음
@@ -234,7 +234,7 @@ namespace ContextStage
                 _decorations.Add(new Decoration
                 {
                     Renderer = renderer,
-                    Home = new Vector3(x, y, 0f),
+                    Home = new Vector3(x, y, 0f), LayoutSlot = new Vector3(x, y, 0f),
                     Scale = scale,
                     Phase = (float)random.NextDouble() * 10f,
                     Visibility = 0f,
@@ -432,6 +432,15 @@ namespace ContextStage
                 scale * (1f - squash),
                 1f);
 
+            if (_floor.width > 0f)
+            {
+                // Scale-in, rocking and hype all move the base of the silhouette relative to its pivot.
+                Bounds body = renderer.bounds;
+                renderer.transform.position += new Vector3(
+                    Mathf.Max(0f, _floor.xMin - body.min.x) + Mathf.Min(0f, _floor.xMax - body.max.x),
+                    Mathf.Clamp(body.min.y, _floor.yMin, _floor.yMax) - body.min.y, 0f);
+            }
+
             Color color = renderer.color;
             color.a = eased;
             renderer.color = color;
@@ -486,10 +495,36 @@ namespace ContextStage
             ApplyTargets();
         }
 
+        Rect _floor;
+
+        internal void SetStageFloor(Rect world)
+        {
+            _floor = world;
+            RefreshBlocked();
+            ApplyTargets();
+        }
+
+        Vector3 ProjectSlot(Decoration d)
+        {
+            if (_floor.width <= 0f || !d.Renderer || !d.Renderer.sprite) return d.LayoutSlot;
+            Bounds sprite = d.Renderer.sprite.bounds;
+            Vector3 scale = transform.lossyScale * d.Scale;
+            float pad = sprite.extents.x * scale.x + .08f;
+            float u = Mathf.InverseLerp(-spreadWidth * .5f, spreadWidth * .5f, d.LayoutSlot.x);
+            float v = Mathf.InverseLerp(-verticalJitter, (rows - 1) * rowSpacing + verticalJitter, d.LayoutSlot.y);
+            float x = Mathf.Lerp(_floor.xMin + pad, _floor.xMax - pad, u);
+            float foot = Mathf.Lerp(_floor.center.y - .12f, _floor.yMax - .14f, v);
+            return transform.InverseTransformPoint(new Vector3(x - sprite.center.x * scale.x,
+                foot - sprite.min.y * scale.y, transform.position.z));
+        }
+
         void RefreshBlocked()
         {
-            for (int i = 0; i < _decorations.Count; i++)
-                _decorations[i].Blocked = _keepOut.Count > 0 && OverlapsKeepOut(_decorations[i]);
+            foreach (var decoration in _decorations)
+            {
+                decoration.Home = ProjectSlot(decoration);
+                decoration.Blocked = _keepOut.Count > 0 && OverlapsKeepOut(decoration);
+            }
         }
 
         /// <summary>완전히 서 있을 때의 몸 사각형(그림 크기 × 배율, 들썩임 제외)이 금지 구역과 겹치는가.</summary>

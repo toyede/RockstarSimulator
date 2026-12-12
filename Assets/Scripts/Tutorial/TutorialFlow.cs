@@ -409,7 +409,8 @@ namespace ContextStage
             {
                 _replayRequested = replay;
                 GameManager.Instance.ResetGame();
-                overlay.SetCurtainTitle(replay ? "REHEARSAL" : "SHOW TIME");
+                overlay.SetCurtainTitle(replay ? "REHEARSAL" : _specialLesson ? "SHOW TIME" :
+                    L($"본공연  /  목표 {PerformanceTimer.TargetScore:N0}점", $"SHOW TIME  /  GOAL {PerformanceTimer.TargetScore:N0}"));
                 yield return new WaitForSecondsRealtime(_script.ShowTimeHoldSeconds);
                 // 미뤄 둔 증강 시작 연출이 있으면 연출이 끝난 뒤 그쪽이 공연을 시작한다.
                 if (replay || !PerformanceIntroDirector.TryRunAfterTutorial())
@@ -591,7 +592,11 @@ namespace ContextStage
                 overlay.ShowOutfitChart(false);
                 BeginSpecialLessons();
             }
-            else if (_phase == Phase.MoodRead && _continueArmed) EnterInspect();
+            else if (_phase == Phase.MoodRead && _continueArmed)
+            {
+                AddExcitedFan();
+                EnterInspect();
+            }
         }
 
         // 첫 카드로 알아낸 관객을 기억해 두었다가 '알아냄' 장면에서 비춘다.
@@ -825,7 +830,7 @@ namespace ContextStage
             int next = _phaseTimer < beat ? 0 : _phaseTimer < beat * 2f ? 1 : 2;
             if (next != _moodBeat) ApplyMoodBeat(next);
             else if (_moodSpotPending) SpotlightMoodFans(); // 새 관객의 액터가 늦게 생기면 다시 비춘다
-            if (!_continueArmed && next == 2 && _phaseTimer >= beat * 2f + _script.ContinueDelaySeconds) ArmContinue();
+            if (!_continueArmed && _phaseTimer >= _script.ContinueDelaySeconds) ArmContinue();
         }
 
         void ApplyMoodBeat(int beat)
@@ -837,8 +842,8 @@ namespace ContextStage
                 ? L("{calm} *잔잔한* 관객", "{calm} *Calm* fans")
                 : beat == 1
                     ? L("{hot} *신난* 관객", "{hot} *Excited* fans")
-                    : L("카드의 {calm}{hot}는 관객의 *몰입 상태*예요\n{calm} 카드는 잔잔한 관객에게, {hot} 카드는 신난 관객에게 잘 통해요",
-                        "{calm}{hot} on a card show the fan's *mood*\n{calm} cards suit calm fans, {hot} cards suit excited fans"));
+                    : L("{calm} 잔잔할 땐 *물결*  /  {hot} 신나면 *불꽃*",
+                        "{calm} *Waves* for calm fans  /  {hot} *Flames* for excited fans"));
             _dragGuide.SetMoodBeat(beat);
         }
 
@@ -931,12 +936,28 @@ namespace ContextStage
                     CalmValue(id.Equals(_targetId) ? _script.HeatTargetEngagement : _script.HeatOthersEngagement),
                     AudienceChangeReason.RuntimeCommand, out _);
             roster.SetMoodLock(_targetId, false);
-            if (_reactionPreview != null) _reactionPreview.MarkKnown(_targetId);
+            // The player has just met these fans. Contrast the same card on two real reactions.
+            if (_reactionPreview != null)
+            {
+                _reactionPreview.MarkKnown(_targetId);
+                var cards = CardSystem.Instance;
+                var demo = FindCard(_script.PreviewCard);
+                if (roster.TryGet(_targetId, out var main) && cards.TryPreviewAudienceReaction(demo, main, out var first))
+                {
+                    foreach (var fan in roster.Members)
+                    {
+                        if (!cards.TryPreviewAudienceReaction(demo, fan, out var other) ||
+                            System.Math.Sign(first.Value) == System.Math.Sign(other.Value)) continue;
+                        _reactionPreview.MarkKnown(fan.Id);
+                        break;
+                    }
+                }
+            }
             UseHand(_script.PreviewHand);
             Focus(true, TutorialOverlayUI.HudPart.None, FanActors(null));
             _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Preview,
-                L("카드에 *마우스를 올리세요*. {mark} 관객의 반응이 보여요 (터치: 꾹)",
-                    "*Hover over a card* to preview {mark} fans' reactions (touch: hold)"),
+                L("같은 카드, 다른 반응!  *마우스를 올려* {mark} 표정을 비교하세요 (터치: 꾹)",
+                    "*Hover* to compare {mark} faces for the same card (touch: hold)"),
                 cardId: _script.PreviewCard);
         }
 
@@ -958,8 +979,8 @@ namespace ContextStage
         {
             SetPhase(Phase.PreviewPlay);
             _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.PreviewPlay,
-                L("{like} 좋아함    {meh} 시큰둥    {dislike} 싫어함\n*짧게* 누르면 카드를 내요 (꾹 누른 뒤 떼면 취소)\n표시가 없는 관객은 아직 몰라요",
-                    "{like} Likes    {meh} Meh    {dislike} Dislikes\n*Tap* to play a card (hold, then release to cancel)\nFans without the mark are still unknown"),
+                L("{like} 좋아요   {meh} 보통   {dislike} 싫어요\n*클릭* 또는 *위로 드래그*해서 연주하세요",
+                    "{like} Like   {meh} Neutral   {dislike} Dislike\n*Click* or *drag up* to play"),
                 cardId: _script.PreviewCard);
         }
 

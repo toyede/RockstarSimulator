@@ -216,6 +216,7 @@ namespace ContextStage
 
         // ---------------- 표시 ----------------
 
+        StageEventNoticeUI _notice;
         void OnCardResolved(CardResolved e)
         {
             if (!e.IsSpecialHit) return;
@@ -229,6 +230,12 @@ namespace ContextStage
             float hold = fresh && _pendingHoldDuration > 0f ? _pendingHoldDuration : holdDuration;
             ClearPending();
 
+            if (!_notice) _notice = FindFirstObjectByType<StageEventNoticeUI>();
+            if (_notice && _notice.isActiveAndEnabled)
+            {
+                _notice.SpecialHit(e.GainedScore, joined, boosted, calmed);
+                return;
+            }
             Play(BuildDetail(e, joined, boosted, calmed, hasRequest, request),
                  useSpecialHitHoldDuration ? hold : holdDuration);
         }

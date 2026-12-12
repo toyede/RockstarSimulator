@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace ContextStage
 {
     /// <summary>
-    /// 보스전 HUD: 상단 팬 쟁탈 바(우리 | 라이벌) + 드레인 카운트다운 + 미션.
+    /// 보스전 HUD: 상단 팬 쟁탈 바(우리 | 라이벌) + 드레인 카운트다운. 미션은 StageEventNoticeUI에서 공통으로 표시한다.
     /// 런타임에 스스로 만들고 EventBus 만 구독한다 (룰 참조 없음). 랭크·점수·시간 HUD 는 그대로 보인다.
     /// </summary>
     [DisallowMultipleComponent]
@@ -21,14 +21,11 @@ namespace ContextStage
         [SerializeField] Color revengeColor = new Color32(0xB0, 0x3C, 0xFF, 0xFF);
         [SerializeField] Color warningColor = new Color32(0xEA, 0x4F, 0x36, 0xFF);
         [SerializeField] Color successColor = new Color32(0x30, 0xE1, 0xB9, 0xFF);
-        [SerializeField, Min(0f)] float resultHoldDuration = 1.6f;
         [SerializeField, Min(0f), Tooltip("바가 목표값을 따라가는 속도")] float fillLerpSpeed = 6f;
         [SerializeField, Tooltip("상단에서의 위치(px, 1080 기준)")] float topOffset = 54f;
         [SerializeField] Sprite fanBarBack;
         [SerializeField] Sprite fanBarOurs;
         [SerializeField] Sprite fanBarRival;
-        [SerializeField, Tooltip("미션 패널 위치 — 왼쪽 중단 기준(px, 1920×1080)")] Vector2 patternPanelPosition = new Vector2(32f, 0f);
-        [SerializeField, Tooltip("미션 패널 크기(px)")] Vector2 patternPanelSize = new Vector2(512f, 384f);
 
         Canvas _canvas;
         Image _barBack;
@@ -48,32 +45,10 @@ namespace ContextStage
         TMP_Text _revengeTag;
         TMP_Text _drainText;
         TMP_Text _drainPopup;
-        RectTransform _patternPanel;
-        TMP_Text _patternTitle;
-        TMP_Text _patternProgress;
-        TMP_Text _patternTimer;
         TMP_Text _bigText;
-        MissionCueSheetView _missionView;
-
-        const string StandingFanEventId = "stadium_contested_fan";
-        // 표시는 독립적인 두 채널로 보관한다. 보상/실패 판정에는 관여하지 않는다.
-        sealed class MissionDisplay
-        {
-            public string Id, Title, Body, Progress, Timer;
-            public bool Active;
-            public bool Achieved;
-            public float ResultRemaining;
-            public Color Color;
-            public bool Visible => Active || ResultRemaining > 0f;
-            public void Clear() { Id = null; Active = false; ResultRemaining = 0f; }
-        }
-        readonly MissionDisplay _pattern = new MissionDisplay();
-        readonly MissionDisplay _standing = new MissionDisplay();
         bool _paused;
         int _bigVersion;
 
-        public static bool HandlesStageEvent(string eventId) => eventId == StandingFanEventId &&
-            StageRuntimeDirector.CurrentStage != null && StageRuntimeDirector.CurrentStage.IsBoss;
 
         float _targetRivalRatio = 1f;
         bool _revenge;
@@ -86,14 +61,7 @@ namespace ContextStage
             EventBus.Subscribe<BossDrainCountdown>(OnDrainCountdown);
             EventBus.Subscribe<BossDrainApplied>(OnDrainApplied);
             EventBus.Subscribe<BossRevengeChanged>(OnRevenge);
-            EventBus.Subscribe<BossPatternAnnounced>(OnPatternAnnounced);
-            EventBus.Subscribe<BossPatternStarted>(OnPatternStarted);
-            EventBus.Subscribe<BossPatternProgress>(OnPatternProgress);
-            EventBus.Subscribe<BossPatternResolved>(OnPatternResolved);
             EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
-            EventBus.Subscribe<StageEventStarted>(OnStandingStarted);
-            EventBus.Subscribe<StageEventProgress>(OnStandingProgress);
-            EventBus.Subscribe<StageEventResolved>(OnStandingResolved);
             EventBus.Subscribe<StageRuntimeApplied>(OnStageApplied);
         }
 
@@ -104,14 +72,7 @@ namespace ContextStage
             EventBus.Unsubscribe<BossDrainCountdown>(OnDrainCountdown);
             EventBus.Unsubscribe<BossDrainApplied>(OnDrainApplied);
             EventBus.Unsubscribe<BossRevengeChanged>(OnRevenge);
-            EventBus.Unsubscribe<BossPatternAnnounced>(OnPatternAnnounced);
-            EventBus.Unsubscribe<BossPatternStarted>(OnPatternStarted);
-            EventBus.Unsubscribe<BossPatternProgress>(OnPatternProgress);
-            EventBus.Unsubscribe<BossPatternResolved>(OnPatternResolved);
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
-            EventBus.Unsubscribe<StageEventStarted>(OnStandingStarted);
-            EventBus.Unsubscribe<StageEventProgress>(OnStandingProgress);
-            EventBus.Unsubscribe<StageEventResolved>(OnStandingResolved);
             EventBus.Unsubscribe<StageRuntimeApplied>(OnStageApplied);
             ResetView();
         }
@@ -138,15 +99,6 @@ namespace ContextStage
             _drainAccent = Mathf.Max(0f, _drainAccent - Time.deltaTime * 2f);
             _rivalText.color = Color.Lerp(Color.white, warningColor, _drainAccent);
 
-            if (!_paused)
-            {
-                if (_pattern.ResultRemaining > 0f || _standing.ResultRemaining > 0f)
-                {
-                    _pattern.ResultRemaining = Mathf.Max(0f, _pattern.ResultRemaining - Time.deltaTime);
-                    _standing.ResultRemaining = Mathf.Max(0f, _standing.ResultRemaining - Time.deltaTime);
-                    RefreshMission();
-                }
-            }
         }
 
         // ---------------- 이벤트 ----------------
@@ -249,126 +201,6 @@ namespace ContextStage
             if (e.Active) ShowBig("REVENGE TIME!", revengeColor, 1.6f);
         }
 
-        void OnPatternAnnounced(BossPatternAnnounced e)
-        {
-            EnsureView();
-            if (!_standing.Active) _standing.Clear();
-            _pattern.Clear();
-            RefreshMission();
-            string title = e.Enhanced ? $"{e.Title}  ▲" : e.Title;
-            ShowBig(title, _revenge ? revengeColor : warningColor, Mathf.Max(0.5f, e.DisplaySeconds));
-        }
-
-        void OnPatternStarted(BossPatternStarted e)
-        {
-            EnsureView();
-            if (_bigText != null) _bigText.gameObject.SetActive(false);
-            _bigVersion++;
-            _pattern.Id = e.PatternId;
-            _pattern.Active = true; _pattern.ResultRemaining = 0f; _pattern.Achieved = false;
-            _pattern.Title = e.Enhanced ? $"{e.Title}  ▲" : e.Title;
-            _pattern.Color = _revenge ? revengeColor : warningColor;
-            _pattern.Body = e.Instruction;
-            _pattern.Progress = "";
-            _pattern.Timer = $"{e.Duration:0.0}s";
-            RefreshMission();
-            _missionView.PlayEntrance();
-        }
-
-        void OnPatternProgress(BossPatternProgress e)
-        {
-            if (!_pattern.Active || _pattern.Id != e.PatternId) return;
-            _pattern.Progress = e.ProgressText;
-            _pattern.Achieved = e.Achieved;
-            _pattern.Timer = $"{e.Remaining:0.0}s";
-            RefreshMission();
-        }
-
-        void OnPatternResolved(BossPatternResolved e)
-        {
-            if (!_pattern.Active || _pattern.Id != e.PatternId) return;
-            _pattern.Active = false;
-            _pattern.ResultRemaining = resultHoldDuration;
-
-            if (e.Success)
-            {
-                _pattern.Title = $"{e.Title}  성공!";
-                _pattern.Color = successColor;
-                _pattern.Body = e.FansMoved > 0
-                    ? $"라이벌 팬 {e.FansMoved}명이 우리 무대로 · 보너스 +{e.BonusScore:N0}"
-                    : $"만석! 보너스 +{e.BonusScore:N0}";
-            }
-            else
-            {
-                _pattern.Title = $"{e.Title}  실패";
-                _pattern.Color = warningColor;
-                _pattern.Body = e.FansMoved > 0
-                    ? $"우리 팬 {e.FansMoved}명이 라이벌 무대로… 감소가 커집니다"
-                    : "기회를 놓쳤습니다";
-            }
-            _pattern.Progress = _pattern.Timer = "";
-            RefreshMission();
-            _missionView.PlayResult(e.Success);
-        }
-
-        void OnStandingStarted(StageEventStarted e)
-        {
-            if (!HandlesStageEvent(e.EventId)) return;
-            EnsureView();
-            if (!_pattern.Active) _pattern.Clear();
-            _standing.Id = e.EventId; _standing.Active = true; _standing.ResultRemaining = 0;
-            _standing.Title = e.Title; _standing.Body = e.Instruction;
-            _standing.Color = warningColor; _standing.Progress = "";
-            _standing.Timer = $"{e.Duration:0.0}s";
-            RefreshMission();
-            if (!_pattern.Active) _missionView.PlayEntrance(StageEventRule.ActiveReadingSeconds);
-            Sound.Play(MissionCueSheetView.StageMissionIntroSoundId);
-        }
-
-        void OnStandingProgress(StageEventProgress e)
-        {
-            if (!HandlesStageEvent(e.EventId) || !_standing.Active || _standing.Id != e.EventId) return;
-            _standing.Progress = e.ProgressText;
-            _standing.Timer = $"{e.Remaining:0.0}s";
-            RefreshMission();
-        }
-
-        void OnStandingResolved(StageEventResolved e)
-        {
-            if (!HandlesStageEvent(e.EventId) || !_standing.Active || _standing.Id != e.EventId) return;
-            _standing.Active = false; _standing.ResultRemaining = resultHoldDuration;
-            _standing.Title = $"{e.Title} · {(e.Success ? "성공!" : "실패")}";
-            _standing.Body = e.ResultText;
-            _standing.Color = e.Success ? successColor : warningColor;
-            _standing.Progress = _standing.Timer = "";
-            RefreshMission();
-            _missionView.PlayStageMissionResult(e.Success);
-        }
-
-        void RefreshMission()
-        {
-            if (_missionView == null) return;
-            MissionDisplay primary = _pattern.Active ? _pattern : _standing.Active ? _standing :
-                _pattern.Visible ? _pattern : _standing.Visible ? _standing : null;
-            _patternPanel.gameObject.SetActive(primary != null);
-            _missionView.SetAssistMission(primary != null && primary.Active ? primary.Id : null);
-            if (primary == null) return;
-            MissionDisplay other = primary == _pattern ? _standing : _pattern;
-            _patternPanel.sizeDelta = new Vector2(patternPanelSize.x, other.Visible ? Mathf.Max(480f, patternPanelSize.y) :
-                Mathf.Max(384f, patternPanelSize.y));
-            _missionView.SetTitle(primary.Title);
-            _patternTitle.color = primary.Color;
-            _missionView.SetBody(primary.Body);
-            _missionView.SetProgress(primary.Progress);
-            _patternProgress.color = primary.Achieved ? new Color32(0x65, 0xE6, 0xA0, 0xFF) : new Color32(0x76, 0xD6, 0xFF, 0xFF);
-            _patternTimer.text = primary.Timer;
-            string secondary = other.Visible ? other.Active
-                ? $"{other.Body}\n{other.Progress}  {other.Timer}"
-                : $"{other.Title}\n{other.Body}" : "";
-            _missionView.SetSecondary(secondary);
-            _canvas.gameObject.SetActive(!_paused);
-        }
-
         // 룰의 OnActivate가 StageRuntimeApplied보다 먼저 초기 팬 비율을 발행한다.
         // 그 확정값을 뒤늦은 화면 초기화가 100% 라이벌로 되돌리면 안 된다.
         void OnStageApplied(StageRuntimeApplied e) => ResetView(e.Stage == null || !e.Stage.IsBoss);
@@ -376,14 +208,12 @@ namespace ContextStage
         void ResetView(bool clearBalance = true)
         {
             StopAllCoroutines(); _popupRoutine = null; _bigVersion++;
-            _pattern.Clear(); _standing.Clear(); _paused = false;
-            if (_missionView != null) _missionView.SetAssistMission(null);
+            _paused = false;
             if (clearBalance) { _targetRivalRatio = 1f; _revenge = false; _balanceInitialized = false; }
             _drainAccent = 0f;
             _fanFeedbackAge = -1f;
             if (_fanLossTrail != null) _fanLossTrail.color = Color.clear;
             if (_fanTransferText != null) _fanTransferText.text = "";
-            if (_patternPanel != null) _patternPanel.gameObject.SetActive(false);
             if (_bigText != null) _bigText.gameObject.SetActive(false);
             if (_drainPopup != null) _drainPopup.gameObject.SetActive(false);
             if (_canvas != null) _canvas.gameObject.SetActive(false);
@@ -490,12 +320,6 @@ namespace ContextStage
             _drainPopup.gameObject.SetActive(false);
 
             // 미션만 좌측 중단으로 이동. 상단 팬 게이지 배치는 유지한다.
-            _patternPanel = CreateRect(canvasObject.transform, "Pattern", new Vector2(0f, .5f), patternPanelPosition, patternPanelSize);
-            MissionCueSheetLayout.Apply(_patternPanel, patternPanelPosition, patternPanelSize);
-            _missionView = MissionCueSheetView.Create(_patternPanel, resolvedFont);
-            _patternTitle = _missionView.Title; _patternTimer = _missionView.Timer;
-            _patternProgress = _missionView.Progress;
-            _patternPanel.gameObject.SetActive(false);
 
             // 큰 자막 (예고 · REVENGE)
             _bigText = CreateText(canvasObject.transform, "Big", resolvedFont, 56f, TextAlignmentOptions.Center, successColor);

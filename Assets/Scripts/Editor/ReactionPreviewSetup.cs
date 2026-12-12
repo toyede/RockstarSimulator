@@ -98,7 +98,7 @@ namespace ContextStage.EditorTools
         }
 
         const string CardBasePrefabPath = "Assets/Card_Prefab/Card_Base.prefab";
-        const string SniperBadgePath = "Assets/Sprites/1205_art/ART-07/sniper_badge.png";
+        const string SniperBadgePath = "Assets/Sprites/1212_art/special_icon.png";
 
         /// <summary>
         /// 개혁안 B1·B6. 카드 앞면의 '노리는 기분' 아이콘(ART-01)과 저격 카드 조준경 배지(ART-07)를
@@ -130,6 +130,8 @@ namespace ContextStage.EditorTools
                 so.FindProperty("calmMoodIcon").objectReferenceValue = calm;
                 so.FindProperty("excitedMoodIcon").objectReferenceValue = hype;
                 so.FindProperty("sniperBadge").objectReferenceValue = badge;
+            so.FindProperty("sniperBadgeSize").floatValue = 42f;
+            so.FindProperty("sniperBadgeOffset").vector2Value = new Vector2(27f, -27f);
                 so.ApplyModifiedPropertiesWithoutUndo();
                 PrefabUtility.SaveAsPrefabAsset(root, CardBasePrefabPath);
                 Debug.Log("[ReactionPreviewSetup] Card mood icons and sniper badge assigned to Card_Base.");

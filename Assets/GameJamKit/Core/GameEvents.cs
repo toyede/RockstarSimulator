@@ -157,6 +157,8 @@ namespace GameJamKit
         public float HypeMultiplier;
         public float CrowdMultiplier;
         public int GainedScore;
+        // Same audience and combo, without the direct card upgrade. Already included in GainedScore.
+        public int UpgradeScoreDelta;
         public float HypeDelta;
         public bool IsSpecialHit;
         public int RawAudienceScore;
@@ -207,4 +209,3 @@ namespace GameJamKit
         public bool AlreadyApplied;
     }
 }
-

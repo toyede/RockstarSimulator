@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GameJamKit;
 using UnityEngine;
 
@@ -26,6 +27,9 @@ namespace ContextStage
         [SerializeField] int[] scoreByPreference = new int[PerformanceReport.PreferenceCount];
         [SerializeField] int[] cardsByPreference = new int[PerformanceReport.PreferenceCount];
 
+        readonly Dictionary<string, int> _plays = new Dictionary<string, int>();
+        int _feverScore, _upgrade, _multiplier, _perfect, _combined, _total, _most;
+        string _favorite;
         bool _feverActive;
 
         public int MaxCombo => maxCombo;
@@ -43,12 +47,16 @@ namespace ContextStage
             EventBus.Subscribe<StageEventResolved>(OnStageEventResolved);
             EventBus.Subscribe<AudienceCardReacted>(OnAudienceReacted);
             EventBus.Subscribe<CardResolved>(OnCardResolved);
+            EventBus.Subscribe<CardScoreApplied>(OnScore);
+            EventBus.Subscribe<PerfectClearScoreApplied>(OnPerfect);
         }
 
         void OnDisable()
         {
             EventBus.Unsubscribe<AudienceCardReacted>(OnAudienceReacted);
             EventBus.Unsubscribe<CardResolved>(OnCardResolved);
+            EventBus.Unsubscribe<CardScoreApplied>(OnScore);
+            EventBus.Unsubscribe<PerfectClearScoreApplied>(OnPerfect);
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
             EventBus.Unsubscribe<ComboChanged>(OnComboChanged);
             EventBus.Unsubscribe<FeverStateChanged>(OnFeverChanged);
@@ -62,6 +70,9 @@ namespace ContextStage
         /// <summary>공연 시작(Ready) 마다 초기화. 종료·초기화 전에 Freeze 를 먼저 부른다.</summary>
         public void ResetStats()
         {
+            _plays.Clear();
+            _feverScore = _upgrade = _multiplier = _perfect = _combined = _total = _most = 0;
+            _favorite = null;
             maxCombo = 0;
             feverCount = 0;
             audiencePeak = 0;
@@ -88,11 +99,34 @@ namespace ContextStage
 
         void OnCardResolved(CardResolved e)
         {
+            _total++;
+            string id = string.IsNullOrEmpty(e.CardId) ? e.DisplayName : e.CardId;
+            if (!string.IsNullOrEmpty(id))
+            {
+                _plays.TryGetValue(id, out int count);
+                _plays[id] = ++count;
+                if (count > _most)
+                {
+                    _most = count;
+                    _favorite = e.DisplayName;
+                }
+            }
             if (e.Role == CardRole.Utility) return;
             int index = (int)e.TargetPreference;
             if (index < 0 || index >= cardsByPreference.Length) return;
             cardsByPreference[index]++;
         }
+
+        // Separate successive deltas. Fever is an overlapping breakdown, not a second bonus.
+        void OnScore(CardScoreApplied e)
+        {
+            if (e.Card.PlayedDuringFever) _feverScore += e.Delta;
+            _upgrade += e.Card.UpgradeScoreDelta;
+            _multiplier += e.Delta - e.Card.GainedScore;
+            if (e.Card.UpgradeScoreDelta != 0 && e.Delta != e.Card.GainedScore) _combined++;
+        }
+
+        void OnPerfect(PerfectClearScoreApplied e) => _perfect += e.FinalScore - e.PreviousScore;
 
         // ---------------- 수집 ----------------
 
@@ -145,6 +179,14 @@ namespace ContextStage
                 targetScore = PerformanceTimer.TargetScore,
                 duration = PerformanceTimer.Duration,
                 isBoss = stage != null && stage.IsBoss,
+                feverCardScore = _feverScore,
+                cardUpgradeDelta = _upgrade,
+                multiplierDelta = _multiplier,
+                perfectClearDelta = _perfect,
+                combinedPlays = _combined,
+                totalPlays = _total,
+                topCardName = _favorite,
+                topCardUses = _most,
                 maxCombo = maxCombo,
                 feverCount = feverCount,
                 audiencePeak = audiencePeak,

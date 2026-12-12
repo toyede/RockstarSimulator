@@ -34,6 +34,17 @@ namespace ContextStage
         [Header("주요 기록")]
         public int maxCombo;
         public int feverCount;
+        public int feverCardScore;
+        public int cardUpgradeDelta;
+        public int multiplierDelta;
+        public int perfectClearDelta;
+        public int combinedPlays;
+        public int totalPlays;
+        public int topCardUses;
+        public string topCardName;
+        public int AugmentNet => cardUpgradeDelta + multiplierDelta + perfectClearDelta;
+        public int MissionsWon => stageEventsSucceeded + bossPatternsSucceeded;
+        public int MissionsTotal => stageEventsTotal + bossPatternsResolved;
 
         [Header("관객")]
         public int audienceRemaining;

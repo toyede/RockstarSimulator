@@ -59,7 +59,7 @@ namespace ContextStage
         [SerializeField] TMP_Text primaryLabel;
 
         [Header("연출")]
-        [SerializeField, Min(0f)] float backdropAlpha = 0.72f;
+        [SerializeField, Min(0f)] float blackoutDuration = .46f;
         [SerializeField, Min(0f)] float paperFlyDuration = 0.5f;
         [SerializeField] float paperStartOffsetY = -1200f;
         [SerializeField] float paperStartTilt = -7f;
@@ -83,6 +83,19 @@ namespace ContextStage
         Action _onSecondary;
         Button _secondaryButton;
         bool _complete;
+        ResultDetailsView _details;
+        void Update()
+        {
+            if (_details != null && _details.IsOpen &&
+                UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                _details.Toggle(false);
+        }
+
+        void SetReading(bool open)
+        {
+            if (primaryButton != null) primaryButton.interactable = _complete && !open;
+            if (_secondaryButton != null) _secondaryButton.interactable = _complete && !open && _onSecondary != null;
+        }
         float _stampRestScale = 1f;
         CanvasGroup _stampInkGroup;
         ResultRankInk _rankInk;
@@ -123,10 +136,16 @@ namespace ContextStage
         public void Show(ResultPresentation data, Action onPrimary, Action retryFirstShow = null)
         {
             if (data == null || root == null) return;
+            _details?.Reset();
             _onPrimary = retryFirstShow ?? onPrimary;
             _onSecondary = retryFirstShow != null ? onPrimary : null;
             Fill(data);
             ConfigureRetryFooter(retryFirstShow != null, data.buttonLabel);
+            if (data.report != null && primaryLabel != null)
+            {
+                _details ??= new ResultDetailsView(root.transform, primaryLabel.font, SetReading);
+                _details.Bind(data.report);
+            }
 
             if (_routine != null) StopCoroutine(_routine);
             if (_bandRoutine != null) StopCoroutine(_bandRoutine);
@@ -149,6 +168,7 @@ namespace ContextStage
                 StopCoroutine(_bandRoutine);
                 _bandRoutine = null;
             }
+            _details?.Reset();
             _onPrimary = null;
             _onSecondary = null;
             if (root != null) root.SetActive(false);
@@ -381,33 +401,53 @@ namespace ContextStage
             SetGroup(verdictGroup, 0f);
             SetGroup(_stampInkGroup, 0f);
             SetGroup(recordsGroup, 0f);
-            if (backdrop != null) backdrop.alpha = 0f;
+            if (backdrop != null)
+            {
+                backdrop.alpha = 0f;
+                if (backdrop.TryGetComponent<Image>(out var ink)) ink.color = Color.black;
+            }
             if (primaryButton != null) primaryButton.interactable = false;
             if (skipCatcher != null) skipCatcher.gameObject.SetActive(true);
+            // The first frame of the front page must never overlap a live stage, even at tall aspects.
             if (paper != null)
             {
+                paper.localScale = Vector3.zero;
                 paper.anchoredPosition = new Vector2(0f, paperStartOffsetY);
                 paper.localRotation = Quaternion.Euler(0f, 0f, paperStartTilt);
             }
             float stampStartScale = Mathf.Max(stampPunchScale, _stampRestScale);
             if (stamp != null) stamp.localScale = Vector3.one * stampStartScale;
 
+            if (backdrop != null)
+            {
+                for (float elapsed = 0; elapsed < blackoutDuration; elapsed += Mathf.Min(.075f, Time.unscaledDeltaTime))
+                {
+                    backdrop.alpha = Mathf.SmoothStep(0f, 1f, elapsed / blackoutDuration);
+                    yield return null;
+                }
+                backdrop.alpha = 1;
+                yield return new WaitForSecondsRealtime(.09f);
+            }
+            if (paper != null) paper.localScale = Vector3.one;
+
             float t = 0f;
             bool headlineShown = false, stampShown = false, recordsShown = false;
             float stampStarted = -1f;
             while (true)
             {
-                t += Time.unscaledDeltaTime;
+                t += Mathf.Min(.075f, Time.unscaledDeltaTime);
 
-                if (backdrop != null) backdrop.alpha = backdropAlpha * Mathf.Clamp01(t / 0.25f);
                 if (paper != null)
                 {
-                    float f = paperFlyDuration <= 0f ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / paperFlyDuration));
-                    paper.anchoredPosition = new Vector2(0f, Mathf.Lerp(paperStartOffsetY, 0f, f));
-                    paper.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(paperStartTilt, paperRestTilt, f));
+                    float u = paperFlyDuration <= 0f ? 1f : Mathf.Clamp01(t / paperFlyDuration);
+                    // Newsprint slides in quickly, passes its rest point by a few pixels and settles.
+                    float tail = 1 - u;
+                    float f = 1 - tail * tail * (1.42f * tail - .42f);
+                    paper.anchoredPosition = new Vector2(110 * (1-f), Mathf.LerpUnclamped(paperStartOffsetY, 0, f));
+                    paper.localRotation = Quaternion.Euler(0, 0, Mathf.LerpUnclamped(paperStartTilt, paperRestTilt, f));
                 }
 
-                if (!headlineShown && t >= headlineAt)
+                if (!headlineShown && t >= Mathf.Min(headlineAt, paperFlyDuration * .18f))
                 {
                     headlineShown = true;
                     StartCoroutine(FadeGroup(headlineGroup, 1f, fadeDuration));
@@ -482,10 +522,12 @@ namespace ContextStage
         void ApplyFinalState()
         {
             _complete = true;
+            _details?.Reveal();
             _rankInk?.SetProgress(1f);
-            if (backdrop != null) backdrop.alpha = backdropAlpha;
+            if (backdrop != null) backdrop.alpha = 1f;
             if (paper != null)
             {
+                paper.localScale = Vector3.one;
                 paper.anchoredPosition = Vector2.zero;
                 paper.localRotation = Quaternion.Euler(0f, 0f, paperRestTilt);
             }

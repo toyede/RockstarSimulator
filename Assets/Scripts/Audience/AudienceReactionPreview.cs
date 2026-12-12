@@ -105,6 +105,7 @@ namespace ContextStage
 
         /// <summary>[검증용] 지금 예상 반응을 띄우고 있는 관객 수.</summary>
         public int VisibleIconCount => _visibleThisFrame.Count;
+        internal bool IsVisibleFor(AudienceId id) => _visibleThisFrame.Contains(id);
 
         /// <summary>[검증용] 지금 몸통 가운데 '알아냄' 표시가 붙은 관객 수.</summary>
         public int VisibleMarkCount => _marks.Count;
@@ -271,7 +272,7 @@ namespace ContextStage
 
                     Sprite sprite = _config.SpriteFor(reaction.Value);
                     if (sprite == null) continue;
-                    ShowIcon(actor, sprite, _config.AlphaFor(reaction.Value));
+                    ShowIcon(actor, sprite, reaction);
                     _visibleThisFrame.Add(member.Id);
                 }
             }
@@ -297,13 +298,19 @@ namespace ContextStage
             CardDefinition shown = handler.Card;
             CardDefinition card = CardSystem.Instance.GetCard(handler.HandIndex);
             if (shown == null || card == null || card.Role == CardRole.Utility ||
-                card.Id != shown.Id)
+                card.Id != shown.Id || CardUseRestriction.IsBlocked(card))
                 return null;
             return card;
         }
 
-        void ShowIcon(AudienceMemberActor actor, Sprite sprite, float targetAlpha)
+        void ShowIcon(AudienceMemberActor actor, Sprite sprite, AudienceReactionResult reaction)
         {
+            int value = reaction.Value;
+            bool strong = reaction.Tier == AudienceReactionTier.None
+                ? actor.ReactionPopup.IsStrongPositive(value) || actor.ReactionPopup.IsStrongNegative(value)
+                : (value > 0 && reaction.Tier == AudienceReactionTier.Best) ||
+                  (value < 0 && reaction.Tier == AudienceReactionTier.Worst);
+            float targetAlpha = Mathf.Clamp01(_config.AlphaFor(value) + (strong ? .16f : 0f));
             AudienceId id = actor.BoundId;
             if (!_icons.TryGetValue(id, out SpriteRenderer icon) || icon == null)
             {
@@ -316,13 +323,14 @@ namespace ContextStage
             t.position = actor.ReactionPopup.RestWorldPosition + (Vector3)_config.WorldOffset;
             float height = sprite.bounds.size.y;
             float scale = height > 0f ? _config.IconWorldHeight / height : 1f;
+            scale *= strong ? 1.24f : value == 0 ? .90f : 1f;
             t.localScale = new Vector3(scale, scale, 1f);
 
             SpriteRenderer body = actor.CharacterRenderer;
             if (body != null) icon.sortingLayerID = body.sortingLayerID;
             icon.sortingOrder = actor.SortingOrder + _config.SortingOrderOffset;
 
-            Color color = _config.Tint;
+            Color color = Color.white; // Only card preferences use hue. Expressions and size carry predictions.
             color.a = Mathf.MoveTowards(
                 icon.gameObject.activeSelf ? icon.color.a : 0f,
                 targetAlpha,

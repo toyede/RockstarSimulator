@@ -276,6 +276,15 @@ namespace ContextStage
                 0.2f);
         }
 
+        // A new card replaces the previous judgement, including on a neutral reaction.
+        public void ClearBored()
+        {
+            _ellipsisRemaining = _frustrationRemaining = 0f;
+            if (_ellipsisRenderer != null) _ellipsisRenderer.enabled = false;
+            if (_frustrationRenderer != null) _frustrationRenderer.enabled = false;
+            StopAndClear(_boredSystem);
+        }
+
         public void PlayBored()
         {
             EnsureVisuals();

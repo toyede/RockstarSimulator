@@ -138,7 +138,13 @@ namespace ContextStage
             }
             foreach(var f in fixtures) if(f!=null)f.color=blackout?Color.black:Color.white;
             if(warmAccent!=null)warmAccent.SetVisual(new Color(1,0.55f,0.2f),blackout || ended?0:0.07f);
-            if(onAir!=null)onAir.color=blackout?Color.black:new Color(0.95f,0.22f,0.2f,1);
+            if(onAir!=null)
+            {
+                float glow = reduceFlashes || StageEventRule.ActiveReadingSeconds > 0 ? .6f :
+                    .5f + .5f * Mathf.Sin(time * (fever ? 6.5f : 2.4f));
+                onAir.color = blackout ? Color.black : Color.Lerp(new Color(.68f,.13f,.12f,1),
+                    fever ? new Color(1,.65f,.29f,1) : new Color(1,.31f,.21f,1), glow);
+            }
             if(audienceWash!=null)
             {
                 Color wash=a;

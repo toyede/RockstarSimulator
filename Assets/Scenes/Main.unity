@@ -1983,7 +1983,7 @@ MonoBehaviour:
   - 100
   window: 8
   waitForSpecialRequest: 1
-  readHoldSeconds: 2
+  readHoldSeconds: 2.5
   deferAfterFeverStart: 2
   eventsResolved: 0
   eventsSucceeded: 0
@@ -5380,16 +5380,15 @@ MonoBehaviour:
   ruleId: festival_flag_wave
   title: "\uAE43\uBC1C \uC6E8\uC774\uBE0C"
   triggerTimes: []
-  window: 4
+  window: 7
   waitForSpecialRequest: 1
-  readHoldSeconds: 2
+  readHoldSeconds: 2.5
   deferAfterFeverStart: 2
   eventsResolved: 0
   eventsSucceeded: 0
   triggerCombo: 10
   cooldown: 25
   maxTriggers: 3
-  requiredCards: 2
   engagementGain: 8
   joinCount: 2
 --- !u!4 &476255910
@@ -27302,12 +27301,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ContextStage.StageEventNoticeUI
   font: {fileID: 11400000, guid: f9409ab9754d80b479fc0616c345236e, type: 2}
-  titleColor: {r: 0.9764706, g: 0.7607843, b: 0.16862746, a: 1}
-  successColor: {r: 0.1882353, g: 0.88235295, b: 0.7254902, a: 1}
-  failColor: {r: 0.9607843, g: 0.49019608, b: 0.2901961, a: 1}
-  resultHoldDuration: 1.8
-  panelPosition: {x: 32, y: 0}
-  panelSize: {x: 512, y: 384}
 --- !u!114 &1193294016
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -27804,14 +27797,11 @@ MonoBehaviour:
   revengeColor: {r: 0.6901961, g: 0.23529412, b: 1, a: 1}
   warningColor: {r: 0.91764706, g: 0.30980393, b: 0.21176471, a: 1}
   successColor: {r: 0.1882353, g: 0.88235295, b: 0.7254902, a: 1}
-  resultHoldDuration: 1.6
   fillLerpSpeed: 6
   topOffset: 54
   fanBarBack: {fileID: 21300000, guid: 3546534d8b1f5eb44b0171dcd0846bf5, type: 3}
   fanBarOurs: {fileID: 21300000, guid: c620284bd50652d4991dae34a49f786a, type: 3}
   fanBarRival: {fileID: 21300000, guid: c2c71f002b094a9459540bc34432009a, type: 3}
-  patternPanelPosition: {x: 32, y: 0}
-  patternPanelSize: {x: 512, y: 384}
 --- !u!4 &1242502040
 Transform:
   m_ObjectHideFlags: 0
@@ -29634,7 +29624,7 @@ MonoBehaviour:
   - 85
   window: 6
   waitForSpecialRequest: 1
-  readHoldSeconds: 2
+  readHoldSeconds: 2.5
   deferAfterFeverStart: 2
   eventsResolved: 0
   eventsSucceeded: 0
@@ -29876,7 +29866,7 @@ MonoBehaviour:
   - 45
   window: 12
   waitForSpecialRequest: 1
-  readHoldSeconds: 2
+  readHoldSeconds: 2.5
   deferAfterFeverStart: 2
   eventsResolved: 0
   eventsSucceeded: 0
@@ -32973,7 +32963,7 @@ MonoBehaviour:
   triggerTimes: []
   window: 15
   waitForSpecialRequest: 1
-  readHoldSeconds: 2
+  readHoldSeconds: 2.5
   deferAfterFeverStart: 2
   eventsResolved: 0
   eventsSucceeded: 0
@@ -34180,7 +34170,7 @@ MonoBehaviour:
   - 80
   window: 12
   waitForSpecialRequest: 1
-  readHoldSeconds: 2
+  readHoldSeconds: 2.5
   deferAfterFeverStart: 2
   eventsResolved: 0
   eventsSucceeded: 0

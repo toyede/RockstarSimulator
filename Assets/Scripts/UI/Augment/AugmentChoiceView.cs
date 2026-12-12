@@ -241,7 +241,30 @@ namespace ContextStage
             RefreshTierShine();
             SetDetailsVisible(true);
 
-            SetText(tierText, string.IsNullOrWhiteSpace(model.tierLabel) ? "AUGMENT" : model.tierLabel.ToUpperInvariant());
+            if (!tierText && cardVisualRoot && nameText)
+            {
+                tierText = Instantiate(nameText, cardVisualRoot, false);
+                tierText.name = "TierStamp";
+                tierText.raycastTarget = false;
+                tierText.rectTransform.anchoredPosition = new Vector2(0, 177);
+                tierText.rectTransform.sizeDelta = new Vector2(188, 32);
+                tierText.resizeTextMinSize = 16;
+                tierText.fontSize = tierText.resizeTextMaxSize = 22;
+                var edge = tierText.GetComponent<Outline>() ?? tierText.gameObject.AddComponent<Outline>();
+                edge.effectDistance = new Vector2(2, -2);
+                edge.effectColor = new Color32(21, 13, 25, 255);
+            }
+            string tier = _tier == AugmentTier.Gold ? GameLanguage.Pick("골드", "GOLD")
+                : _tier == AugmentTier.Silver ? GameLanguage.Pick("실버", "SILVER") : GameLanguage.Pick("브론즈", "BRONZE");
+            string bars = _tier == AugmentTier.Gold ? "III" : _tier == AugmentTier.Silver ? "II" : "I";
+            SetText(tierText, bars + "  " + tier);
+            if (tierText != null)
+            {
+                tierText.color = _tier == AugmentTier.Gold ? new Color32(255, 221, 108, 255)
+                    : _tier == AugmentTier.Silver ? new Color32(208, 237, 255, 255) : new Color32(255, 175, 126, 255);
+                tierText.resizeTextMaxSize = Mathf.Max(tierText.fontSize, tierText.resizeTextMaxSize);
+                tierText.resizeTextForBestFit = true;
+            }
             SetText(nameText, model.displayName ?? "");
             SetText(descriptionText, model.description ?? "");
             SetText(selectButtonText, "SELECT");
@@ -491,6 +514,7 @@ namespace ContextStage
 
         void SetDetailsVisible(bool visible)
         {
+            if (tierText != null) tierText.gameObject.SetActive(visible);
             if (cardDetailsRoot != null)
                 cardDetailsRoot.SetActive(visible && !_isGrantCard);
             if (grantedCardDetailsRoot != null)

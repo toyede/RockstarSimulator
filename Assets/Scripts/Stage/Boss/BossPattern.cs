@@ -24,6 +24,7 @@ namespace ContextStage
         public abstract string Id { get; }
         public abstract string Title { get; }
         public abstract string Instruction { get; }
+        public virtual MissionGoal Goal => default;
         public abstract string ProgressText { get; }
         public virtual float Window => Config.PatternWindow;
 
@@ -226,6 +227,7 @@ namespace ContextStage
             }
         }
         public override CrowdPreference? RecruitPreference => ToPreference(_request);
+        public override MissionGoal Goal => new(0, 1, preference: RecruitPreference);
 
         public override bool CanStart()
         {
@@ -286,6 +288,7 @@ namespace ContextStage
         int Required => Enhanced ? Config.BeatmatchCardsEnhanced : Config.BeatmatchCards;
 
         public override string Id => "beatmatch";
+        public override MissionGoal Goal => new(_played, Required, Broken);
         public override string Title => "BEATMATCH";
         public override string Instruction => $"박자를 놓치지 마 — 콤보를 지키며 카드 {Required}장!";
         public override string ProgressText => Broken ? "콤보 끊김" : $"{_played} / {Required}";
@@ -317,6 +320,7 @@ namespace ContextStage
         int Required => Enhanced ? Config.KillSwitchPositivesEnhanced : Config.KillSwitchPositives;
 
         public override string Id => "kill_switch";
+        public override MissionGoal Goal => new(_positives, Required);
         public override string Title => "KILL SWITCH";
         public override string Instruction
         {

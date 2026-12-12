@@ -25,7 +25,7 @@ namespace ContextStage
     public sealed class BossStagePresentation : MonoBehaviour
     {
         const int DropZoomPulses = 3;
-        const float DropZoomAmount = 0.085f;
+        const float DropZoomAmount = 0.04f;
         const float DropZoomAttackFraction = 0.2f;
         const float PeekArmOverhang = 28f;
 
@@ -351,7 +351,9 @@ namespace ContextStage
             if (!_locked)
             {
                 _locked = true;
+                CardDragHandler.SuspendForBoss();
                 CardInput.Locked = true;
+                if (SpecialAudienceManager.HasInstance) SpecialAudienceManager.Instance.SetBossHold(true);
                 if (FeverSystem.HasInstance)
                 {
                     _pausedFever = FeverSystem.Instance;
@@ -379,6 +381,7 @@ namespace ContextStage
             if (!_locked) return;
             _locked = false;
             CardInput.Locked = false;
+            if (SpecialAudienceManager.HasInstance) SpecialAudienceManager.Instance.SetBossHold(false);
             if (_pausedFever != null) _pausedFever.SetBossPresentationPaused(false);
             _pausedFever = null;
             if (_timerPausedByUs)

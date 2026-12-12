@@ -21,8 +21,33 @@ namespace ContextStage
             _animator.SpeedMultiplier *= PlaybackScale;
         }
 
+        bool _hiddenBeforeJoining;
+        SpriteRenderer[] _parts;
+
+        void Start()
+        {
+            // Rim lights are created in Awake, potentially after this object's OnEnable.
+            if (_hiddenBeforeJoining) RefreshLineup(null);
+            RefreshLineup(StageRuntimeDirector.CurrentStage?.StageId);
+        }
+        void OnStage(StageRuntimeApplied e) => RefreshLineup(e.StageId);
+
+        void RefreshLineup(string id)
+        {
+            var basic = _animator.GetClip(BasicClip);
+            bool hide = id == "stage_01" && basic != null && basic.FrameCount > 0 &&
+                basic.frames[0] && basic.frames[0].name.StartsWith("skunk_", System.StringComparison.OrdinalIgnoreCase);
+            if (_hiddenBeforeJoining == hide) return;
+            _hiddenBeforeJoining = hide;
+            // Includes the runtime rim light child. Leave playback and the dialogue cast untouched.
+            if (hide) _parts = GetComponentsInChildren<SpriteRenderer>(true);
+            foreach (var part in _parts) if (part) part.forceRenderingOff = hide;
+        }
+
         void OnEnable()
         {
+            EventBus.Subscribe<StageRuntimeApplied>(OnStage);
+            RefreshLineup(StageRuntimeDirector.CurrentStage?.StageId);
             EventBus.Subscribe<CardResolved>(OnCardResolved);
             EventBus.Subscribe<ComboChanged>(OnComboChanged);
             EventBus.Subscribe<FeverStateChanged>(OnFeverChanged);
@@ -33,6 +58,8 @@ namespace ContextStage
 
         void OnDisable()
         {
+            EventBus.Unsubscribe<StageRuntimeApplied>(OnStage);
+            RefreshLineup(null);
             EventBus.Unsubscribe<CardResolved>(OnCardResolved);
             EventBus.Unsubscribe<ComboChanged>(OnComboChanged);
             EventBus.Unsubscribe<FeverStateChanged>(OnFeverChanged);

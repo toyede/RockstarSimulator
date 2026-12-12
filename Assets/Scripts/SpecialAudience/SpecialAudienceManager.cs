@@ -67,17 +67,24 @@ namespace ContextStage
         HeatStage _currentRequest;
         bool _hitRaisedForCurrentRequest;     // 한 요청당 Special Hit 이벤트 1회 보장
         float _lastReportedRemaining = -1f;   // 같은 값 중복 통지 방지
-        bool _tutorialHold;
+        bool _tutorialHold, _bossHold;
+        bool Held => _tutorialHold || _bossHold;
+        internal bool BossHold => _bossHold;
         float _heldRemaining;
 
         /// <summary>요청 만료/다음 자동 등장만 보류한다. 액터 이동과 성공 연출은 계속된다.</summary>
-        public void SetTutorialHold(bool held)
+        public void SetTutorialHold(bool held) => SetHold(ref _tutorialHold, held);
+
+        internal void SetBossHold(bool held) => SetHold(ref _bossHold, held);
+
+        void SetHold(ref bool source, bool held)
         {
-            if (_tutorialHold == held) return;
-            if (held) _heldRemaining = Mathf.Max(0f, _phaseDeadline - Time.time);
+            bool before = Held;
+            source = held;
+            if (before == Held) return;
+            if (Held) _heldRemaining = Mathf.Max(0f, _phaseDeadline - Time.time);
             else if (_phase == Phase.Active || _phase == Phase.Waiting)
                 _phaseDeadline = Time.time + _heldRemaining;
-            _tutorialHold = held;
         }
 
         /// <summary>셔플 백. 매 등장마다 새 리스트를 만들지 않고 재사용한다.</summary>
@@ -96,13 +103,13 @@ namespace ContextStage
         /// 드롭 하이라이트·화살표는 HasActiveRequest 대신 이 값을 보면 된다.
         /// </summary>
         public bool IsAcceptingHits =>
-            _phase == Phase.Active && (_tutorialHold || Time.time < _phaseDeadline);
+            _phase == Phase.Active && (Held || Time.time < _phaseDeadline);
         public HeatStage CurrentRequestType => _currentRequest;
         public SpecialAudienceConfig Config => config;
         public float RequestDuration => config != null ? config.RequestDuration : 0f;
 
         public float RemainingTime =>
-            _phase == Phase.Active ? (_tutorialHold ? _heldRemaining : Mathf.Max(0f, _phaseDeadline - Time.time)) : 0f;
+            _phase == Phase.Active ? (Held ? _heldRemaining : Mathf.Max(0f, _phaseDeadline - Time.time)) : 0f;
 
         /// <summary>현재 남은 시간의 0~1 비율. 게이지용.</summary>
         public float RemainingNormalized =>
@@ -305,7 +312,7 @@ namespace ContextStage
         /// <summary>시스템을 멈춘다. 활성 요청이 있으면 StageEnded 로 종료 처리한다.</summary>
         public void StopSystem()
         {
-            _tutorialHold = false;
+            _tutorialHold = _bossHold = false;
             if (_phase == Phase.Active || _phase == Phase.HitHold)
                 EndRequest(SpecialAudienceEndReason.StageEnded, hideInstant: true);
 
@@ -317,7 +324,7 @@ namespace ContextStage
         /// <summary>내부 상태를 초기값으로 되돌린다. (타이머·셔플 백·연출)</summary>
         public void ResetSystem()
         {
-            _tutorialHold = false;
+            _tutorialHold = _bossHold = false;
             _phase = Phase.Stopped;
             _phaseDeadline = 0f;
             _hitRaisedForCurrentRequest = false;
@@ -400,10 +407,21 @@ namespace ContextStage
 
         // ---------------- 타이머 ----------------
 
+        static bool BossBusy()
+        {
+            var director = StageRuntimeDirector.Active;
+            if (director == null) return false;
+            var rules = director.ActiveRules;
+            for (int i = 0; i < rules.Count; ++i)
+                if (rules[i] is BossBattleRule boss && (boss.IsLeadIn || boss.IsPatternActive))
+                    return true;
+            return false;
+        }
+
         void Update()
         {
             // 디버그 키는 시스템이 꺼져 있어도 받는다 (Play Mode 에서 바로 확인할 수 있도록)
-            if (!_tutorialHold) HandleDebugKey();
+            if (!Held) HandleDebugKey();
 
             if (_phase == Phase.Stopped) return;
 
@@ -414,9 +432,11 @@ namespace ContextStage
             switch (_phase)
             {
                 case Phase.Waiting:
-                    if (_tutorialHold) return;
+                    if (Held) return;
                     if (Time.time >= _phaseDeadline)
                     {
+                        // Do not roll a new target over live objectives. Guest List uses ForceSpawn.
+                        if (StageEventRule.AnyRunning || BossBusy()) return;
                         if (TryTakeAvailableRequest(out HeatStage requestType))
                             Spawn(requestType);
                         else
@@ -426,7 +446,7 @@ namespace ContextStage
 
                 case Phase.Active:
                     ReportRemaining();
-                    if (_tutorialHold) return;
+                    if (Held) return;
                     if (Time.time >= _phaseDeadline)
                     {
                         var type = _currentRequest;
@@ -464,7 +484,7 @@ namespace ContextStage
             _lastReportedRemaining = -1f;
             _phase = Phase.Active;
             _phaseDeadline = Time.time + config.RequestDuration;
-            if (_tutorialHold) _heldRemaining = config.RequestDuration;
+            if (Held) _heldRemaining = config.RequestDuration;
 
             OnSpecialAudienceSpawned?.Invoke(requestType, config.RequestDuration);
             EventBus.Raise(new SpecialAudienceSpawned { RequestType = requestType, Duration = config.RequestDuration });
@@ -496,7 +516,7 @@ namespace ContextStage
         {
             _phase = Phase.Waiting;
             _phaseDeadline = Time.time + config.SpawnInterval;
-            if (_tutorialHold) _heldRemaining = config.SpawnInterval;
+            if (Held) _heldRemaining = config.SpawnInterval;
         }
 
         // ---------------- 셔플 백 ----------------

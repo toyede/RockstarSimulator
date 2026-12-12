@@ -17,15 +17,14 @@ namespace ContextStage
         readonly List<AudienceId> _startingAudience = new List<AudienceId>();
         AudienceRosterSystem _rainRoster;
         float _previousDecayMultiplier;
+        bool _boosted;
         int RequiredSurvivors => Mathf.Max(1, _startingAudience.Count - allowedDepartures);
 
+        protected override MissionGoal Goal => new(CountSurvivors(), RequiredSurvivors);
         protected override string Instruction =>
             $"몰입도가 더 빨리 줄어요. 비가 그칠 때까지 알맞은 카드로 기존 관객 {RequiredSurvivors}명 이상을 지키세요.";
 
         protected override string ProgressText => $"기존 관객 {CountSurvivors()}/{_startingAudience.Count}명 · 목표 {RequiredSurvivors}명";
-
-        // 비는 시작 즉시 내린다. 제한시간을 멈추면 감소 2배 구간만 길어지므로 읽기 정지를 쓰지 않는다.
-        protected override bool PauseTimerWhileReading => false;
 
         protected override bool CanBegin() => base.CanBegin() &&
             Context.AudienceRoster != null && Context.AudienceRoster.Count > 0;
@@ -36,6 +35,12 @@ namespace ContextStage
             _rainRoster = Context.AudienceRoster;
             foreach (var member in _rainRoster.Members)
                 _startingAudience.Add(member.Id);
+        }
+
+        protected override void OnEventTick(float deltaTime)
+        {
+            if (_boosted || IsReadHold || _rainRoster == null) return;
+            _boosted = true;
             _previousDecayMultiplier = _rainRoster.EngagementDecayMultiplier;
             _rainRoster.EngagementDecayMultiplier = _previousDecayMultiplier * decayMultiplier;
         }
@@ -66,7 +71,8 @@ namespace ContextStage
 
         void RestoreDecay()
         {
-            if (_rainRoster != null) _rainRoster.EngagementDecayMultiplier = _previousDecayMultiplier;
+            if (_boosted && _rainRoster != null) _rainRoster.EngagementDecayMultiplier = _previousDecayMultiplier;
+            _boosted = false;
             _rainRoster = null;
             _startingAudience.Clear();
         }

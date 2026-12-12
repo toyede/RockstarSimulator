@@ -538,6 +538,8 @@ Tools/GameJamKit/Export .unitypackage
 
 ## 변경 이력 (프로젝트에서 킷을 수정한 기록)
 
+- 2026-12-13: `CardResolved.UpgradeScoreDelta`에 같은 관객과 콤보에서 직접 카드 강화가 더한 점수 차이를 기록한다. 이미 지급액에 포함되며 추가 지급하지 않는다.
+
 - 2026-11-28 (Codex): 공연 슬로모션과 HitStop은 각 요청에서 가장 낮은 시간 배율을 적용한다. 관객 속마음 집중 중엔 볼륨 설정을 바꾸지 않고 BGM/SFX를 낮추되 타이핑 보이스는 제외한다.
 
 - 2026-11-28 (Codex): `CardResolved.PlayedDuringFever`에 카드 사용 시점의 피버 상태를 기록한다. 정전 미션은 이 값으로 피버 중 카드를 Miss 실패에서 제외한다.
@@ -576,4 +578,3 @@ Tools/GameJamKit/Export .unitypackage
 # 카드 음정 실험용 오디오 연결 (2026-12-05)
 
 `AudioManager.TryGetBgmPosition`은 크로스페이드의 새 곡이 실제 재생 중일 때만 곡 위치를 돌려준다. `PlayMappedSfx`는 라이브러리에서 고른 한 클립을 선택적으로 교체한다. 기존 버스, 볼륨, 쿨다운과 속마음 감쇠는 그대로 쓴다. 일반 `Sound.Play`와 BGM에는 음정 처리를 하지 않는다.
-

@@ -24,18 +24,18 @@ namespace ContextStage.EditorTools
         /// </summary>
         static readonly (string folder, CrowdPreference preference, AudienceEngagementStage stage, string clipName, int frameCount)[] Sources =
         {
-            // 1101 calm_v2 는 0~5번이 한 사이클이고 6번은 0번과 같으며, 7~11번은 1~5번의 좌우 반전 복사본이다.
+            // 1212 calm 는 0~5번이 한 사이클이고 6번은 0번과 같으며, 7~11번은 1~5번의 좌우 반전 복사본이다.
             // 제자리에서 좌우가 뒤집혀 보이지 않도록 0~5번만 반복한다.
-            ("Assets/Sprites/1101_art/singalong_calm_v2", CrowdPreference.Singalong, AudienceEngagementStage.Calm, "Singalong_Calm", 6),
-            ("Assets/Sprites/1016_art/1016_art/crowd_animated/Singalong/Singalong_Hype", CrowdPreference.Singalong, AudienceEngagementStage.Excited, "Singalong_Excited", 0),
-            ("Assets/Sprites/1101_art/chill_calm_v2", CrowdPreference.Chill, AudienceEngagementStage.Calm, "Chill_Calm", 6),
-            ("Assets/Sprites/1016_art/1016_art/crowd_animated/Chill/Chill_Hype", CrowdPreference.Chill, AudienceEngagementStage.Excited, "Chill_Excited", 0),
-            ("Assets/Sprites/1101_art/mosh_calm_v2", CrowdPreference.Mosh, AudienceEngagementStage.Calm, "Mosh_Calm", 6),
-            ("Assets/Sprites/1016_art/1016_art/crowd_animated/Mosh/Mosh_hype", CrowdPreference.Mosh, AudienceEngagementStage.Excited, "Mosh_Excited", 0),
+            ("Assets/Sprites/1212_art/singalong_calm", CrowdPreference.Singalong, AudienceEngagementStage.Calm, "Singalong_Calm", 6),
+            ("Assets/Sprites/1212_art/Singalong_Hype", CrowdPreference.Singalong, AudienceEngagementStage.Excited, "Singalong_Excited", 0),
+            ("Assets/Sprites/1212_art/chill_calm", CrowdPreference.Chill, AudienceEngagementStage.Calm, "Chill_Calm", 6),
+            ("Assets/Sprites/1212_art/Chill_Hype", CrowdPreference.Chill, AudienceEngagementStage.Excited, "Chill_Excited", 0),
+            ("Assets/Sprites/1212_art/mosh_calm", CrowdPreference.Mosh, AudienceEngagementStage.Calm, "Mosh_Calm", 6),
+            ("Assets/Sprites/1212_art/Mosh_hype", CrowdPreference.Mosh, AudienceEngagementStage.Excited, "Mosh_Excited", 0),
         };
 
         // 6x2 시트 정리(조각 병합·Point 필터) 대상 폴더
-        static readonly string[] NormalizedArtRoots = { "/1016_art/", "/1101_art/" };
+        static readonly string[] NormalizedArtRoots = { "/1212_art/" };
 
         [MenuItem("Tools/Audience/Import Animated Species Sheets")]
         public static void ImportAll()

@@ -58,6 +58,9 @@ namespace ContextStage
         Text _drainText;
         Text _receipt;
         Text _openingGoal;
+        ScoreRankUI _rank;
+        string _nextRank;
+        int _displayScore;
         int _shownGoal = -1;
         bool _shownGoalEnglish;
         float _receiptRemaining;
@@ -94,6 +97,7 @@ namespace ContextStage
             EventBus.Subscribe<GameStateChanged>(OnState);
             EventBus.Subscribe<PerfectClearScoreApplied>(OnPerfectClearScoreApplied);
             _active = this;
+            _rank = FindFirstObjectByType<ScoreRankUI>(FindObjectsInactive.Include);
             if (pulseFromRightEdge && numberFeedback != null)
                 numberFeedback.AnchorPulseToRight();
             if (scoreText != null) _normalColor = scoreText.color;
@@ -153,9 +157,20 @@ namespace ContextStage
             else
                 label = (card.IsSpecialHit ? GameLanguage.Pick("저격 ", "Hit ") : GameLanguage.Pick("관객 ", "Crowd ")) +
                     $"{Signed(card.RawScore)} ×{card.ComboMultiplier:0.##}";
-            string broken = card.ComboBroken && !card.PlayedDuringFever
-                ? GameLanguage.Pick(" 콤보 끊김", " Combo lost") : "";
-            return $"{label}{boost} = {Signed(result.Delta)}{broken}";
+            string combo = "";
+            if (!card.PlayedDuringFever)
+            {
+                if (card.ComboBroken) combo = GameLanguage.Pick("  콤보 끊김", "  Combo lost");
+                else if (card.ComboCount > 0)
+                    combo = card.RawScore > 0 || card.IsSpecialHit
+                        ? $"  {card.ComboCount} COMBO"
+                        : GameLanguage.Pick("  콤보 유지", "  Held");
+            }
+            int extra = card.UpgradeScoreDelta + result.Delta - card.GainedScore;
+            if (extra != 0)
+                return $"{Signed(result.Delta)}  " + GameLanguage.Pick("증강 ", "Aug. ") +
+                    $"{Signed(extra)}" + GameLanguage.Pick(" 포함", " incl.") + combo;
+            return $"{label}{boost} = {Signed(result.Delta)}{combo}";
         }
 
         void OnCardScore(CardScoreApplied result)
@@ -218,9 +233,12 @@ namespace ContextStage
         void RefreshOpeningGoal()
         {
             if (scoreText == null) return;
-            int goal = !showTargetScore && StageRuntimeDirector.CurrentStage?.StageId == "stage_01"
-                ? PerformanceTimer.TargetScore : 0;
-            if (goal == 0 && _shownGoal == 0) return;
+            int target = PerformanceTimer.TargetScore;
+            string next = null;
+            int goal = !showTargetScore ? target : 0;
+            if (_displayScore >= target && target > 0 && _rank != null)
+                _rank.TryNextRank(_displayScore, target, out next, out goal);
+            if (_nextRank != next) { _nextRank = next; _shownGoal = -1; }
             SetOpeningGoal(goal, GameLanguage.English);
         }
 
@@ -231,7 +249,9 @@ namespace ContextStage
             _shownGoalEnglish = english;
             if (goal > 0) {
                 if (_openingGoal == null) _openingGoal = MakeHudLine("OpeningShowGoal", 26);
-                _openingGoal.text = english ? $"GOAL {goal:N0}" : $"목표 {goal:N0}점";
+                _openingGoal.text = _nextRank == null
+                    ? (english ? $"GOAL {goal:N0}" : $"목표 {goal:N0}점")
+                    : (english ? $"{goal:N0} to {_nextRank}" : $"{_nextRank}까지 {goal:N0}점");
                 _openingGoal.color = new Color32(255, 231, 164, 255);
             }
             if (_openingGoal != null) _openingGoal.enabled = goal > 0;
@@ -368,9 +388,10 @@ namespace ContextStage
         void Refresh(int score)
         {
             if (scoreText == null) return;
+            _displayScore = score;
             RefreshOpeningGoal();
             int target = PerformanceTimer.TargetScore;
-            scoreText.text = showTargetScore && target > 0
+            scoreText.text = showTargetScore && target > 0 && score < target
                 ? $"{prefix}{score} / {target}"
                 : prefix + score;
             UpdateLabelOffset(score);

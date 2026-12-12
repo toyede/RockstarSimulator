@@ -106,8 +106,10 @@ namespace ContextStage
     /// <summary>패턴 창 시작.</summary>
     public readonly struct BossPatternStarted
     {
-        public BossPatternStarted(string patternId, string title, string instruction, float duration, bool enhanced)
+        public MissionGoal Goal { get; }
+        public BossPatternStarted(string patternId, string title, string instruction, float duration, bool enhanced, MissionGoal goal = default)
         {
+            Goal = goal;
             PatternId = patternId;
             Title = title;
             Instruction = instruction;
@@ -125,8 +127,10 @@ namespace ContextStage
     /// <summary>패턴 진행 중 매 프레임.</summary>
     public readonly struct BossPatternProgress
     {
-        public BossPatternProgress(string patternId, float remaining, float duration, string progressText, bool achieved)
+        public MissionGoal Goal { get; }
+        public BossPatternProgress(string patternId, float remaining, float duration, string progressText, bool achieved, MissionGoal goal = default)
         {
+            Goal = goal;
             PatternId = patternId;
             Remaining = remaining;
             Duration = duration;

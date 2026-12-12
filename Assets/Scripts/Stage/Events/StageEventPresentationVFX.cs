@@ -68,8 +68,8 @@ namespace ContextStage
             Clear(); _eventId = e.EventId;
             if (e.EventId == "arena_blackout") { _blackout = true; return; }
             if (e.EventId == "festival_rain_shower") return; // 기존 비 시스템에서 버스트
-            if (e.EventId == "arena_big_screen") Burst(32, Gold, false, true);
-            else Burst(48, e.EventId == "stadium_contested_fan" ? Teal : Purple);
+            if (e.EventId == "arena_big_screen") Burst(10, Gold, false, true);
+            else Burst(14, e.EventId == "stadium_contested_fan" ? Teal : Purple);
         }
         void OnResult(StageEventResolved e)
         {
@@ -77,7 +77,8 @@ namespace ContextStage
             _eventId = null;
             if (e.EventId == "arena_blackout") { _blackout = false; _restorePending = true; return; }
             if (e.EventId == "festival_rain_shower") return;
-            Burst(e.Success ? 96 : 32, e.Success ? Gold : Warning, !e.Success);
+            if (e.EventId == "festival_flag_wave") { if (e.Success) RecoveryWave(); return; }
+            Burst(e.Success ? 26 : 10, e.Success ? Gold : Warning, !e.Success);
         }
         bool IsBoss => StageRuntimeDirector.CurrentStage != null && StageRuntimeDirector.CurrentStage.IsBoss;
         void OnCrisis(AudienceCrisisWarningStarted e) { if (!IsBoss) Burst(48, Warning, true, true); }
@@ -85,7 +86,7 @@ namespace ContextStage
         void OnCancel(AudienceCrisisCancelled e) => Clear();
         void OnSupport(AudienceComebackStarted e) { if (!IsBoss) Burst(48, Teal, false, false, true); }
         void OnSupportResult(AudienceComebackResolved e) { if (e.JoinedCount > 0 && !IsBoss) RecoveryWave(); }
-        void OnBossResult(BossPatternResolved e) { if (IsBoss) Burst(e.Success ? 48 : 24, e.Success ? Teal : Warning, !e.Success); }
+        void OnBossResult(BossPatternResolved e) { if (IsBoss) Burst(e.Success ? 18 : 8, e.Success ? Teal : Warning, !e.Success); }
         void OnStage(StageRuntimeApplied e) { Clear(); _camera = Camera.main; }
         void OnState(GameStateChanged e)
         {

@@ -9,9 +9,9 @@ intro_stage_01	S01-07	hedgehog	고슴도치	neutral	Hedgehog_Stern	lean	Attentio
 intro_stage_01	S01-08	raccoon	너구리	neutral	Raccoon_Puzzled	tilt	Puzzled_R					What about it?
 intro_stage_01	S01-09	hedgehog	고슴도치	neutral	Hedgehog_Dry							It's off. You were the only one who heard that killer intro.
 intro_stage_01	S01-10								ad	amp_connection		He flips the mic on. An ad blares from the billboard across the street.\n“LUX//FAUNA — LIVE AT THE STADIUM”
-intro_stage_01	S01-11	raccoon	너구리	neutral	Raccoon_Starstruck	pop	Music	Note				Wanna play that one? I know the chords.
-intro_stage_01	S01-12	hedgehog	고슴도치	neutral	Hedgehog_Dry	nod						So does everyone. It's the money chord progression.
-intro_stage_01	S01-13	raccoon	너구리	neutral	Raccoon_Puzzled	tilt						What's a money chord?
+intro_stage_01	S01-11	raccoon	너구리	neutral	Raccoon_Starstruck	pop	Music	Note				Wanna play that one? I know the chords. The money chords!
+intro_stage_01	S01-12	hedgehog	고슴도치	neutral	Hedgehog_Dry	nod						Great. Let's debut with somebody else's song.
+intro_stage_01	S01-13	raccoon	너구리	neutral	Raccoon_Puzzled	tilt						Okay, we'll play ours. But I really do know the chords.
 intro_stage_01	S01-14								sheet			The ad switches songs. Same chords.\nRaccoon quietly pulls out his own chord chart.
 intro_stage_01	S01-15	hedgehog	고슴도치	excited	Hedgehog_Count	pop	Attention	Spark				One, two. One, two, three, four!
 intro_stage_02	S02-01											The opening slot at a basement venue.\nIn the corner, Skunk is packing up his bass and gear.

@@ -43,6 +43,7 @@ namespace ContextStage
 
         /// <summary>지금 누르고 있는 손패 카드(드래그 전). 꾹 누르고 있으면 예상 반응 미리보기가 뜬다.</summary>
         public static CardDragHandler Pressed { get; private set; }
+        internal bool ReleaseCancels => Pressed == this && Time.unscaledTime - _pressedAt > HoldThreshold;
 
         /// <summary>
         /// 이보다 짧게 눌렀다 떼면 카드를 낸다. 이만큼 누르고 있으면 미리보기가 뜨고, 그 뒤에 떼면 취소된다.
@@ -212,6 +213,24 @@ namespace ContextStage
             // 꾹 눌러 미리보기를 본 뒤 떼면 카드를 내지 않는다(취소).
             if (!_bound || _dragging || Time.unscaledTime - _pressedAt > HoldThreshold || !_cardInput.CanUseCard(_handIndex)) return;
             if (TapArmed == this) { CancelAim(); return; }
+            if (!TryArmSpecial()) PlayTap(SpecialCardRequest.None, null);
+        }
+
+        // A locked camera cannot receive a drop. Retain the selected request as a tap aim.
+        internal static void SuspendForBoss()
+        {
+            var drag = Current;
+            if (drag == null || !drag._dragging) return;
+            drag._pixelTrail?.End();
+            drag.RemovePlaceholder();
+            drag.RestoreToHand();
+            drag.ResetVisualState();
+            if (drag._bound && drag._cardInput != null && drag._cardInput.CanUseCard(drag._handIndex))
+                drag.TryArmSpecial();
+        }
+
+        bool TryArmSpecial()
+        {
             if (_card != null && _card.Role == CardRole.Special && SpecialAudience.IsAcceptingHits &&
                 SpecialAudienceManager.Instance.RequireDropOnTarget && _card.TargetStage == SpecialAudienceManager.Instance.CurrentRequestType &&
                 !CardUseRestriction.IsBlocked(CardSystem.Instance.GetCard(_handIndex)) &&
@@ -223,10 +242,10 @@ namespace ContextStage
                     TapArmed = this;
                     _aim = CardTapAimView.Create(this, target, _dragLayer);
                     AnimateScale(hoverScale);
-                    return;
+                    return true;
                 }
             }
-            PlayTap(SpecialCardRequest.None, null);
+            return false;
         }
 
         internal bool AimStillValid(SpecialAudienceDropTarget target) =>

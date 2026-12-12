@@ -1,10 +1,34 @@
 namespace ContextStage
 {
+    // Counts come from the rule that actually awards the mission, never from its localized copy.
+    public readonly struct MissionGoal
+    {
+        public readonly int Current, Required;
+        public readonly bool Broken;
+        public readonly CrowdPreference? Preference;
+
+        public MissionGoal(int current, int required, bool broken = false, CrowdPreference? preference = null)
+        {
+            Current = current;
+            Required = required;
+            Broken = broken;
+            Preference = preference;
+        }
+    }
+
+    public readonly struct MissionCancelled
+    {
+        public readonly string Id;
+        public MissionCancelled(string id) => Id = id;
+    }
+
     /// <summary>스테이지 기믹 이벤트 시작. 알림 UI 가 구독한다.</summary>
     public readonly struct StageEventStarted
     {
-        public StageEventStarted(string eventId, string title, string instruction, float duration)
+        public MissionGoal Goal { get; }
+        public StageEventStarted(string eventId, string title, string instruction, float duration, MissionGoal goal = default)
         {
+            Goal = goal;
             EventId = eventId;
             Title = title;
             Instruction = instruction;
@@ -20,8 +44,10 @@ namespace ContextStage
     /// <summary>이벤트 진행 중 매 프레임 (남은 시간·진행도 문구).</summary>
     public readonly struct StageEventProgress
     {
-        public StageEventProgress(string eventId, float remaining, float duration, string progressText)
+        public MissionGoal Goal { get; }
+        public StageEventProgress(string eventId, float remaining, float duration, string progressText, MissionGoal goal = default)
         {
+            Goal = goal;
             EventId = eventId;
             Remaining = remaining;
             Duration = duration;
@@ -37,18 +63,27 @@ namespace ContextStage
     /// <summary>이벤트 결과. 보상·벌칙은 이미 적용된 뒤 발행된다. 기록 수집기가 성공/전체 수를 센다.</summary>
     public readonly struct StageEventResolved
     {
-        public StageEventResolved(string eventId, string title, bool success, string resultText)
+        public StageEventResolved(string eventId, string title, bool success, string resultText,
+            int points = 0, int fans = 0, int boosted = 0, MissionGoal goal = default)
         {
             EventId = eventId;
             Title = title;
             Success = success;
             ResultText = resultText;
+            Points = points;
+            Fans = fans;
+            Boosted = boosted;
+            Goal = goal;
         }
 
         public string EventId { get; }
         public string Title { get; }
         public bool Success { get; }
         public string ResultText { get; }
+        public int Points { get; }
+        public int Fans { get; }
+        public int Boosted { get; }
+        public MissionGoal Goal { get; }
     }
 
     // ------------------------------------------------------------------

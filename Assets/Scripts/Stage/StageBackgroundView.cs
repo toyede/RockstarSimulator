@@ -68,6 +68,14 @@ namespace ContextStage
 
         public string AppliedStageId => _appliedStageId;
 
+        VenueMotion _venue;
+        void LateUpdate()
+        {
+            if (GameManager.HasInstance && GameManager.Instance.IsPlaying) _venue?.Tick(Time.deltaTime);
+        }
+
+        void OnDestroy() => _venue?.Dispose();
+
         void Awake() => PlaceBackdropBehindCrowd(baseRenderer);
         void OnEnable() => EventBus.Subscribe<StageRuntimeApplied>(OnStageApplied);
         void OnDisable() => EventBus.Unsubscribe<StageRuntimeApplied>(OnStageApplied);
@@ -137,7 +145,7 @@ namespace ContextStage
             if (usesSceneBackground) PlaceBackdropBehindCrowd(set.SceneBackground);
             if (baseRenderer != null)
                 baseRenderer.enabled = !usesSceneBackground && _originalBaseEnabled;
-            PlaceBackgroundEquipment(entry.backgroundEquipment,
+            var gear = PlaceBackgroundEquipment(entry.backgroundEquipment,
                 usesSceneBackground ? set.SceneBackground : baseRenderer);
             if (set != null)
             {
@@ -171,6 +179,19 @@ namespace ContextStage
                 PlaceForeground(entry.foregroundRight, "StageForeground_Right", left: false);
             }
 
+            if (Application.isPlaying)
+            {
+                if (entry.stageId == "stage_02" && set)
+                    foreach (var candidate in set.GetComponentsInChildren<SpriteRenderer>())
+                        if (candidate.sprite && candidate.sprite.name == "stage2_stage_overlay_v2") { gear = candidate; break; }
+                _venue = new VenueMotion(entry.stageId, usesSceneBackground ? set.SceneBackground : baseRenderer, gear);
+            }
+
+            Rect floor = AudienceFloor(entry.stageId, usesSceneBackground ? set.SceneBackground : baseRenderer);
+            var roster = FindFirstObjectByType<AudienceRosterPresenter>();
+            if (roster != null) roster.SetStageFloor(floor);
+            if (decorativeCrowd != null) decorativeCrowd.SetStageFloor(floor);
+
             if (decorativeCrowd != null &&
                 entry.decorativeCrowdVariants != null &&
                 entry.decorativeCrowdVariants.Count > 0)
@@ -181,6 +202,25 @@ namespace ContextStage
             if (decorativeCrowd != null)
                 decorativeCrowd.SetKeepOutZones(ToWorldZones(entry.decorativeCrowdKeepOut,
                     usesSceneBackground ? set.SceneBackground : baseRenderer));
+        }
+
+        // Normalized against each painted backdrop (bottom-left origin), independent of zoom and camera shake.
+        internal static Rect AudienceFloor(string id, SpriteRenderer backdrop)
+        {
+            if (!backdrop || !backdrop.sprite) return default;
+            Rect uv = id switch
+            {
+                "stage_01" => Rect.MinMaxRect(.105f, .402f, .895f, .625f), // lamps
+                "stage_02" => Rect.MinMaxRect(.091f, .393f, .909f, .593f), // rear wall
+                "stage_03" => Rect.MinMaxRect(.104f, .389f, .896f, .577f), // tents and torches
+                "stage_04" => Rect.MinMaxRect(.119f, .395f, .881f, .543f), // monitor cabinets
+                "stage_05_boss" => Rect.MinMaxRect(.098f, .266f, .902f, .401f), // double-height background
+                _ => default
+            };
+            if (uv.width <= 0) return default;
+            Bounds b = backdrop.bounds;
+            return Rect.MinMaxRect(b.min.x + uv.xMin * b.size.x, b.min.y + uv.yMin * b.size.y,
+                                    b.min.x + uv.xMax * b.size.x, b.min.y + uv.yMax * b.size.y);
         }
 
         /// <summary>Base 그림의 픽셀 사각형(왼쪽 위 원점)을 그 배경 렌더러 기준 월드 사각형으로 바꾼다.</summary>
@@ -228,9 +268,9 @@ namespace ContextStage
         /// 장비 레이어는 Base 와 같은 1920×1080 이라 Base 렌더러의 자식으로 같은 자리·크기에 겹친다.
         /// 관객 실루엣이 그 사이(-1)에 들어가 조명 장비·케이스 뒤에 서게 된다.
         /// </summary>
-        void PlaceBackgroundEquipment(Sprite sprite, SpriteRenderer backdrop)
+        SpriteRenderer PlaceBackgroundEquipment(Sprite sprite, SpriteRenderer backdrop)
         {
-            if (sprite == null || backdrop == null) return;
+            if (sprite == null || backdrop == null) return null;
 
             SpriteRenderer equipment = SpawnRenderer("BackgroundEquipment", backdrop.transform, sprite,
                 BackgroundEquipmentOrder);
@@ -239,6 +279,7 @@ namespace ContextStage
             equipment.transform.localRotation = Quaternion.identity;
             equipment.transform.localScale = Vector3.one;
             equipment.color = backdrop.color;
+            return equipment;
         }
 
         void PlaceForeground(Sprite sprite, string name, bool left)
@@ -281,6 +322,8 @@ namespace ContextStage
 
         void ClearSpawned()
         {
+            _venue?.Dispose();
+            _venue = null;
             for (int i = 0; i < _spawned.Count; i++)
             {
                 if (_spawned[i] == null) continue;
