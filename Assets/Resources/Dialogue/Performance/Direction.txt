@@ -1,0 +1,221 @@
+#seq	id	sp	nm	em	face	move	icon	burst	prop	audio	cue	en
+intro_stage_01	S01-01											An alley at rush hour. Raccoon and Hedgehog set up in front of a little amp.
+intro_stage_01	S01-02	raccoon	너구리	neutral	Raccoon_Puzzled	tilt						What time did we put on the flyer again?
+intro_stage_01	S01-03	hedgehog	고슴도치	neutral	Hedgehog_Dry							Seven. You posted it.
+intro_stage_01	S01-04	raccoon	너구리	neutral	Raccoon_Pleading	lean						So we've got a minute, right?
+intro_stage_01	S01-05	hedgehog	고슴도치	neutral	Hedgehog_Dry	nod	Pause					We're ten minutes late. It's fine. Nobody's waiting.
+intro_stage_01	S01-06	raccoon	너구리	nervous	Raccoon_Nervous	pop	Sweat	Drop				Uh, hello! We're, um... a band!
+intro_stage_01	S01-07	hedgehog	고슴도치	neutral	Hedgehog_Stern	lean	Attention					Mic.
+intro_stage_01	S01-08	raccoon	너구리	neutral	Raccoon_Puzzled	tilt	Puzzled_R					What about it?
+intro_stage_01	S01-09	hedgehog	고슴도치	neutral	Hedgehog_Dry							It's off. You were the only one who heard that killer intro.
+intro_stage_01	S01-10								ad	amp_connection		He flips the mic on. An ad blares from the billboard across the street.\n“LUX//FAUNA — LIVE AT THE STADIUM”
+intro_stage_01	S01-11	raccoon	너구리	neutral	Raccoon_Starstruck	pop	Music	Note				Wanna play that one? I know the chords.
+intro_stage_01	S01-12	hedgehog	고슴도치	neutral	Hedgehog_Dry	nod						So does everyone. It's the money chord progression.
+intro_stage_01	S01-13	raccoon	너구리	neutral	Raccoon_Puzzled	tilt						What's a money chord?
+intro_stage_01	S01-14								sheet			The ad switches songs. Same chords.\nRaccoon quietly pulls out his own chord chart.
+intro_stage_01	S01-15	hedgehog	고슴도치	excited	Hedgehog_Count	pop	Attention	Spark				One, two. One, two, three, four!
+intro_stage_02	S02-01											The opening slot at a basement venue.\nIn the corner, Skunk is packing up his bass and gear.
+intro_stage_02	S02-02	raccoon	너구리	nervous	Raccoon_Nervous	tremble	Sweat					The amp's dead. Loose cable? I'll just unplug it and plug it back in.
+intro_stage_02	S02-03	hedgehog	고슴도치	neutral	Hedgehog_Dry							It worked a minute ago. Before you touched it.
+intro_stage_02	S02-04							Dust	amp	guitar_stroke	cable_pop	Raccoon pulls the input cable with the volume still up.\nPOP! The amp cracks loudly and kicks up dust.
+intro_stage_02	S02-05	skunk	스컹크	neutral	Skunk_Grit	lean	Anger					Hey. Did you just yank the cable with the volume up?
+intro_stage_02	S02-06	raccoon	너구리	nervous	Raccoon_Nervous	dip						There was no sound. I figured plugging it back in would fix it.
+intro_stage_02	S02-07	skunk	스컹크	neutral	Skunk_Rage	tremble	Anger	Bolt				So you just pulled it? Are you nuts?
+intro_stage_02	S02-08	raccoon	너구리	neutral	Raccoon_Blank	dip	Gloom					Yeah. Now that you put it like that...
+intro_stage_02	S02-09	skunk	스컹크	neutral	Skunk_Sigh	dip						Turn it down. Move. I'll plug it in. Damn it, how'd I get stuck doing this?
+intro_stage_02	S02-10	hedgehog	고슴도치	neutral	Hedgehog_Dry	tilt						Is it broken? If it is, he did it.
+intro_stage_02	S02-11	skunk	스컹크	neutral	Skunk_SideEye							Quiet a sec.
+intro_stage_02	S02-12								ampIn	amp_connection		Skunk checks the amp. Raccoon edges closer to Hedgehog.
+intro_stage_02	S02-13	raccoon	너구리	neutral	Raccoon_Pleading	tremble	Dizzy	Drop				Does that look expensive? How much am I gonna owe him?
+intro_stage_02	S02-14	hedgehog	고슴도치	neutral	Hedgehog_Shut							Don't ask me. We've never met.
+intro_stage_02	S02-15	skunk	스컹크	neutral	Skunk_Grit	nod						There. Jack's back in. Hit a string.
+intro_stage_02	S02-16							Note	bass	card_slapbass		Skunk checks the connection and plucks his bass. A low note rings out cleanly.
+intro_stage_02	S02-17	raccoon	너구리	relieved	Raccoon_Joy	pop	Sparkle					I'm alive. Thank goodness.
+intro_stage_02	S02-18	skunk	스컹크	neutral	Skunk_SideEye	lean						Like hell. My amp's alive. Best one in town.
+intro_stage_02	S02-19	skunk	스컹크	neutral	Skunk_Grit							You two the ones playing tonight?
+intro_stage_02	S02-20	hedgehog	고슴도치	neutral	Hedgehog_Dry	nod						Yep. As you can see, we're all set.
+intro_stage_02	S02-21	skunk	스컹크	neutral	Skunk_SideEye							What time?
+intro_stage_02	S02-22	hedgehog	고슴도치	neutral	Hedgehog_Dry							In ten minutes.
+intro_stage_02	S02-23	skunk	스컹크	neutral	Skunk_SideEye	tilt	Puzzled_L					Where's your bass player?
+intro_stage_02	S02-24	raccoon	너구리	neutral	Raccoon_Nervous	dip	Pause					Still looking. We've been looking. Forever.
+intro_stage_02	S02-25	skunk	스컹크	neutral	Skunk_Smirk	lean						First eight bars of your opener. Play 'em. I'll put some bass under it. Can't stand this anymore.
+intro_stage_02	S02-26							Note	bass			They start playing, and Skunk lays down the bass.\nRaccoon glances back. Skunk nods him toward the front.
+intro_stage_02	S02-27	raccoon	너구리	neutral	Raccoon_Starstruck	pop	Heart	Star				Whoa. Any chance you'll stay for the actual gig?
+intro_stage_02	S02-28	skunk	스컹크	neutral	Skunk_Shock	pop	Shock					Me? With ten minutes to go?
+intro_stage_02	S02-29	hedgehog	고슴도치	neutral	Hedgehog_Dry							We've had exactly zero applicants for bass so far.
+intro_stage_02	S02-30								rest			Skunk checks his watch, but he doesn't put down the bass.
+intro_stage_02	S02-31	skunk	스컹크	neutral	Skunk_Soft	nod						Write down the set list and the chords. I'm on bass for tonight. That's it.
+intro_stage_03	S03-01								phone			The festival holding area. Raccoon finds old gig footage on his phone.
+intro_stage_03	S03-02	raccoon	너구리	neutral	Raccoon_Tease	tilt	Music					You were in this band too? Same haircut and everything.
+intro_stage_03	S03-03	skunk	스컹크	neutral	Skunk_Shock	tremble	Sweat					Where the hell'd you find that?
+intro_stage_03	S03-04	raccoon	너구리	neutral	Raccoon_Puzzled							First search result. How many bands have you been in?
+intro_stage_03	S03-05	skunk	스컹크	neutral	Skunk_Smirk	nod						Quit scrolling. I was the best player in every one of 'em.
+intro_stage_03	S03-06	raccoon	너구리	neutral	Raccoon_Puzzled	tilt						What's this one called? I can't find a recording.
+intro_stage_03	S03-07	skunk	스컹크	neutral	Skunk_Sigh	dip						We never put it out.
+intro_stage_03	S03-08	hedgehog	고슴도치	neutral	Hedgehog_Stern							Why not? You said you were the best.
+intro_stage_03	S03-09	skunk	스컹크	neutral	Skunk_Sigh							We had one hit. They wanted another one just like the damn thing.
+intro_stage_03	S03-10	raccoon	너구리	neutral	Raccoon_Steady							What about this one?
+intro_stage_03	S03-11	skunk	스컹크	neutral	Skunk_Grit							They wanted to rebuild this one around the money chords too.
+intro_stage_03	S03-12	raccoon	너구리	neutral	Raccoon_Puzzled							But more people would listen that way, right?
+intro_stage_03	S03-13	skunk	스컹크	neutral	Skunk_SideEye							Probably. They think that's what makes a song good.
+intro_stage_03	S03-14	raccoon	너구리	neutral	Raccoon_Steady							Is that why you left?
+intro_stage_03	S03-15	skunk	스컹크	neutral	Skunk_Grit	lean	Zap					Wanted to change the chords before they'd even heard it. So I changed the damn band.
+intro_stage_03	S03-16								phoneStill			Raccoon pauses the video. Skunk looks away from the phone.
+intro_stage_03	S03-17	skunk	스컹크	neutral	Skunk_SideEye							Whatever. We're up. I moved the gear already. Just don't screw up.
+intro_stage_03	S03-18								ad			“HEADLINER: LUX//FAUNA” appears above the main stage.\nThe announcement sends the crowd that way.
+intro_stage_03	S03-19	hedgehog	고슴도치	neutral	Hedgehog_Dry	nod						They've started. We've got twelve people. Huge turnout.
+intro_stage_03	S03-20	raccoon	너구리	neutral	Raccoon_Startled	pop	Shock	Drop				Same time as us? Hey, everyone's going over there. Can't we play over there too?
+intro_stage_03	S03-21								crowd			Skunk points to the people still standing in front of the small stage.
+intro_stage_03	S03-22	skunk	스컹크	neutral	Skunk_Soft	nod						See the ones who didn't go? They're the real deal. Get out there.
+intro_stage_04	S04-01								tv			In the TV greenroom, a monitor plays a LUX//FAUNA interview.\n“LUX: Great question. In short, we select our own opening act.\nExactly twelve attendees chose not to leave at the festival.\nThis is not a mere coincidence. It is an outlier that warrants analysis.”
+intro_stage_04	S04-01a	hedgehog	고슴도치	neutral	Hedgehog_Dry	tilt	Puzzled_L					...Does that guy sound like AI to you?
+intro_stage_04	S04-02								live			The feed cuts to the three of them. “LUX//FAUNA's pick for opening act — live showdown tonight.”\nRaccoon snaps to attention.
+intro_stage_04	S04-03	raccoon	너구리	nervous	Raccoon_Startled	pop	Shock	Bolt				Wait, are we live? How's my hair?
+intro_stage_04	S04-04	hedgehog	고슴도치	neutral	Hedgehog_Dry							Probably a standby shot. I hope.
+intro_stage_04	S04-05	skunk	스컹크	neutral	Skunk_SideEye	nod						Red light's on. You're live, idiots.
+intro_stage_04	S04-06	raccoon	너구리	neutral	Raccoon_Blank	tremble	Gloom					Since when? I just yawned!
+intro_stage_04	S04-07	hedgehog	고슴도치	neutral	Hedgehog_Shut	dip	Pause					I just picked my teeth. On national TV.
+intro_stage_04	S04-08	raccoon	너구리	neutral	Raccoon_Nervous	tilt						Did you send the stream link?
+intro_stage_04	S04-09	hedgehog	고슴도치	neutral	Hedgehog_Dry							Yeah. In my work group chat.
+intro_stage_04	S04-10	raccoon	너구리	neutral	Raccoon_Startled	lean						Your coworkers are watching?
+intro_stage_04	S04-11	hedgehog	고슴도치	neutral	Hedgehog_Dry	nod						You asked me to send it. So I called in sick today. Whatever.
+intro_stage_04	S04-12	raccoon	너구리	neutral	Raccoon_Steady	nod	Resolve					Guess I'd better make this good then.
+intro_stage_04	S04-13							Note	bass	card_slapbass		Skunk checks his cable again and plucks a short note.
+intro_stage_04	S04-14	skunk	스컹크	neutral	Skunk_SideEye							Can you hear my bass?
+intro_stage_04	S04-15	hedgehog	고슴도치	neutral	Hedgehog_Dry							Yep.
+intro_stage_04	S04-16							Note	bass	card_slapbass		Skunk plucks the same note again.
+intro_stage_04	S04-17	hedgehog	고슴도치	neutral	Hedgehog_Dry	lean						Yes. I heard it last time too. That's twice you've asked.
+intro_stage_04	S04-18	raccoon	너구리	neutral	Raccoon_Puzzled	tilt						You've done a lot of TV, right?
+intro_stage_04	S04-19	skunk	스컹크	neutral	Skunk_Smirk	nod						Pre-recorded. I looked the best.
+intro_stage_04	S04-20	raccoon	너구리	neutral	Raccoon_Puzzled							Live?
+intro_stage_04	S04-21	skunk	스컹크	neutral	Skunk_Sigh	dip	Blush					First time. Damn lucky camera.
+intro_stage_04	S04-22	raccoon	너구리	neutral	Raccoon_Starstruck	lean	Sparkle	Star				If we make it tonight, we're really going there. The stadium.
+intro_stage_04	S04-23	hedgehog	고슴도치	neutral	Hedgehog_Stern	dip	Sweat	Drop				Let's get through tonight. My hands are soaked. Born for live TV, I guess.
+intro_stage_04	S04-24								sticks			Hedgehog sets spare sticks beside him. A crew member calls the band.
+intro_stage_04	S04-25	skunk	스컹크	neutral	Skunk_Smirk	lean	Resolve	Spark				Phones down. We're up. Go tear the place apart.
+intro_stage_05_boss	S05-01								stadium			Stadium. LUX//FAUNA on every screen. The opening stage faces the main stage.\nAt the entrance, they run into LUX//FAUNA.
+intro_stage_05_boss	S05-02	rival	LUX//FAUNA	neutral		nod						LUX: The broadcast confirmed it. You're the ones with the twelve festival attendees.\nYour case is currently classified as a margin of error.\nFAUNA: Hey, you're that dog from TV! How was the food?
+intro_stage_05_boss	S05-03	raccoon	너구리	neutral	Raccoon_Blank	tilt	Pause					Oh, yeah. Really good. Thanks.
+intro_stage_05_boss	S05-04	rival	LUX//FAUNA	neutral		lean						LUX: Allow me to offer a suggestion. 😊 (1) Tempo: 124 BPM. (2) An even kick on all four beats.\n(3) Add the money chords. This structure prompts voluntary audience engagement.\nThis is not composition. It is design.
+intro_stage_05_boss	S05-05	rival	LUX//FAUNA	neutral		nod	Music					FAUNA: Yeah. Boom, boom, boom, boom. Everybody jumps.
+intro_stage_05_boss	S05-06								rest			Skunk's hands pause on his bass.
+intro_stage_05_boss	S05-07	raccoon	너구리	neutral	Raccoon_Steady							Money chords? I can play those. I know the chords to your song too.
+intro_stage_05_boss	S05-08	rival	LUX//FAUNA	neutral		nod						LUX: Excellent approach! I recommend opening with that song. It's already been validated. 😎\nSixteen bars of buildup, drop, repeat. It's not luck. It's a formula.\nFAUNA: Those were chords? I just hit the buttons he pointed at.
+intro_stage_05_boss	S05-09	raccoon	너구리	neutral	Raccoon_Nervous	dip						Oh, but I can't decide that on my own. Let me ask.
+intro_stage_05_boss	S05-10	rival	LUX//FAUNA	neutral		lean						LUX: Of course. I fully understand. We start at eight sharp.\nShould you retain more fans than us by the end, an encore will be provided.\nThat outcome is deemed highly unlikely. 😂 I hope this helps.\nFAUNA: They promised me barbecue if we win. So do me a favor and lose.
+intro_stage_05_boss	S05-11											LUX//FAUNA follow the crew up to their stage.
+intro_stage_05_boss	S05-12	hedgehog	고슴도치	neutral	Hedgehog_Dry	tilt	Puzzled_L					Seriously, is he an AI? What'd he say?
+intro_stage_05_boss	S05-13	raccoon	너구리	neutral	Raccoon_Nervous							He wants us to open with their song. For a second I thought it was a good idea.
+intro_stage_05_boss	S05-14	hedgehog	고슴도치	angry	Hedgehog_Stern	tremble	Anger					Now? Three minutes before we go on? How considerate.
+intro_stage_05_boss	S05-15	skunk	스컹크	neutral	Skunk_Grit	lean						Tell 'em to fuck off. I'm playing ours. You decide for yourself.
+intro_stage_05_boss	S05-16								stadium	boss_drumkick		Eight sharp. It's the opening slot, but a steady kick starts up across the stadium first.\nThe crowd cheers and turns toward the main stage.
+intro_stage_05_boss	S05-17	raccoon	너구리	neutral	Raccoon_Steady	nod	Resolve	Spark				Let's play ours. We played our own songs in the alley. Why play someone else's here?
+intro_stage_05_boss	S05-18	skunk	스컹크	neutral	Skunk_SideEye	tilt						Does your guitar make a sound?
+intro_stage_05_boss	S05-19								mute			Raccoon plucks a string. Nothing.
+intro_stage_05_boss	S05-20	raccoon	너구리	neutral	Raccoon_Blank	dip	Sweat					Uh, hang on.
+intro_stage_05_boss	S05-21							Note	guitar	guitar_stroke		He turns the guitar volume up. This time it rings out.
+intro_stage_05_boss	S05-22	hedgehog	고슴도치	neutral	Hedgehog_Dry							Congratulations. We make sound too.
+intro_stage_05_boss	S05-23	raccoon	너구리	neutral	Raccoon_Steady	lean						Can you hear us over here?
+intro_stage_05_boss	S05-24								crowd	hey_low		A few people by the stage raise their hands and shout.
+intro_stage_05_boss	S05-25	raccoon	너구리	neutral	Raccoon_Joy	pop	Sparkle	Confetti				They can hear us! We're good, right?
+intro_stage_05_boss	S05-26	skunk	스컹크	neutral	Skunk_Smile	nod						Yeah. Let's go.
+intro_stage_05_boss	S05-27	hedgehog	고슴도치	neutral	Hedgehog_Stern							Ready?
+intro_stage_05_boss	S05-28	raccoon	너구리	neutral	Raccoon_Steady	nod						Let's go.
+intro_stage_05_boss	S05-29	hedgehog	고슴도치	excited	Hedgehog_Count	pop	Attention	Spark				One, two. One, two, three, four!
+ending_mosh	MOSH-01											Back at the basement club after the tour.\nThe song keeps getting faster. The fans in front don't give an inch.
+ending_mosh	MOSH-02	raccoon	너구리	excited	Raccoon_Joy	pop	Attention					I'm jumping! You'll catch me, right? Promise?
+ending_mosh	MOSH-03											Hands go up. Raccoon leans out over the edge of the stage.
+ending_mosh	MOSH-04	hedgehog	고슴도치	neutral	Hedgehog_Stern	lean						Hey. Guitar off first. You're still paying for it.
+ending_mosh	MOSH-05	raccoon	너구리	neutral	Raccoon_Blank	dip	Sweat					Oh, right.
+ending_mosh	MOSH-06											Raccoon sets the guitar down and dives into the upturned hands.
+ending_mosh	MOSH-07	hedgehog	고슴도치	neutral	Hedgehog_Dry	nod						Huh. They caught him. Nice people.
+ending_mosh	MOSH-08											Skunk laughs and steps to the front. Raccoon drifts farther and farther into the crowd.
+ending_mosh	MOSH-09	raccoon	너구리	neutral	Raccoon_Startled	pop	Shock					Wait! Where am I going?
+ending_mosh	MOSH-10	hedgehog	고슴도치	neutral	Hedgehog_Dry							To the back. Bye.
+ending_mosh	MOSH-11	raccoon	너구리	neutral	Raccoon_Nervous	tremble	Dizzy					Toward the stage, please! That's where I came from!
+ending_mosh	MOSH-12											Raccoon floats over the crowd. One fan holds his fallen crown aloft.
+ending_singalong	SING-01											After the outdoor show, fans outside are still singing the chorus.\nThat chorus without the money chords.
+ending_singalong	SING-02	raccoon	너구리	neutral	Raccoon_Joy							Should I post this clip?
+ending_singalong	SING-03	hedgehog	고슴도치	neutral	Hedgehog_Dry							Rewind a bit.
+ending_singalong	SING-04											The crowd's singing bursts out of the phone.
+ending_singalong	SING-05	raccoon	너구리	neutral	Raccoon_Startled	tilt	Puzzled_R					Huh? I can't hear myself at all.
+ending_singalong	SING-06	hedgehog	고슴도치	neutral	Hedgehog_Dry							Watch the back row. Every word, right to the end. Better than you.
+ending_singalong	SING-07											Skunk comes over and peers at the screen with them.
+ending_singalong	SING-08	raccoon	너구리	neutral	Raccoon_Pleading	dip						Should I find a clip where you can actually hear me?
+ending_singalong	SING-09	skunk	스컹크	neutral	Skunk_Smile	nod						Why? This one's the best. Damn, listen to that.
+ending_singalong	SING-10	hedgehog	고슴도치	neutral								Here. Start where you lower the mic.
+ending_singalong	SING-11	raccoon	너구리	happy	Raccoon_Joy	lean	Music	Note				They're still out there singing. Our song.
+ending_singalong	SING-12	hedgehog	고슴도치	neutral	Hedgehog_Dry							You made them do it twice more. You loved every second.
+ending_singalong	SING-13	raccoon	너구리	neutral	Raccoon_Tease	nod						Yeah. Should've gone for three.
+ending_singalong	SING-14											Raccoon posts the clip. Through the open door, the chorus starts up again.
+ending_chill	CHILL-01											The trio's self-recorded single is out. They read comments on the track and live video.\nTop comment: “Can't turn this one off. Chills at 1:42.”
+ending_chill	CHILL-02	raccoon	너구리	happy	Raccoon_Starstruck	pop	Sparkle	Star				We're on a recommended playlist! For real, look!
+ending_chill	CHILL-03	hedgehog	고슴도치	neutral	Hedgehog_Dry							Where?
+ending_chill	CHILL-04	raccoon	너구리	neutral	Raccoon_Joy							Here. So that's the picture they picked.
+ending_chill	CHILL-05	hedgehog	고슴도치	neutral	Hedgehog_Shut	dip	Gloom					The one with my eyes shut? Thanks.
+ending_chill	CHILL-06	raccoon	너구리	neutral	Raccoon_Nervous							Looks fine as a thumbnail. I swear.
+ending_chill	CHILL-07	hedgehog	고슴도치	neutral	Hedgehog_Stern							Looks huge from here.
+ending_chill	CHILL-08	raccoon	너구리	neutral	Raccoon_Joy							Hey, someone's got a question for you.
+ending_chill	CHILL-09	skunk	스컹크	neutral	Skunk_SideEye							What?
+ending_chill	CHILL-10	raccoon	너구리	neutral	Raccoon_Steady							How you recorded the bass. At 1:42.
+ending_chill	CHILL-11											Skunk listens to the passage, then points to the amp in the corner.
+ending_chill	CHILL-12	skunk	스컹크	neutral	Skunk_Soft	nod						That amp. He's the one who did it.
+ending_chill	CHILL-13	hedgehog	고슴도치	neutral	Hedgehog_Dry							The one you almost blew up.
+ending_chill	CHILL-14	raccoon	너구리	neutral	Raccoon_Nervous	tilt	Sweat					It didn't blow up. In the end.
+ending_chill	CHILL-15	raccoon	너구리	neutral	Raccoon_Joy							Should I post a picture of the amp too?
+ending_chill	CHILL-16	skunk	스컹크	neutral	Skunk_Smirk	nod						Yeah. Get the back too. That's the important bit.
+ending_chill	CHILL-17											Raccoon takes pictures of the amp. Skunk types out the recording setup in a reply.
+ending_chill	CHILL-18	hedgehog	고슴도치	neutral	Hedgehog_Dry	tilt						You're typing all that? Is this your dissertation?
+ending_chill	CHILL-19	skunk	스컹크	neutral	Skunk_Soft							The guy asked, damn it. He's got a good ear.
+ending_all_s	ALLS-01											Outside the stadium, the billboard that used to advertise LUX//FAUNA now shows RACCOON ROLL's next tour.\n“No formula. Sold out.”
+ending_all_s	ALLS-02	raccoon	너구리	happy	Raccoon_Starstruck	pop	Sparkle	Confetti				Wait, wait! That's us! We're up there!
+ending_all_s	ALLS-03	hedgehog	고슴도치	neutral	Hedgehog_Dry							I saw it. Three times.
+ending_all_s	ALLS-04	raccoon	너구리	neutral	Raccoon_Joy	lean						Quick, get a picture before the ad changes!
+ending_all_s	ALLS-05	hedgehog	고슴도치	neutral	Hedgehog_Stern							Hold this then. Nothing's free.
+ending_all_s	ALLS-06											As they trade gear, the screen switches to another ad.
+ending_all_s	ALLS-07	raccoon	너구리	neutral	Raccoon_Blank	dip	Gloom					Aw, it changed.
+ending_all_s	ALLS-08	hedgehog	고슴도치	neutral	Hedgehog_Dry							It'll come back. It'll keep coming back now.
+ending_all_s	ALLS-09	raccoon	너구리	neutral	Raccoon_Steady							You can go on ahead.
+ending_all_s	ALLS-10	skunk	스컹크	neutral	Skunk_Smirk	nod						Like hell I'm leaving. I look the best up there.
+ending_all_s	ALLS-11											Skunk puts his gear down. A moment later, their ad comes back around.
+ending_all_s	ALLS-12	skunk	스컹크	neutral	Skunk_Smile							Get in here too. Set a timer.
+ending_all_s	ALLS-13	hedgehog	고슴도치	neutral	Hedgehog_Dry	tilt						Where do I put the phone?
+ending_all_s	ALLS-14	raccoon	너구리	neutral	Raccoon_Joy							Lean it against my guitar case.
+ending_all_s	ALLS-15											The shutter goes off. Raccoon is the only one facing away, still looking up at the screen.
+ending_all_s	ALLS-16	hedgehog	고슴도치	neutral	Hedgehog_Dry							One more. All we got was the back of our star's head.
+ending_bad	BAD-01											The set was cut short. They were told to clear the stage. Gear cases are piled outside.
+ending_bad	BAD-02	raccoon	너구리	neutral	Raccoon_Steady							They want the whole kit out now, too.
+ending_bad	BAD-03	hedgehog	고슴도치	neutral	Hedgehog_Stern							The stool's still in there. I'll get it.
+ending_bad	BAD-04	raccoon	너구리	neutral	Raccoon_Pleading							Did you film tonight?
+ending_bad	BAD-05	hedgehog	고슴도치	neutral	Hedgehog_Shut							I left it recording.
+ending_bad	BAD-06	raccoon	너구리	neutral	Raccoon_Nervous	dip						Don't post it.
+ending_bad	BAD-07	hedgehog	고슴도치	neutral	Hedgehog_Stern							Okay.
+ending_bad	BAD-08	raccoon	너구리	neutral	Raccoon_Steady							I'll move this later. You go ahead.
+ending_bad	BAD-09	hedgehog	고슴도치	neutral	Hedgehog_Stern							How are you going to lift that alone?
+ending_bad	BAD-10	raccoon	너구리	crying		dip						A little at a time, I guess...
+ending_bad	BAD-11	hedgehog	고슴도치	angry	Hedgehog_Stern	lean						Come on. Grab the other end.
+ending_bad	BAD-12											The two take opposite ends of the drum case and lift.
+ending_bad	BAD-13											Skunk holds the door open for them.
+ending_bad	BAD-14	skunk	스컹크	neutral	Skunk_Sigh							Easy, damn it. Watch the step.
+ending_bad	BAD-15	raccoon	너구리	neutral	Raccoon_Steady							...I'll move your amp too.
+ending_bad	BAD-16	skunk	스컹크	neutral	Skunk_Soft							I'll take mine. You get your guitar.
+ending_bad	BAD-17											Skunk holds the door until both of them are through.
+ending_bad_before_join	BAD1-01											The set was cut short. They were told to clear the stage. Gear cases are piled outside.
+ending_bad_before_join	BAD1-02	raccoon	너구리	neutral	Raccoon_Steady							They want the whole kit out now, too.
+ending_bad_before_join	BAD1-03	hedgehog	고슴도치	neutral	Hedgehog_Stern							The stool's still in there. I'll get it.
+ending_bad_before_join	BAD1-04	raccoon	너구리	neutral	Raccoon_Pleading							Did you film tonight?
+ending_bad_before_join	BAD1-05	hedgehog	고슴도치	neutral	Hedgehog_Shut							I left it recording.
+ending_bad_before_join	BAD1-06	raccoon	너구리	neutral	Raccoon_Nervous	dip						Don't post it.
+ending_bad_before_join	BAD1-07	hedgehog	고슴도치	neutral	Hedgehog_Stern							Okay.
+ending_bad_before_join	BAD1-08	raccoon	너구리	neutral	Raccoon_Steady							I'll move this later. You go ahead.
+ending_bad_before_join	BAD1-09	hedgehog	고슴도치	neutral	Hedgehog_Stern							How are you going to lift that alone?
+ending_bad_before_join	BAD1-10	raccoon	너구리	crying		dip						A little at a time, I guess...
+ending_bad_before_join	BAD1-11	hedgehog	고슴도치	angry	Hedgehog_Stern	lean						Come on. Grab the other end.
+ending_bad_before_join	BAD1-12											The two take opposite ends of the drum case and lift.
+ending_common	AUX-01											After the show, the three pack up backstage.
+ending_common	AUX-02	raccoon	너구리	neutral	Raccoon_Nervous							Someone got that on video, right?
+ending_common	AUX-03	hedgehog	고슴도치	neutral	Hedgehog_Dry							Yep. Crystal clear, right from the part where your guitar went silent.
+ending_common	AUX-04	raccoon	너구리	neutral	Raccoon_Pleading	dip	Blush					Cut that bit out, please.
+ending_common	AUX-05	skunk	스컹크	neutral	Skunk_Grit							Watch it outside. Next band's waiting. Pack it up!
+ending_common	AUX-06	raccoon	너구리	neutral	Raccoon_Joy							I'll carry your amp.
+ending_common	AUX-07	skunk	스컹크	neutral	Skunk_SideEye	lean	Attention					Hands off the cables. Seriously.

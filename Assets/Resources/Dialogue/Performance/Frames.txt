@@ -1,0 +1,23 @@
+Anger	0	70	100	320
+Attention	3	60	100	260
+Shock	6	60	100	330
+Sweat	9	130	150	370
+Puzzled_R	12	100	130	570
+Sparkle	15	80	130	460
+Heart	18	90	140	410
+Resolve	21	100	110	450
+Dizzy	24	100	140	450
+Music	27	100	150	440
+Gloom	30	110	140	460
+Pause	33	190	590
+Zap	35	70	320
+Blush	37	120	550
+Puzzled_L	39	100	130	570
+Smoke	0
+Star	1
+Spark	2
+Drop	3
+Note	4
+Dust	5
+Confetti	6
+Bolt	7

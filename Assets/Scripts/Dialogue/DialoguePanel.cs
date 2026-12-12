@@ -137,6 +137,10 @@ namespace ContextStage
         public event Action Completed;
 
         DialogueSequence _sequence;
+        List<DialogueBeat> _beats;
+        DialogueStage _stage;
+        DialogueBeat.Page[] _pages;
+        int _page;
         DialoguePresentationContext _context;
         Action _onComplete;
         State _state = State.Hidden;
@@ -153,7 +157,7 @@ namespace ContextStage
         bool _completeInvoked;
         bool _listenersBound;
 
-        int LineCount => _sequence != null ? _sequence.LineCount : 0;
+        int LineCount => _beats?.Count ?? (_sequence != null ? _sequence.LineCount : 0);
 
         // ---------------- 수명 주기 ----------------
 
@@ -170,6 +174,7 @@ namespace ContextStage
 
         void OnDestroy()
         {
+            _stage?.Dispose();
             if (advanceButton != null) advanceButton.onClick.RemoveListener(Advance);
             if (skipButton != null) skipButton.onClick.RemoveListener(Skip);
             if (ruleConfirmButton != null) ruleConfirmButton.onClick.RemoveListener(ConfirmRuleCard);
@@ -184,6 +189,7 @@ namespace ContextStage
         {
             if (_state == State.Hidden || _state == State.Finishing) return;
 
+            _stage?.Tick(Time.unscaledDeltaTime);
             if (AdvancePressedThisFrame()) Advance();
             else if ((style == null || style.SkipWithFKey) && SkipPressedThisFrame()) Skip();
 
@@ -251,7 +257,11 @@ namespace ContextStage
             StopTyping();
             StopFade();
 
+            _stage?.Clear();
             _sequence = sequence;
+            _beats = sequence != null ? DialogueBeat.Read(sequence.SequenceId) : null;
+            if (_beats != null && _stage == null && portraitLeft != null && portraitRight != null)
+                _stage = new DialogueStage(portraitLeft, portraitRight);
             _context = context;
             _onComplete = onComplete;
             _completeInvoked = false;
@@ -292,7 +302,8 @@ namespace ContextStage
                     CompleteLineInstantly();
                     break;
                 case State.LineComplete:
-                    if (_lineIndex + 1 < LineCount) ShowLine(_lineIndex + 1);
+                    if (_pages != null && _page + 1 < _pages.Length) ShowPage(++_page);
+                    else if (_lineIndex + 1 < LineCount) ShowLine(_lineIndex + 1);
                     else EndLines();
                     break;
                 case State.RuleCard:
@@ -348,25 +359,40 @@ namespace ContextStage
             ResetLineCue();
             StopTyping();
             _lineIndex = index;
-            DialogueLine line = _sequence.Lines[index];
+            DialogueBeat beat = _beats?[index];
+            DialogueLine line = beat?.Line ?? _sequence.Lines[index];
+            _stage?.Leave();
 
             if (boxRoot != null) boxRoot.SetActive(true);
             if (ruleCardRoot != null) ruleCardRoot.SetActive(false);
 
             bool hasName = !string.IsNullOrWhiteSpace(line.speakerName);
-            if (nameTag != null) nameTag.gameObject.SetActive(hasName);
-            if (nameText != null) nameText.text = hasName ? StoryEnglish.Speaker(line) : string.Empty;
 
             // 이름 없는 상황 지문에 직전 화자의 초상화가 남아 있으면 그 인물의 대사처럼 보인다.
             if (_context.hidePortraits || (!hasName && line.portrait == null)) ResetPortraits();
-            else ApplyPortraits(line);
+            else ApplyPortraits(line, beat);
+            if (!_context.hidePortraits && beat != null)
+                _stage?.Enter(beat);
 
             if (!string.IsNullOrEmpty(line.sfxId)) Sound.Play(line.sfxId);
             if (line.presentationCue == "cable_pop") _lineCueRoutine = StartCoroutine(CablePopCue());
 
             if (arrowImage != null) arrowImage.enabled = false;
 
-            string text = StoryEnglish.Line(_sequence, index);
+            _pages = beat?.Pages(GameLanguage.English) ??
+                new[] { new DialogueBeat.Page(StoryEnglish.Speaker(line), StoryEnglish.Line(_sequence, index)) };
+            _page = 0;
+            ShowPage(0);
+        }
+
+        void ShowPage(int page)
+        {
+            if (arrowImage != null) arrowImage.enabled = false;
+            var current = _pages[page];
+            bool named = !string.IsNullOrWhiteSpace(current.Speaker);
+            if (nameTag != null) nameTag.gameObject.SetActive(named);
+            if (nameText != null) nameText.text = named ? current.Speaker : string.Empty;
+            string text = current.Text;
             bool typewriter = style == null || style.UseHangulTypewriter;
             if (bodyText == null || !typewriter || !isActiveAndEnabled)
             {
@@ -408,7 +434,7 @@ namespace ContextStage
         {
             StopTyping();
             if (bodyText != null && _sequence != null && _lineIndex >= 0 && _lineIndex < LineCount)
-                bodyText.text = StoryEnglish.Line(_sequence, _lineIndex);
+                bodyText.text = _pages[_page].Text;
             OnLineComplete();
         }
 
@@ -423,6 +449,7 @@ namespace ContextStage
 
         void EndLines()
         {
+            _stage?.Clear();
             ResetLineCue();
             StopTyping();
             if (arrowImage != null) arrowImage.enabled = false;
@@ -479,7 +506,11 @@ namespace ContextStage
             _cueMovingBackdrop = false;
         }
 
-        void OnDisable() => ResetLineCue();
+        void OnDisable()
+        {
+            _stage?.Clear();
+            ResetLineCue();
+        }
 
         void ShowRuleCard()
         {
@@ -598,7 +629,7 @@ namespace ContextStage
             if (portraitRight != null) portraitRight.enabled = false;
         }
 
-        void ApplyPortraits(DialogueLine line)
+        void ApplyPortraits(DialogueLine line, DialogueBeat beat)
         {
             Image active = line.side == DialogueSpeakerSide.Left ? portraitLeft : portraitRight;
             Image other = line.side == DialogueSpeakerSide.Left ? portraitRight : portraitLeft;
@@ -608,14 +639,15 @@ namespace ContextStage
             {
                 // 화자·표정에 맞는 초상화가 카탈로그에 있으면 그것을, 없으면 줄에 박힌 초상화
                 DialoguePortraitCatalog.Entry entry = ResolvePortrait(line);
-                Sprite first = entry != null ? entry.frames[0] : line.portrait;
+                Sprite directed = beat == null ? null : _stage?.Art.Get(beat.Face);
+                Sprite first = directed != null ? directed : entry != null ? entry.frames[0] : line.portrait;
                 if (first != null)
                 {
                     active.sprite = first;
                     active.preserveAspect = true;
                     active.enabled = true;
                     active.color = Color.white;
-                    if (entry != null && entry.frames.Count > 1 && isActiveAndEnabled)
+                    if (directed == null && entry != null && entry.frames.Count > 1 && isActiveAndEnabled)
                         _portraitRoutine = StartCoroutine(AnimatePortrait(active, entry));
                 }
                 else
