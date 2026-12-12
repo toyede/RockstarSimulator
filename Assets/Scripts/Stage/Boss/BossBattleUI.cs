@@ -321,6 +321,7 @@ namespace ContextStage
             _standing.Color = warningColor; _standing.Progress = "";
             _standing.Timer = $"{e.Duration:0.0}s";
             RefreshMission();
+            if (!_pattern.Active) _missionView.PlayEntrance(StageEventRule.ActiveReadingSeconds);
             Sound.Play(MissionCueSheetView.StageMissionIntroSoundId);
         }
 

@@ -73,6 +73,8 @@ namespace ContextStage
             _laneOffset = transform.parent.InverseTransformPoint(position) - _baseLocalPosition;
         Vector3 _baseLocalScale;
         float _elapsed;
+        int _flightScore;
+        string _flightCaption;
         bool _initialized;
         bool _showing;
         float _activePeakScale = 1.2f;
@@ -142,6 +144,15 @@ namespace ContextStage
             Color color = valueText.color;
             color.a = alpha * _baseAlpha;
             valueText.color = color;
+            if (_flightScore > 0 && _elapsed >= .22f)
+            {
+                if (ScoreUI.FlyAudienceScore(transform.position, _flightScore, color, 0f))
+                {
+                    valueText.text = _flightCaption ?? string.Empty;
+                    valueText.enabled = !string.IsNullOrEmpty(_flightCaption);
+                }
+                _flightScore = 0;
+            }
             if (_moodIcon != null && _moodIcon.enabled)
             {
                 Color iconColor = _moodIcon.color;
@@ -331,6 +342,8 @@ namespace ContextStage
             _lastReactionValue = score;
             _lastEngagementDelta = 0f;
             HideNormalVisual();
+            if (ScoreUI.FlyAudienceScore(transform.parent.TransformPoint(_baseLocalPosition + _laneOffset),
+                score, feverColor, .18f)) return;
             // The pool is parented to this popup; an offset here would also move older Fever labels.
             _feverPool?.Play(
                 "+" + score.ToString(CultureInfo.InvariantCulture),
@@ -360,6 +373,7 @@ namespace ContextStage
 
         void HideNormalVisual()
         {
+            _flightScore = 0;
             _elapsed = 0f;
             _showing = false;
             HideMoodIcon();
@@ -415,6 +429,11 @@ namespace ContextStage
             _baseAlpha = Mathf.Clamp01(baseAlpha);
             color.a *= _baseAlpha;
             valueText.text = text;
+            bool fly = displayMode == AudienceReactionDisplayMode.ReactionScore &&
+                _lastReactionValue > 0 && text.IndexOf('+') >= 0;
+            _flightScore = fly ? _lastReactionValue : 0;
+            int line = fly ? text.IndexOf('\n') : -1;
+            _flightCaption = line > 0 ? text.Substring(0, line) : null;
             valueText.color = color;
             valueText.renderer.sortingOrder = sortingOrder;
             valueText.enabled = true;

@@ -1143,7 +1143,7 @@ namespace ContextStage
             s.Quiet = true;
             s.KeepMask = 1 << index;
             Vector2 press = OnRect(card, .5f, .55f);
-            var held = CardDragHandler.Current != null ? CardDragHandler.Current : CardDragHandler.Pressed;
+            var held = CardDragHandler.Current ?? CardDragHandler.Pressed ?? CardDragHandler.Hovered;
             if (held != null)
             {
                 // 플레이어가 직접 누르고 있다: 실제 대기 시간을 그대로 보여 준다.
@@ -1157,16 +1157,16 @@ namespace ContextStage
             float beat = _clock % HoldLoop;
             float arrive = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(beat / .45f));
             bool pressing = beat > .45f && beat < 2.5f;
-            float fill = Mathf.Clamp01((beat - .5f) / .8f);
+            float fill = Mathf.Clamp01((beat - .5f) / .5f);
             s.Paw = beat < 2.9f;
-            s.Press = pressing;
+            s.Press = false;
             s.PawAngle = 12f;
             s.PawPos = Vector2.Lerp(OnRect(card, 1f, 1f) + new Vector2(120f, 30f), press, arrive) +
                        new Vector2(0f, pressing ? -4f : 2f);
             s.Gauge = pressing;
             s.GaugePos = press;
             s.GaugeFill = fill;
-            if (pressing && fill >= 1f) GhostFaces(index, Mathf.Clamp01((beat - 1.3f) / .18f));
+            if (pressing && fill >= 1f) GhostFaces(index, Mathf.Clamp01((beat - 1f) / .18f));
         }
 
         void GhostFaces(int index, float pop)

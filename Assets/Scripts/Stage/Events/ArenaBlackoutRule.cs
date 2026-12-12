@@ -13,7 +13,7 @@ namespace ContextStage
     public sealed class ArenaBlackoutRule : StageEventRule
     {
         [Header("정전")]
-        [SerializeField, Range(0f, 1f), Tooltip("무 Miss 성공 시 목표 점수 대비 가산")] float bonusRatio = 0.15f;
+        [SerializeField, Range(0, 100), Tooltip("무 Miss 성공 시 목표 점수의 몇 %를 지급할지")] int successBonusPercent = 20;
         [SerializeField, Min(0), Tooltip("성공으로 인정하려면 창 안에 낸 공연 카드 수")] int minimumCards = 1;
         [SerializeField, Min(0f), Tooltip("성공 시 전 관객 몰입도 회복")] float engagementGain = 5f;
 
@@ -60,7 +60,7 @@ namespace ContextStage
                     : "방송 복구. Miss 가 나와 보너스를 놓쳤습니다.";
             }
 
-            int bonus = Mathf.RoundToInt(PerformanceTimer.TargetScore * bonusRatio);
+            int bonus = Mathf.RoundToInt(PerformanceTimer.TargetScore * (successBonusPercent / 100f));
             if (bonus > 0 && GameManager.HasInstance) GameManager.Instance.AddScore(bonus);
             AudienceRosterSystem roster = Context.AudienceRoster;
             if (roster != null && engagementGain > 0f) roster.ApplyFeverEngagementPulse(engagementGain);

@@ -82,6 +82,7 @@ namespace ContextStage
         public bool IsDragging => _dragging;
         public Vector2 PointerScreenPosition { get; private set; }
         public int HandIndex => _handIndex;
+        internal uint BindingVersion { get; private set; }
 
         /// <summary>이 카드의 데이터. 드롭 대상이 카드 종류를 확인할 때 쓴다.</summary>
         public CardDefinition Card => _card;
@@ -145,6 +146,7 @@ namespace ContextStage
             ResetVisualState();
 
             _handIndex = handIndex;
+            BindingVersion++;
             _cardInput = cardInput;
             _dragLayer = dragLayer;
             _handArea = handArea;
@@ -166,7 +168,9 @@ namespace ContextStage
         public void OnPointerEnter(PointerEventData eventData)
         {
             if (!_bound || _dragging) return;
-            if (eventData.pointerId < 0) Hovered = this;
+            if (eventData is UnityEngine.InputSystem.UI.ExtendedPointerEventData extended
+                ? extended.pointerType == UnityEngine.InputSystem.UI.UIPointerType.MouseOrPen
+                : eventData.pointerId < 0) Hovered = this;
 
             if (_cardInput != null && _cardInput.CanUseCard(_handIndex))
                 GameJamKit.Sound.Play("ui_hover");

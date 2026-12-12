@@ -66,6 +66,19 @@ namespace ContextStage
         int _countFrom, _countTo;
         float _countAge = -1f;
         static ScoreUI _active;
+        AudienceScoreFlights _flights;
+        internal static void OnAudienceScoresArrived()
+        {
+            if (HasDrainFeedback && _active.numberFeedback != null)
+                _active.numberFeedback.PulseArrival();
+        }
+        internal static bool FlyAudienceScore(Vector3 origin, int points, Color tint, float hold)
+        {
+            if (points <= 0 || !HasDrainFeedback || !GameManager.HasInstance || !GameManager.Instance.IsPlaying)
+                return false;
+            if (!_active._flights) _active._flights = _active.gameObject.AddComponent<AudienceScoreFlights>();
+            return _active._flights.TryLaunch(_active.scoreText, origin, points, tint, hold);
+        }
         public static bool HasDrainFeedback => _active != null && _active.isActiveAndEnabled && _active.scoreText != null;
 
         void OnEnable()
@@ -105,6 +118,7 @@ namespace ContextStage
 
         void OnDisable()
         {
+            if (_flights) _flights.Clear();
             EventBus.Unsubscribe<ScoreChanged>(OnScoreChanged);
             EventBus.Unsubscribe<CardScoreApplied>(OnCardScore);
             EventBus.Unsubscribe<PerformanceTimeChanged>(OnPerformanceTime);
@@ -196,7 +210,11 @@ namespace ContextStage
         }
 
         void OnPerformanceTime(PerformanceTimeChanged _) => RefreshOpeningGoal();
-        void OnStageApplied(StageRuntimeApplied _) => RefreshOpeningGoal();
+        void OnStageApplied(StageRuntimeApplied _)
+        {
+            if (_flights) _flights.Clear();
+            RefreshOpeningGoal();
+        }
         void RefreshOpeningGoal()
         {
             if (scoreText == null) return;
@@ -322,6 +340,7 @@ namespace ContextStage
         void OnState(GameStateChanged e)
         {
             if (e.Current != GameState.Ready && e.Current != GameState.GameOver) return;
+            if (_flights) _flights.Clear();
             ClearReceipt();
             if (_scoreRoutine != null) StopCoroutine(_scoreRoutine);
             _scoreRoutine = null;

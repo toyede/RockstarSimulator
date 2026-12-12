@@ -356,6 +356,8 @@ namespace ContextStage
         void PlayDissolve(CardSlotUI view, HypeJudgement judgement, CardAugmentVisual visual)
         {
             var go = view.gameObject;
+            var arrival = go.GetComponent<CardArrivalFeedback>();
+            if (arrival != null) arrival.Clear();
 
             // 손패 레이아웃에서 빼내 화면 위치를 유지한 채 드래그 레이어로 옮긴다.
             // (그대로 두면 레이아웃 그룹이 남은 카드들을 밀어버린다)
@@ -383,7 +385,7 @@ namespace ContextStage
         {
             var rect = (RectTransform)view.transform;
             Vector3 from = rect.position;
-            Vector3 to = from + dragLayer.TransformVector(new Vector3(0, 82, 0));
+            Vector3 to = from + dragLayer.TransformVector(new Vector3(0, 96, 0));
             if (targetScreen.HasValue)
             {
                 var canvas = dragLayer.GetComponentInParent<Canvas>().rootCanvas;

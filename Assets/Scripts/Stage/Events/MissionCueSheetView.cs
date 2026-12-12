@@ -14,6 +14,8 @@ namespace ContextStage
         internal const string StageMissionIntroSoundId = "mic_feedback";
         const float EntranceHoldSeconds = .38f;
         const float EntranceMoveSeconds = .32f;
+        internal const float DockSeconds = EntranceMoveSeconds;
+        float _centerHold;
         const float EntranceMaxScale = 2f;
 
         public static readonly Color Ink = new Color32(0xF1, 0xF3, 0xEF, 0xFF);
@@ -142,7 +144,11 @@ namespace ContextStage
             if (_assist != null) _assist.SetCardMarkers(_assistCards);
         }
 
-        public void PlayEntrance() => Animate(false, true);
+        public void PlayEntrance(float readWindow = 0f)
+        {
+            _centerHold = Mathf.Max(EntranceHoldSeconds, readWindow - DockSeconds);
+            Animate(false, true);
+        }
         public void PlayResult(bool success) => Animate(true, success);
 
         public void PlayStageMissionResult(bool success)
@@ -212,12 +218,12 @@ namespace ContextStage
             root.localScale = startScale;
 
             float elapsed = 0f;
-            while (elapsed < EntranceHoldSeconds + EntranceMoveSeconds)
+            while (elapsed < _centerHold + DockSeconds)
             {
                 yield return null;
                 if (PresentationPaused()) continue;
                 elapsed += Time.deltaTime;
-                float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - EntranceHoldSeconds) / EntranceMoveSeconds));
+                float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - _centerHold) / DockSeconds));
                 root.anchoredPosition = Vector2.Lerp(start, _home, t);
                 root.localScale = Vector3.Lerp(startScale, _homeScale, t);
             }

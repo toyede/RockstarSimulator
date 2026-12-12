@@ -10,6 +10,8 @@ namespace ContextStage
     {
         RectTransform _art;
         Vector3 _rest;
+        Vector2 _drawRest;
+        bool _sliding;
         ArrivalFrame _frame;
         float _remaining;
         float _pulseDuration = 0.3f, _pulseScale = 0.08f;
@@ -44,6 +46,9 @@ namespace ContextStage
             Clear();
             if (art == null) return;
             _art = art.rectTransform; _rest = _art.localScale;
+            _drawRest = _art.anchoredPosition;
+            _sliding = _art != transform;
+            if (_sliding) _art.anchoredPosition = _drawRest + new Vector2(22f, -30f);
             EnsureFrame();
             _frame.color = tint; _frame.enabled = true;
             _pulseDuration = 0.3f;
@@ -71,6 +76,7 @@ namespace ContextStage
             _remaining = Mathf.Max(0, _remaining - (IsBreathing ? Time.unscaledDeltaTime : Time.deltaTime));
             float t = 1 - _remaining / _pulseDuration;
             _art.localScale = _rest * (1 + _pulseScale * Mathf.Sin(t * Mathf.PI));
+            if (_sliding) _art.anchoredPosition = _drawRest + new Vector2(22f, -30f) * ((1-t)*(1-t)*(1-t));
             if (_frame != null) { var color = _frame.color; color.a = (1 - t) * 0.8f; _frame.color = color; }
             if (_remaining <= 0) Clear();
         }
@@ -79,6 +85,8 @@ namespace ContextStage
             IsBreathing = false;
             _remaining = 0;
             if (_art != null) _art.localScale = _rest;
+            if (_art != null && _sliding) _art.anchoredPosition = _drawRest;
+            _sliding = false;
             if (_frame != null) _frame.enabled = false;
         }
         void OnDisable() => Clear();

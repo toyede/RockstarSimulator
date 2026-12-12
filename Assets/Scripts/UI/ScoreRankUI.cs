@@ -34,6 +34,8 @@ namespace ContextStage
         [Header("표시 대상")]
         [SerializeField, Tooltip("랭크 아이콘을 그릴 Image")]
         Image rankImage;
+        [SerializeField] Sprite fProgressSprite;
+        Image _letterFill;
 
         [SerializeField, Tooltip("게이지 채움. Image Type = Filled, Fill Method = Vertical 이어야 한다")]
         Image gaugeFill;
@@ -82,6 +84,20 @@ namespace ContextStage
         void OnEnable()
         {
             ApplyCurrentBalance(rankTiers);
+            if (_letterFill == null && rankImage != null && fProgressSprite != null)
+            {
+                _letterFill = new GameObject("F progress", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                var rect = _letterFill.rectTransform;
+                rect.SetParent(rankImage.transform, false);
+                rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                _letterFill.sprite = fProgressSprite;
+                _letterFill.type = Image.Type.Filled;
+                _letterFill.fillMethod = Image.FillMethod.Vertical;
+                _letterFill.fillOrigin = (int)Image.OriginVertical.Bottom;
+                _letterFill.preserveAspect = rankImage.preserveAspect;
+                _letterFill.raycastTarget = false;
+            }
 
             if (_pixelVfx == null)
             {
@@ -109,6 +125,12 @@ namespace ContextStage
 
         void Update()
         {
+            if (_letterFill != null && _letterFill.enabled)
+            {
+                float target = Mathf.Clamp01(_targetFill);
+                _letterFill.fillAmount = fillLerpSpeed <= 0 ? target : Mathf.Lerp(
+                    _letterFill.fillAmount, target, 1f - Mathf.Exp(-fillLerpSpeed * Time.unscaledDeltaTime));
+            }
             if (gaugeFill == null) return;
 
             gaugeFill.fillAmount = fillLerpSpeed <= 0f
@@ -237,6 +259,11 @@ namespace ContextStage
 
             // 랭크 — 조건을 만족하는 가장 높은 구간
             int index = GetRankIndex(ratio, rankTiers);
+            if (_letterFill != null)
+            {
+                _letterFill.enabled = rankTiers[index].label == "F";
+                if (instant || index != _rankIndex) _letterFill.fillAmount = Mathf.Clamp01(ratio);
+            }
 
             if (index == _rankIndex) return; // 같은 랭크면 스프라이트를 다시 꽂지 않는다
             _rankIndex = index;

@@ -1156,6 +1156,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ContextStage.ScoreRankUI
   rankImage: {fileID: 60982849}
+  fProgressSprite: {fileID: 21300000, guid: dc6b4899793042d4cacba4cae8f78aba, type: 3}
   gaugeFill: {fileID: 0}
   rankTiers:
   - label: F
@@ -1982,9 +1983,11 @@ MonoBehaviour:
   - 100
   window: 8
   waitForSpecialRequest: 1
+  readHoldSeconds: 2
+  deferAfterFeverStart: 2
   eventsResolved: 0
   eventsSucceeded: 0
-  bonusRatio: 0.15
+  successBonusPercent: 20
   minimumCards: 1
   engagementGain: 5
 --- !u!114 &192480771
@@ -2264,7 +2267,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 770f11fee2260b547a92d49c67eb38fa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ContextStage.TutorialFlow
-  compactExperience: 0
   overlay: {fileID: 1966428203}
   autoRunOnFirstPlay: 1
   startDelay: 0.6
@@ -2272,9 +2274,6 @@ MonoBehaviour:
   calmEngagement: 16
   middleEngagement: 40
   excitedEngagement: 88
-  finalDuration: 10
-  finalScoreGoal: 400
-  hoverInspectionDuration: 2
   forceInDebugBuilds: 1
 --- !u!4 &213622992
 Transform:
@@ -5383,6 +5382,8 @@ MonoBehaviour:
   triggerTimes: []
   window: 4
   waitForSpecialRequest: 1
+  readHoldSeconds: 2
+  deferAfterFeverStart: 2
   eventsResolved: 0
   eventsSucceeded: 0
   triggerCombo: 10
@@ -29633,6 +29634,8 @@ MonoBehaviour:
   - 85
   window: 6
   waitForSpecialRequest: 1
+  readHoldSeconds: 2
+  deferAfterFeverStart: 2
   eventsResolved: 0
   eventsSucceeded: 0
   joinEngagement: 55
@@ -29873,6 +29876,8 @@ MonoBehaviour:
   - 45
   window: 12
   waitForSpecialRequest: 1
+  readHoldSeconds: 2
+  deferAfterFeverStart: 2
   eventsResolved: 0
   eventsSucceeded: 0
   decayMultiplier: 2
@@ -32968,6 +32973,8 @@ MonoBehaviour:
   triggerTimes: []
   window: 15
   waitForSpecialRequest: 1
+  readHoldSeconds: 2
+  deferAfterFeverStart: 2
   eventsResolved: 0
   eventsSucceeded: 0
   triggerScoreRatio: 0.5
@@ -33466,6 +33473,7 @@ MonoBehaviour:
   - cardId: open_mosh_pit
     sfxId: card_open_mosh_pit
   volumeScale: 1
+  auditionOsakaHarmony: 0
   perfectSfxId: 
   goodSfxId: 
   missSfxId: 
@@ -34172,6 +34180,8 @@ MonoBehaviour:
   - 80
   window: 12
   waitForSpecialRequest: 1
+  readHoldSeconds: 2
+  deferAfterFeverStart: 2
   eventsResolved: 0
   eventsSucceeded: 0
   sequenceLengthsByOccurrence: 0300000004000000

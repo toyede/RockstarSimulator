@@ -44,6 +44,7 @@ namespace ContextStage
         /// <summary>큐시트 읽기 시간으로 제한시간이 멈춰 있는가.</summary>
         public bool IsReadHold => IsEventActive && _readHoldRemaining > 0f;
         public float ReadHoldRemaining => IsEventActive ? _readHoldRemaining : 0f;
+        internal static float ActiveReadingSeconds => s_running != null ? s_running._readHoldRemaining : 0f;
 
         /// <summary>피버 진입 직후라 새 이벤트 시작이 미뤄지는 중인가.</summary>
         public bool IsDeferredByFever =>
@@ -153,7 +154,9 @@ namespace ContextStage
         {
             s_running = this;
             _remaining = window;
-            _readHoldRemaining = PauseTimerWhileReading ? readHoldSeconds : 0f;
+            _readHoldRemaining = PauseTimerWhileReading
+                ? Mathf.Max(readHoldSeconds, eventsResolved == 0 ? 3f : 2f) + MissionCueSheetView.DockSeconds
+                : 0f;
             OnEventBegin();
             Debug.Log($"[StageEvent] 시작: {title} ({RuleId}) · {window:0}s · {Instruction}", this);
             EventBus.Raise(new StageEventStarted(RuleId, title, Instruction, window));

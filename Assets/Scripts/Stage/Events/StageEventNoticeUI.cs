@@ -77,7 +77,7 @@ namespace ContextStage
             _timer.text = $"{e.Duration:0.0}s";
             _view.SetProgress("");
             _view.SetSecondary("");
-            _view.PlayEntrance();
+            _view.PlayEntrance(StageEventRule.ActiveReadingSeconds);
             _view.SetAssistMission(e.EventId);
 
             // 방송 사고 소리와 미션 알림이 같은 순간에 겹치지 않게 한다.

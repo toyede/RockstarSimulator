@@ -54,6 +54,7 @@ namespace ContextStage
         }
 
         public Color GainColor => gainColor;
+        public void PulseArrival() { if (isActiveAndEnabled) BeginPulse(false); }
 
         public void Play(int delta) => Play(delta, gainColor);
 

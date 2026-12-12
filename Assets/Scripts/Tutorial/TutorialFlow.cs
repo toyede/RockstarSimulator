@@ -935,8 +935,8 @@ namespace ContextStage
             UseHand(_script.PreviewHand);
             Focus(true, TutorialOverlayUI.HudPart.None, FanActors(null));
             _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Preview,
-                L("{mark} 표시가 있는 관객은 카드를 *꾹* 누르면 반응이 보여요",
-                    "Fans with {mark}: *hold* a card to see how they'll react"),
+                L("카드에 *마우스를 올리세요*. {mark} 관객의 반응이 보여요 (터치: 꾹)",
+                    "*Hover over a card* to preview {mark} fans' reactions (touch: hold)"),
                 cardId: _script.PreviewCard);
         }
 
@@ -945,7 +945,7 @@ namespace ContextStage
             var shown = _reactionPreview != null ? _reactionPreview.CurrentCard : null;
             if (shown != null && shown.Id == _script.PreviewCard && _reactionPreview.VisibleIconCount > 0)
                 _previewSeenFor += Time.unscaledDeltaTime;
-            bool released = CardDragHandler.Pressed == null && CardDragHandler.Current == null;
+            bool released = shown == null;
             bool seen = _previewSeenFor >= _script.PreviewSeenSeconds || (_previewSeenFor > 0f && released);
             if (!seen && _phaseTimer < PreviewUnlockFallbackSeconds) return;
             // 직접 해 봤으면 건너뛴 플레이어용 첫 안내는 다시 띄우지 않는다.

@@ -71,6 +71,30 @@ namespace ContextStage
         float _hintStartAt, _hintSeconds;
 
         CardDefinition _previewCard;
+        CardDragHandler _source;
+        uint _binding;
+        float _dwell;
+        Image _meter;
+        void UpdateMeter(CardDragHandler source)
+        {
+            bool visible = source != null && !TutorialFlow.IsRunning && HoldProgress < 1f;
+            if (visible)
+            {
+                if (!_meter)
+                {
+                    _meter = new GameObject("Preview charge", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                    _meter.color = new Color32(255, 221, 125, 255);
+                    _meter.raycastTarget = false;
+                }
+                var r = _meter.rectTransform;
+                if (r.parent != source.transform) r.SetParent(source.transform, false);
+                r.anchorMin = new Vector2(.1f,.94f);
+                r.anchorMax = new Vector2(.1f + .8f * HoldProgress,.94f);
+                r.offsetMin = Vector2.zero;
+                r.offsetMax = new Vector2(0,4);
+            }
+            if (_meter) _meter.enabled = visible;
+        }
         float _previewSince;
         Transform _iconRoot;
 
@@ -94,7 +118,7 @@ namespace ContextStage
         /// <summary>카드를 누른 뒤 미리보기가 뜨기까지의 진행도(0~1). 튜토리얼 게이지용.</summary>
         public float HoldProgress =>
             _previewCard == null || _config == null ? 0f :
-            _config.ShowDelay <= 0f ? 1f : Mathf.Clamp01((Time.unscaledTime - _previewSince) / _config.ShowDelay);
+            _dwell <= 0f ? 1f : Mathf.Clamp01((Time.unscaledTime - _previewSince) / _dwell);
 
         /// <summary>알아낸 관객 몸통에 붙는 표시 그림. 튜토리얼 자막 아이콘으로도 쓴다.</summary>
         public Sprite KnownMarkSprite =>
@@ -151,6 +175,7 @@ namespace ContextStage
 
         void OnDisable()
         {
+            UpdateMeter(null);
             EventBus.Unsubscribe<AudienceCardReacted>(OnAudienceCardReacted);
             EventBus.Unsubscribe<AudienceDeparted>(OnAudienceDeparted);
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
@@ -164,6 +189,7 @@ namespace ContextStage
 
         void OnDestroy()
         {
+            if (_meter) Destroy(_meter.gameObject);
             if (_iconRoot != null) Destroy(_iconRoot.gameObject);
             if (_hintCanvas != null) Destroy(_hintCanvas.gameObject);
         }
@@ -213,15 +239,23 @@ namespace ContextStage
         void LateUpdate()
         {
             _visibleThisFrame.Clear();
-            CardDefinition card = ResolvePreviewCard();
-            if (card != _previewCard)
+            var source = CardDragHandler.Current ?? CardDragHandler.Pressed ?? CardDragHandler.Hovered;
+            CardDefinition card = ResolvePreviewCard(source);
+            float dwell = source != null && source == CardDragHandler.Hovered && CardDragHandler.Current == null &&
+                          CardDragHandler.Pressed == null ? .5f : (_config != null ? _config.ShowDelay : .4f);
+            uint binding = source != null ? source.BindingVersion : 0;
+            if (card != _previewCard || source != _source || binding != _binding)
             {
+                _binding = binding;
+                _source = source;
                 _previewCard = card;
                 _previewSince = Time.unscaledTime;
             }
 
+            _dwell = dwell;
+            UpdateMeter(card != null ? source : null);
             if (card != null &&
-                Time.unscaledTime - _previewSince >= _config.ShowDelay &&
+                HoldProgress >= 1f &&
                 CardSystem.HasInstance)
             {
                 IReadOnlyList<AudienceSnapshot> members = AudienceRoster.Members;
@@ -247,8 +281,7 @@ namespace ContextStage
             UpdateHint();
         }
 
-        // 꾹 누르고 있는 카드나 끌고 있는 카드만 미리본다. 마우스를 올리기만 해서는 뜨지 않는다.
-        CardDefinition ResolvePreviewCard()
+        CardDefinition ResolvePreviewCard(CardDragHandler handler)
         {
             if (_config == null || _presenter == null ||
                 _config.Mode == AudienceReactionPreviewMode.Off ||
@@ -256,8 +289,7 @@ namespace ContextStage
                 !CardSystem.HasInstance)
                 return null;
 
-            CardDragHandler handler = CardDragHandler.Current;
-            if (handler == null) handler = CardDragHandler.Pressed;
+            if (CardInput.Locked || CardDragHandler.TapArmed != null) return null;
             if (handler == null || !handler.isActiveAndEnabled) return null;
 
             // UI 카드는 프리팹 인스턴스라 손패 데이터와 같은 객체가 아니다. 손패 쪽 데이터로 계산하고,
@@ -726,8 +758,8 @@ namespace ContextStage
             Save.SetBool(HoldHintSeenKey, true);
             EnsureHint(font);
             string text = GameLanguage.Pick(
-                "<color=#FFD24A>알아냈어요!</color> 카드를 <color=#FFD24A>꾹</color> 누르면 반응을 미리 볼 수 있어요",
-                "<color=#FFD24A>GOT IT!</color> <color=#FFD24A>Hold</color> a card to preview reactions");
+                "<color=#FFD24A>알아냈어요!</color> 카드에 마우스를 올리세요. 터치는 꾹!",
+                "<color=#FFD24A>GOT IT!</color> Hover over a card (or hold on touch) to preview reactions.");
             _hintText.text = text;
             Vector2 size = _hintText.GetPreferredValues(text);
             _hintPlate.sizeDelta = new Vector2(size.x + 64f, Mathf.Max(64f, size.y + 26f));
