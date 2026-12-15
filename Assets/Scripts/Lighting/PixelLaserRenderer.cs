@@ -42,7 +42,7 @@ namespace ContextStage
             _renderer.sortingOrder = -100; // 월드 위, 반응 텍스트와 Overlay UI 아래.
             _block ??= new MaterialPropertyBlock();
         }
-        public void SetVisual(Color color, float strength)
+        public void SetVisual(Color color, float strength, bool hallDots = false)
         {
             if (_renderer == null || _block == null || _mesh == null) EnsureMesh();
             _renderer.enabled = material != null && strength > 0.001f;
@@ -59,9 +59,9 @@ namespace ContextStage
                 _block.SetFloat("_InnerRadius",length*0.12f);
                 _block.SetFloat("_OuterAngle",angle);
                 _block.SetFloat("_InnerAngle",angle*0.6f);
-                _block.SetFloat("_PixelsPerUnit",100);
-                _block.SetFloat("_BandCount",6);
-                _block.SetFloat("_DitherStrength",0.18f);
+                _block.SetFloat("_PixelsPerUnit",hallDots ? 12 : 100);
+                _block.SetFloat("_BandCount",hallDots ? 5 : 6);
+                _block.SetFloat("_DitherStrength",hallDots ? .28f : .18f);
             }
             _renderer.SetPropertyBlock(_block);
         }

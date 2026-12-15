@@ -75,6 +75,7 @@ namespace ContextStage
 
         public void ApplyStageGeometry(string stageId)
         {
+            _liveHall = stageId == "stage_02";
             if (leftStageLight == null || rightStageLight == null) return;
             if (_defaultGeometry == null) _defaultGeometry = CaptureGeometry();
             StageGeometry geometry = _defaultGeometry;
@@ -110,7 +111,22 @@ namespace ContextStage
             "단계별 프리셋 비율은 그대로 유지된다.")]
         float masterIntensity = 1f;
         float _showAmbientFloor;
-        public Color HintColor => Color.Lerp(_from != null ? _from.color : Color.cyan, _to != null ? _to.color : Color.cyan, Mathf.Clamp01(_blend));
+        bool _liveHall;
+        Color _previousHallColor;
+        public Color HintColor
+        {
+            get
+            {
+                Color target = _to != null ? _to.color : Color.cyan;
+                if (!_liveHall) return Color.Lerp(_from != null ? _from.color : Color.cyan, target, _blend);
+                // Dip the colored lights between cues: a cyan/red crossfade must not signal purple.
+                if (_blend >= 1 || _previousHallColor == target) return target;
+                Color dim = new Color(.17f, .17f, .17f);
+                return _blend < .5f
+                    ? Color.Lerp(_previousHallColor, dim, _blend * 2)
+                    : Color.Lerp(dim, target, _blend * 2 - 1);
+            }
+        }
         public void SetShowAmbientFloor(float value) => _showAmbientFloor = Mathf.Max(0,value);
 
         [SerializeField, Tooltip(
@@ -388,6 +404,7 @@ namespace ContextStage
             if (_stage == stage && !instant && _blend >= 1f) return;
 
             // 전환 도중에 새 단계가 오면 "지금 보이는 값"에서 출발해 튀지 않게 한다
+            _previousHallColor = HintColor;
             _from = _blend >= 1f ? _to : Lerp(_from, _to, _blend);
             _to = next;
             _stage = stage;
@@ -605,7 +622,7 @@ namespace ContextStage
             }
 
             float blend = Mathf.Clamp01(_blend);
-            Color stageColor = Color.Lerp(_from.color, _to.color, blend);
+            Color stageColor = HintColor;
             float master = Mathf.Max(0f, masterIntensity);
             float globalIntensity = Mathf.Lerp(_from.globalIntensity, _to.globalIntensity, blend) * master;
             float baseIntensity = Mathf.Lerp(_from.stageBaseIntensity, _to.stageBaseIntensity, blend) * master;

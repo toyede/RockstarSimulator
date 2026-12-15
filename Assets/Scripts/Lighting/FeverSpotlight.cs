@@ -196,7 +196,10 @@ namespace ContextStage
             if (_pixelSpotlight != null)
             {
                 // 강도가 0이면 PixelSpotlight2D 가 렌더러를 스스로 끈다
-                _pixelSpotlight.SetVisualLight(color, intensity * pixelIntensityScale);
+                // The live hall already has a gold center beam and specular pass.
+                // Reduce just the additive overlay, not the 2D light on the audience.
+                bool hall = StageRuntimeDirector.CurrentStage?.StageId == "stage_02";
+                _pixelSpotlight.SetVisualLight(color, intensity * pixelIntensityScale * (hall ? .26f : 1f));
             }
         }
 

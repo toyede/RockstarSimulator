@@ -15,6 +15,7 @@ namespace ContextStage
         readonly Material kitSaved;
         readonly Material kitFx;
         readonly StageShowDirector show;
+        readonly LiveHallLighting hall;
         readonly SpriteRenderer[] crew;
         readonly Sprite[] stride;
         readonly Texture2D strip;
@@ -33,17 +34,19 @@ namespace ContextStage
             show = Object.FindFirstObjectByType<StageShowDirector>();
             backdrop = art;
             saved = art.sharedMaterial;
-            surface = new Material(shader) { name = "Venue / " + id };
-            surface.SetFloat("_Venue", stage);
+            if (stage == 2) hall = LiveHallLighting.TryCreate();
+            surface = hall?.CreateVenue(false) ?? new Material(shader) { name = "Venue / " + id };
+            if (hall == null) surface.SetFloat("_Venue", stage);
             art.sharedMaterial = surface;
             if (equipment && (stage == 3 || stage == 2))
             {
                 kit = equipment;
                 kitSaved = kit.sharedMaterial;
-                kitFx = new Material(shader) { name = "Venue / gear" };
-                kitFx.SetFloat("_Venue", stage + 5);
+                kitFx = hall?.CreateVenue(true) ?? new Material(shader) { name = "Venue / gear" };
+                if (hall == null) kitFx.SetFloat("_Venue", stage + 5);
                 kit.sharedMaterial = kitFx;
             }
+            if (hall != null) Tick(0);
             if (stage != 4) return;
             strip = CrewSheet();
             stride = new Sprite[4];
@@ -74,6 +77,7 @@ namespace ContextStage
             var beat = new Vector4(seconds, fever, pace, 0);
             surface.SetVector(Beat, beat);
             if (kitFx) kitFx.SetVector(Beat, beat);
+            hall?.Tick(beat, surface, kitFx);
             if (crew == null) return;
             Bounds b = backdrop.sprite.bounds;
             for (int i = 0; i < crew.Length; i++)
@@ -95,6 +99,7 @@ namespace ContextStage
 
         public void Dispose()
         {
+            hall?.Dispose();
             if (backdrop && backdrop.sharedMaterial == surface) backdrop.sharedMaterial = saved;
             if (kit && kit.sharedMaterial == kitFx) kit.sharedMaterial = kitSaved;
             if (kitFx) Object.Destroy(kitFx);
