@@ -25,6 +25,7 @@ namespace ContextStage
         float _dropAge=-1, _dropRecover=-1;
         bool _dropCued;
         public float DropAge => _dropAge;
+        internal string ActiveVenueEvent => _venueEvent;
         public float PerformanceShowAge => _showAge;
         public float DropHoldProgress => _dropHold;
         public bool ReducedFlashes { get=>reduceFlashes; set=>reduceFlashes=value; }
@@ -156,7 +157,15 @@ namespace ContextStage
         void LateUpdate()
         {
             string current=StageRuntimeDirector.CurrentStage!=null?StageRuntimeDirector.CurrentStage.StageId:background!=null?background.AppliedStageId:null;
-            if(current!=_stageId){_stageId=current;ResetShow();_fever=FeverSystem.HasInstance && FeverSystem.Instance.IsActive;}
+            if(current!=_stageId)
+            {
+                _stageId=current;
+                ResetShow();
+                _fever=FeverSystem.HasInstance && FeverSystem.Instance.IsActive;
+                // Direct Main previews do not necessarily emit StageRuntimeApplied.
+                if (hintController && hintController.UsesAlleyLamps != (current=="stage_01"))
+                    hintController.ApplyStageGeometry(current);
+            }
             bool paused=GameManager.HasInstance && GameManager.Instance.State==GameState.Paused;
             if(paused)return;
             float dt=Time.deltaTime;

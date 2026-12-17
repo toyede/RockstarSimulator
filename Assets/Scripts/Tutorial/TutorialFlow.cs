@@ -23,7 +23,7 @@ namespace ContextStage
         {
             Idle,
             FirstCard, Discovered, OutfitRead, MoodRead, Inspect, Preview, PreviewPlay, FirstHeat, ComboFever, FeverPlay,
-            Graduation, SpecialUse, SpecialExplain
+            Graduation, LightRead, SpecialUse, SpecialExplain
         }
         public const string TutorialDoneKey = "tutorial_done";
         public const string SpecialTutorialDoneKey = "tutorial_special_done";
@@ -176,6 +176,9 @@ namespace ContextStage
                     break;
                 case Phase.MoodRead:
                     UpdateMoodBeats();
+                    break;
+                case Phase.LightRead:
+                    if (_phaseTimer >= 1.5f) ShowLightExample(_lightExample + 1);
                     break;
                 case Phase.Inspect:
                     UpdateInspectGate();
@@ -590,12 +593,14 @@ namespace ContextStage
             if (_specialLesson && _phase == Phase.Graduation)
             {
                 overlay.ShowOutfitChart(false);
-                BeginSpecialLessons();
+                SetPhase(Phase.LightRead);
+                overlay.HideAll();
+                ShowLightExample(0);
             }
             else if (_phase == Phase.MoodRead && _continueArmed)
             {
-                AddExcitedFan();
-                EnterInspect();
+                if (_moodBeat < 2) ApplyMoodBeat(_moodBeat + 1);
+                else EnterInspect();
             }
         }
 
@@ -683,7 +688,7 @@ namespace ContextStage
             if (!IsRunning || phase == Phase.Idle) next = StepAction.None;
             else if (phase == Phase.Graduation) next = StepAction.Click;
             else if (phase == Phase.Preview || phase == Phase.Inspect) next = StepAction.Inspect;
-            else if (phase == Phase.Discovered || phase == Phase.MoodRead || phase == Phase.SpecialExplain)
+            else if (phase == Phase.Discovered || phase == Phase.MoodRead || phase == Phase.LightRead || phase == Phase.SpecialExplain)
                 next = StepAction.None;
             else next = StepAction.PlayCard;
             SetAction(IsRunning ? phase.ToString() : "Idle", next);
@@ -826,16 +831,26 @@ namespace ContextStage
 
         void UpdateMoodBeats()
         {
-            float beat = _script.MoodBeatSeconds;
-            int next = _phaseTimer < beat ? 0 : _phaseTimer < beat * 2f ? 1 : 2;
-            if (next != _moodBeat) ApplyMoodBeat(next);
-            else if (_moodSpotPending) SpotlightMoodFans(); // 새 관객의 액터가 늦게 생기면 다시 비춘다
-            if (!_continueArmed && _phaseTimer >= _script.ContinueDelaySeconds) ArmContinue();
+            if (_moodSpotPending && _phaseTimer < 2f)
+            {
+                SpotlightMoodFans();
+                if (!_moodSpotPending) _phaseTimer = 0f;
+                return;
+            }
+            if (_moodBeat < 2 && _phaseTimer >= Mathf.Min(2f, _script.MoodBeatSeconds))
+                ApplyMoodBeat(_moodBeat + 1);
+            else if (!_continueArmed && _phaseTimer >= Mathf.Min(_script.ContinueDelaySeconds, .75f))
+                ArmContinue();
         }
 
         void ApplyMoodBeat(int beat)
         {
             _moodBeat = beat;
+            _phaseTimer = 0;
+            _continueArmed = false;
+            overlay.ArmContinue(false);
+            _dragGuide.SetContinuePrompt(false);
+            SetAction(CurrentStepId, StepAction.None);
             if (beat == 1) AddExcitedFan();
             SpotlightMoodFans();
             _dragGuide.SetCaption(beat == 0
@@ -852,6 +867,9 @@ namespace ContextStage
             var fans = FanActors(_moodBeat == 0 ? IsCalmFan : _moodBeat == 1 ? IsExcitedFan : null);
             _moodSpotPending = _moodBeat >= 1 && _excitedId.IsValid &&
                                (_presenter == null || !_presenter.TryGetActor(_excitedId, out _));
+            if (_moodBeat == 1 && !_moodSpotPending && _presenter != null &&
+                _presenter.TryGetActor(_excitedId, out var bear) && bear != null)
+                bear.CastRehearsalBear();
             Focus(true, TutorialOverlayUI.HudPart.None, fans);
         }
 
@@ -1063,14 +1081,36 @@ namespace ContextStage
             overlay.SetDim(false);
             overlay.Spotlight(null);
             overlay.ShowMessage(
-                L("옷을 보고 맞혀요", "Read the outfits"),
+                L("가장 많은 취향이 조명 색이 돼요", "The biggest fan group sets the lights"),
                 outlinesStay
-                    ? L("취향 간파 덕분에 테두리가 계속 보여요. 옷 색이 곧 좋아하는 카드 색이에요.",
-                        "Preference Insight keeps the outlines on. Outfit color is the favorite card color.")
-                    : L("이제 테두리 없이 옷을 보고 맞혀 보세요. 옷 색이 곧 좋아하는 카드 색이에요.\n헷갈리면 관객에게 마우스를 올려 확인할 수 있어요.",
-                        "No more outlines. Read the outfits: outfit color is the favorite card color.\nNot sure? Hover over a fan to check."),
+                    ? L("취향 간파로 테두리도 계속 보여요.\n조명과 같은 색 카드를 찾아보세요.",
+                        "Preference Insight keeps the outlines on.\nLook for cards that match the lights.")
+                    : L("이제 테두리 대신 옷차림을 보세요.\n한 명씩 궁금하면 마우스를 올려보세요.",
+                        "Read the outfits without outlines.\nHover over a fan to check their taste."),
                 true);
             overlay.ShowOutfitChart(true);
+        }
+
+        int _lightExample;
+        void ShowLightExample(int index)
+        {
+            if (index >= 3)
+            {
+                BeginSpecialLessons();
+                return;
+            }
+            _lightExample = index;
+            _phaseTimer = 0f;
+            var type = index == 0 ? CrowdPreference.Chill : index == 1 ? CrowdPreference.Singalong : CrowdPreference.Mosh;
+            // Even columns keep the crown clear. Put the examples on both sides of the singer.
+            SetRoster((type, middleEngagement), (type, middleEngagement),
+                (index == 0 ? CrowdPreference.Mosh : CrowdPreference.Chill, middleEngagement),
+                (type, middleEngagement));
+            FindFirstObjectByType<StageLightController>()?.SetHeatStage(type.ToHeatStage(), true);
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Caption, index == 0
+                ? L("정장이 많으면 *하늘색* 조명", "More suits · *cyan* lights")
+                : index == 1 ? L("운동복이 많으면 *보라색* 조명", "More tracksuits · *purple* lights")
+                : L("검은 티가 많으면 *빨간색* 조명", "More black tees · *red* lights"));
         }
 
         void BeginSpecialLessons()
@@ -1101,7 +1141,8 @@ namespace ContextStage
                         (CrowdPreference.Mosh, middleEngagement), (CrowdPreference.Singalong, excitedEngagement));
                     break;
                 case HeatStage.Mosh:
-                    SetRoster((CrowdPreference.Mosh, excitedEngagement), (CrowdPreference.Singalong, excitedEngagement));
+                    SetRoster((CrowdPreference.Mosh, excitedEngagement), (CrowdPreference.Singalong, excitedEngagement),
+                        (CrowdPreference.Mosh, middleEngagement));
                     break;
             }
             _scriptHand.Clear();

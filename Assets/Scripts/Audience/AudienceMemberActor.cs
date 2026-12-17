@@ -464,6 +464,7 @@ namespace ContextStage
                 throw new ArgumentException("Audience snapshot requires a valid id.", nameof(snapshot));
 
             _boundId = snapshot.Id;
+            _rehearsalBear = false;
             _nextSigh = 0f;
             AudienceDepthSorting.Register(this, characterRenderer, snapshot.Id.Value,
                 () => GroundSortY, ApplyDepthOrder);
@@ -923,6 +924,16 @@ namespace ContextStage
             }
         }
 
+        // Only the rehearsal guest has a directed role. Binding another fan always restores normal casting.
+        bool _rehearsalBear;
+        internal void CastRehearsalBear()
+        {
+            if (_rehearsalBear || _snapshot.Preference != CrowdPreference.Mosh) return;
+            _rehearsalBear = true;
+            ApplyVisual(_snapshot.Preference, _snapshot.Stage);
+            RefreshPresentationTarget();
+        }
+
         SpriteAnimationClip AnimationVariantFor(
             CrowdPreference preference,
             AudienceEngagementStage stage)
@@ -935,6 +946,9 @@ namespace ContextStage
 
                 SpriteAnimationClip[] variants = group.variants;
                 if (variants == null || variants.Length == 0) return null;
+                if (_rehearsalBear && preference == CrowdPreference.Mosh &&
+                    variants.Length > 7 && variants[7] != null && variants[7].IsValid)
+                    return variants[7];
                 return variants[PositiveModulo(_boundId.Value, variants.Length)];
             }
 

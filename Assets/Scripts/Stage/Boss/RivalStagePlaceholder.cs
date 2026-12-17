@@ -90,6 +90,7 @@ namespace ContextStage
         SpriteRenderer _duoA;
         SpriteRenderer _duoB;
         SpriteRenderer _duoSprite;
+        internal SpriteRenderer DuoRenderer => _duoSprite;
         float _duoFrameTimer;
         int _duoFrame;
         bool _duoDropPlaying;

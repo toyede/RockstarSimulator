@@ -70,7 +70,7 @@ namespace ContextStage
 
         void Update()
         {
-            if (!EnabledForTour) return;
+            if (!EnabledForTour || BandStatusView.BlocksMap) return;
             if (IsUiInputFocused()) return;
 
             bool home, shift, delete, f10;
@@ -227,7 +227,7 @@ namespace ContextStage
 
         void OnGUI()
         {
-            if (!EnabledForTour) return;
+            if (!EnabledForTour || BandStatusView.BlocksMap) return;
             if (!showOnScreenHelp) return;
 
             string message = BuildHelpMessage();

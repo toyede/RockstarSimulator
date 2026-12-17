@@ -23,6 +23,7 @@ namespace ContextStage
         public string headline;
         public string subtitle;
         public Sprite photoBackground;
+        public int venue;
         public IReadOnlyList<Sprite> bandFrames;
         public float bandFrameInterval = 0.4f;
         public float bandSpriteScale = 3f;
@@ -76,6 +77,11 @@ namespace ContextStage
             var p = new ResultPresentation
             {
                 report = result.report,
+                venue = isBoss ? 5 : result.stageId switch
+                {
+                    "stage_01" => 1, "stage_02" => 2, "stage_03" => 3, "stage_04" => 4,
+                    _ => Mathf.Clamp(stageNumber, 1, 5)
+                },
                 skin = catalog != null ? catalog.ResolveSkin(result.stageId) : null,
                 mastheadInfo = stage != null ? $"{stage.DisplayName}\nSTAGE {stageNumber}" : $"STAGE {stageNumber}",
                 success = success,

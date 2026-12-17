@@ -27,6 +27,7 @@ namespace ContextStage
     public sealed class PerformanceReport
     {
         [Header("공연")]
+        public BandPlayStats band;
         public int targetScore;
         public float duration;
         public bool isBoss;
@@ -64,6 +65,7 @@ namespace ContextStage
         [Header("기믹 이벤트 (성공 / 전체)")]
         public int stageEventsSucceeded;
         public int stageEventsTotal;
+        [NonSerialized] public bool flagWaveWon;
 
         [Header("보스전")]
         public BossOutcome bossOutcome;

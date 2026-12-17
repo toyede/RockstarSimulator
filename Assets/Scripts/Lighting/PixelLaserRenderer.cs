@@ -38,8 +38,12 @@ namespace ContextStage
             }
             GetComponent<MeshFilter>().sharedMesh = _mesh;
             _renderer.sharedMaterial = material;
-            _renderer.sortingLayerName = "Effects";
-            _renderer.sortingOrder = -100; // 월드 위, 반응 텍스트와 Overlay UI 아래.
+            // Switching stage visibility in Edit mode must not rewrite saved mesh sorting.
+            if (Application.IsPlaying(gameObject))
+            {
+                _renderer.sortingLayerName = "Effects";
+                _renderer.sortingOrder = -100; // 월드 위, 반응 텍스트와 Overlay UI 아래.
+            }
             _block ??= new MaterialPropertyBlock();
         }
         public void SetVisual(Color color, float strength, bool hallDots = false)

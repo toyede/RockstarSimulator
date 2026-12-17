@@ -6,7 +6,11 @@ Shader "ContextStage/Lighting/Live Hall"
         [NoScaleOffset] _Surface("Normal XY, material, edge vector", 2D) = "black" {}
         _Cell("Frame scale and offset", Vector) = (1,1,0,0)
         _Layer("Backdrop / stage / performer", Float) = 0
-        _BandLightStrength("Band direct light", Range(0,1)) = 0.8
+        _Venue("Venue", Float) = 2
+        _BandLightStrength("Band direct light", Range(0,1)) = 0.68
+        _Mapped("Has surface", Float) = 0
+        [HideInInspector] _SurfaceInset("Half texel", Vector) = (0,0,0,0)
+        _VenueFx("Rain / cue / blackout / drop", Vector) = (0,0,0,0)
         _HallCue("Audience RGB / preference", Vector) = (1,1,1,0)
         _Beat("Performance clock", Vector) = (0,0,1,0)
     }
@@ -26,8 +30,9 @@ Shader "ContextStage/Lighting/Live Hall"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             TEXTURE2D(_Surface); SAMPLER(sampler_Surface);
             CBUFFER_START(UnityPerMaterial)
-            float4 _Surface_TexelSize, _Cell, _Beat, _HallCue;
-            float _Layer;
+            float4 _SurfaceInset, _Cell, _Beat, _HallCue;
+            float _Layer, _Mapped, _Venue;
+            float4 _VenueFx;
             float _BandLightStrength;
             CBUFFER_END
             struct A { float4 pos:POSITION; float2 uv:TEXCOORD0; half4 color:COLOR; };
@@ -50,6 +55,23 @@ Shader "ContextStage/Lighting/Live Hall"
                 return saturate(min(d.x,d.y)*.5);
             }
             float sq(float x){return x*x;}
+            // Rear PAR pair: only on the wall texture, never over faces or
+            // audience outlines. Width opens on fever, hue comes from the rig.
+            float rearPair(float2 art,float time,float strength,float fever,float chase)
+            {
+                float2 p=floor(art);
+                float y=saturate((p.y-19)/108);
+                float reach=404+46*sin(time*.96)+fever*41;
+                float2 d=abs(p.x-float2(137+reach*y,503-reach*y));
+                float2 path=saturate(1-d/(3+y*(21+fever*24)));
+                float cone=floor((path.x+path.y)*6+.5)/6;
+                float envelope=smoothstep(17,25,p.y)*(1-smoothstep(73,124,p.y));
+                float x=floor(p.x/14);
+                float blink=saturate(1-abs(x-lerp(4,42,chase))/4)*smoothstep(0,.08,chase)*(1-smoothstep(.86,1,chase));
+                float row=step(9,x)*step(x,36)*step(3,fmod(p.x,14))*step(fmod(p.x,14),10);
+                float bulbs=row*boxAt(p,float2(320,37),float2(203,2.7));
+                return (cone*.205*envelope+blink*(bulbs*.53+.1*envelope))*lerp(.5,1,strength);
+            }
             float3 band(float3 d,float n){return floor(n*d+.5)/n;}
             float band(float d,float n){return floor(n*d+.5)/n;}
             float beam(float2 p,float src,float dst,float size) {
@@ -86,10 +108,19 @@ Shader "ContextStage/Lighting/Live Hall"
                 bool stage=_Layer>.5;
                 float time=_Beat.x;
                 float fever=_Beat.y;
+                float grille=0, lamps=0;
                 if(stage && !actor){
-                    float spike=pow(saturate(cos(time*12.566)),4)*(.65+.7*fever);
-                    float amp=boxAt(art,float2(72,248),float2(24,37))+boxAt(art,float2(566,248),float2(24,37));
-                    uv.y-=round(amp*spike*5.7)/1080;
+                    // Fold the two mirrored front panels onto one local plane.
+                    // Only the cone bulges; the handle, frame and adjacent road
+                    // cases never move. Sample the matching surface at the same UV.
+                    float u=min(art.x,640-art.x)-78.5;
+                    float2 face=float2(u,art.y+.35*u-256);
+                    float spike=pow(saturate(cos(time*12.566)),4)*(.78+.37*fever);
+                    float cone=1-smoothstep(.54,1,length(face/float2(10,11)));
+                    grille=spike*cone;
+                    lamps=spike*boxAt(face,float2(0,-15.3),float2(10,2.3));
+                    float2 nudge=float2(u*(art.x<320?1:-1),-face.y+.35*u);
+                    uv-=round(3*nudge*.21*grille)/float2(1920,1080);
                 }
                 half4 sprite=SAMPLE_TEXTURE2D(_MainTex,sampler_MainTex,uv);
                 clip(sprite.a-.001);
@@ -103,11 +134,12 @@ Shader "ContextStage/Lighting/Live Hall"
                 float2 edge=0;
                 float angle=0;
                 float cym=0;
-                if(stage){
-                    float2 inset=.5*_Surface_TexelSize.xy;
+                float emit=0;
+                if(stage || _Mapped>.5){
+                    float2 inset=_SurfaceInset.xy;
                     float2 local=clamp(uv*_Cell.xy,inset,_Cell.xy-inset);
                     float4 raw=SAMPLE_TEXTURE2D(_Surface,sampler_Surface,_Cell.zw+local);
-                    if(raw.a>0){
+                    if(!stage || raw.a>0){
                         float2 xy=raw.rg*2-1;
                         n=float3(xy,sqrt(saturate(1-dot(xy,xy))));
                         // B: 3 specular bits, 3 gloss bits, 2 metal bits (3 = cymbal).
@@ -115,7 +147,8 @@ Shader "ContextStage/Lighting/Live Hall"
                         uint2 bytes=(uint2)round(raw.ba*255);
                         uint metal=bytes.x>>6;
                         m.rgb=float3(float(bytes.x&7u)/7, float((bytes.x>>3)&7u)/7, saturate(metal*.5));
-                        edge=(float2(bytes.y&15u,bytes.y>>4)-8)/7;
+                        if(stage) edge=(float2(bytes.y&15u,bytes.y>>4)-8)/7;
+                        else emit=raw.a;
                         if(metal==3u){
                             cym=1;
                             angle=atan2(.63-n.y+.0001,n.x);
@@ -128,6 +161,22 @@ Shader "ContextStage/Lighting/Live Hall"
                         n=normalize(float3(0,(21-art.y)/11,.72));
                         m.rgb=float3(.16,.4,.6);
                     }
+                }
+                if(actor && _Venue<1.5)
+                {
+                    // The alley lamps warm the rim, not the whole sprite.
+                    float3 sky=normalize(float3(-.30,.89,.34));
+                    float lampsRight=smoothstep(.3,.79,p.x);
+                    float3 street=normalize(float3(.93,.47,.19));
+                    float3 amber=float3(1,.75,.47)+_Beat.w*float3(.66,.43,.09);
+                    float3 cNight=a*float3(.61,.66,.75)+_BandLightStrength*(
+                        light(a,n,m,edge,sky,float3(.78,.86,1),.53,angle,cym)
+                       +light(a,n,m,edge,street,amber,.41*lampsRight,angle,cym)
+                       +light(a,n,m,edge,street*float3(-1,1,1),amber,.41*(1-lampsRight),angle,cym));
+                    #ifndef UNITY_COLORSPACE_GAMMA
+                    cNight=SRGBToLinear(saturate(cNight));
+                    #endif
+                    return half4(cNight,sprite.a)*i.color;
                 }
                 float t=.314+time*1.256637;
                 float2 pp=(floor(p*float2(640,360))+.5)/float2(640,360);
@@ -162,9 +211,11 @@ Shader "ContextStage/Lighting/Live Hall"
                    lit*=_BandLightStrength;
                 }
                 c=a*baseAmb+lit;
-                // Only the pixel fixtures draw light cones. Here the same color
-                // is reflected in the floor without a second set of visible beams.
+                c+=cue*.097*grille+float3(1,.69,.32)*.36*lamps*smoothstep(.27,.63,a.r);
+                // The active rig handles the floor. The secondary crossed pair
+                // is sampled on the back wall only, behind the performers.
                 if(!stage)c=lerp(c,a*.77,.29)+.024+.037*cue;
+                if(!stage)c=lerp(c,a*(1+.24*fever)+.13*key,emit);
                 float3 shaft=(f1+f2+f3)*cue;
                 if(stage && !actor && p.y>.63 && abs(p.x-.5)<.36 && n.y>.5){
                    c+=.14*m.r*shaft;
@@ -176,6 +227,7 @@ Shader "ContextStage/Lighting/Live Hall"
                 // Reserve some headroom for the game's bloom on the crown and cymbals.
                 c=min(c,.78)+.18*(1-exp(-max(c-.78,0)*5.55));
                 if(!stage && art.y<190){
+                    c+=cue*rearPair(art,time,saturate(_Beat.z),fever,_Beat.w);
                     float bar=boxAt(art,float2(527,87),float2(34,21));
                     float door=boxAt(art,float2(329,90),float2(26,34));
                     float neon=.63+.21*sin(time*2.3)+.16*sin(time*7.3)+.55*fever;
@@ -186,6 +238,7 @@ Shader "ContextStage/Lighting/Live Hall"
                         cue*door*neon*max(.1,(124-art.y)/64)*.16+
                         cue*saturate(.52+streak*.24)*(.069+.11*fever)*saturate(1-dot(d,d)));
                 }
+                if(_VenueFx.z>0) c=lerp(c,a*(actor?.56:.17),_VenueFx.z);
                 #ifndef UNITY_COLORSPACE_GAMMA
                 c=SRGBToLinear(saturate(c));
                 #endif

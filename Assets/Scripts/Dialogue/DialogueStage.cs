@@ -12,6 +12,8 @@ namespace ContextStage
         public DialogueArt Art { get; } = new DialogueArt();
         const float Fade = .18f;
         readonly Image left, right, insert;
+        TourBillboard billboard;
+        bool shutter, otherAd;
         readonly Bubble[] bubbles = new Bubble[2];
         readonly Image[] motes = new Image[6];
         readonly Image[] smoke = new Image[4];
@@ -93,6 +95,7 @@ namespace ContextStage
                 bubble.FadeStart = Mathf.Min(bubble.Time, bubble.FadeStart);
             foreach (var image in motes) image.enabled = false;
             insert.enabled = false;
+            if (billboard != null) billboard.Root.gameObject.SetActive(false);
             prop = null;
         }
 
@@ -125,6 +128,15 @@ namespace ContextStage
             if (line.speakerId.Length == 0 || !actor.enabled) actor = null;
             motion = beat.Motion;
             prop = beat.Insert;
+            if (TourBillboard.IsFinale(beat.Id))
+            {
+                billboard ??= new TourBillboard(insert.transform.parent);
+                billboard.Root.SetSiblingIndex(insert.transform.GetSiblingIndex());
+                billboard.Root.gameObject.SetActive(true);
+                otherAd = beat.Id == "ALLS-06";
+                billboard.Show(!otherAd, otherAd);
+                shutter = beat.Id == "ALLS-15";
+            }
             if (actor != null)
             {
                 var rt = actor.rectTransform;
@@ -215,7 +227,22 @@ namespace ContextStage
                 b.Image.sprite = b.Clip.At(b.Time);
                 Place(b.Image, origin, 120, a);
             }
-            if (!string.IsNullOrEmpty(prop)) AnimateInsert();
+            if (billboard != null && billboard.Root.gameObject.activeSelf)
+            {
+                if (otherAd && age >= .08f) billboard.Show(false, false);
+                billboard.Tick(age);
+                billboard.Root.localPosition = Midpoint();
+                billboard.Root.localScale = Vector3.one * (2f + .2f*Mathf.SmoothStep(0,1,age/.45f));
+                if (shutter && age < .18f)
+                {
+                    insert.sprite = null;
+                    Place(insert, Midpoint(), 820, 1f - age/.18f);
+                    insert.rectTransform.sizeDelta = new Vector2(820,320);
+                    insert.enabled = true;
+                }
+                else insert.enabled = false;
+            }
+            else if (!string.IsNullOrEmpty(prop)) AnimateInsert();
             if (motes[0].sprite != null && prop != null && age - dt <= .7f) Burst();
             if (smoking) smokeTime += dt;
             for (int i = 0; i < smoke.Length; i++)

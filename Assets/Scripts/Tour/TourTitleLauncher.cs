@@ -22,9 +22,16 @@ namespace ContextStage
             tourHubSceneName = string.IsNullOrWhiteSpace(hubSceneName) ? "TourHub" : hubSceneName;
         }
 
+        OpeningReel _reel;
+
+        void Awake()
+        {
+            if (gameObject.scene.name == "Title") _reel = gameObject.AddComponent<OpeningReel>();
+        }
+
         public void StartTour()
         {
-            if (SceneLoader.IsLoading) return;
+            if (SceneLoader.IsLoading || (_reel && _reel.Playing)) return;
 
             int seed = Environment.TickCount & int.MaxValue;
             TourRunManager manager = TourRunManager.Instance;

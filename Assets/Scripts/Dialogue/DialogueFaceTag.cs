@@ -45,6 +45,15 @@ namespace ContextStage
             if (duo && (line.speakerId != "rival" || !sprite))
                 sprite = DialoguePortraitCatalog.LoadDefault()?.Resolve("rival", "")?.frames[0];
             string id = duo ? speaker : line.speakerId;
+            if (string.IsNullOrEmpty(speaker) || !ApplyCrop(face, id, sprite)) { Clear(); return; }
+            frame.color = id == "LUX" ? new Color32(96, 221, 245, 255)
+                : id == "FAUNA" ? new Color32(248, 124, 207, 255) : new Color32(255, 230, 181, 255);
+            frame.gameObject.SetActive(true);
+            if (id != last) { last = id; age = 0; Tick(0); }
+        }
+
+        internal static bool ApplyCrop(RawImage target, string id, Sprite sprite)
+        {
             // Top-left coordinates as fractions of each sheet cell, not of the entire texture.
             Vector3 crop = id switch
             {
@@ -55,18 +64,15 @@ namespace ContextStage
                 "FAUNA" => new Vector3(.502f, .139f, .397f),
                 _ => default
             };
-            if (!sprite || string.IsNullOrEmpty(speaker) || crop.z == 0) { Clear(); return; }
+            if (!sprite || crop.z == 0) return false;
 
             var r = sprite.rect;
             var t = sprite.texture;
             float side = r.width * crop.z;
-            face.texture = t;
-            face.uvRect = new Rect((r.x + r.width * crop.x) / t.width,
+            target.texture = t;
+            target.uvRect = new Rect((r.x + r.width * crop.x) / t.width,
                 (r.yMax - r.height * crop.y - side) / t.height, side / t.width, side / t.height);
-            frame.color = id == "LUX" ? new Color32(96, 221, 245, 255)
-                : id == "FAUNA" ? new Color32(248, 124, 207, 255) : new Color32(255, 230, 181, 255);
-            frame.gameObject.SetActive(true);
-            if (id != last) { last = id; age = 0; Tick(0); }
+            return true;
         }
 
         public void Tick(float dt)

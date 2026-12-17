@@ -115,6 +115,25 @@ namespace ContextStage
             return true;
         }
 
+        int BestAlternativeScore()
+        {
+            if (!AudienceRosterSystem.HasInstance ||
+                MissionAssist.TryGetActive(MissionAssist.BigScreenKey, out _) ||
+                MissionAssist.TryGetActive(MissionAssist.B2BKey, out _)) return 0;
+            var fans = AudienceRosterSystem.Instance.Members;
+            int min = int.MaxValue, max = 0;
+            foreach (var option in _hand)
+            {
+                if (option == null || option.Role == CardRole.Utility || CardUseRestriction.IsBlocked(option)) continue;
+                int sum = 0;
+                for (int i = 0; i < fans.Count; i++)
+                    if (TryPreviewAudienceReaction(option, fans[i], out var result)) sum += result.Value;
+                min = Mathf.Min(min, sum);
+                max = Mathf.Max(max, sum);
+            }
+            return min < max * BandReputationRules.Current.bestFraction ? max : 0;
+        }
+
         bool PositiveStart(CardDefinition card)
         {
             if (!AudienceRosterSystem.HasInstance || card == null || card.Role != CardRole.Normal) return false;
@@ -323,6 +342,9 @@ namespace ContextStage
                     }
                 }
 
+                // Compare only legal alternatives against the same pre-play audience.
+                bool trackMusic = !TutorialFlow.IsRunning && card.Role != CardRole.Utility;
+                int best = trackMusic && !isFeverActive && !isSpecialHit ? BestAlternativeScore() : 0;
                 if (!isSpecialHit &&
                     !TryApplyGeneralAudienceReaction(
                         card,
@@ -335,6 +357,13 @@ namespace ContextStage
                 {
                     return false;
                 }
+
+                if (trackMusic)
+                    EventBus.Raise(new BandCardPlayed
+                    {
+                        fever = isFeverActive, best = best, chosen = gainedScore,
+                        positive = positiveReactionCount, audience = reactionAudienceCount
+                    });
 
                 if (isFeverActive)
                 {

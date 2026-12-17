@@ -13,7 +13,7 @@ namespace ContextStage
     public sealed class ArenaBlackoutRule : StageEventRule
     {
         [Header("정전")]
-        [SerializeField, Range(0, 100), Tooltip("무 Miss 성공 시 목표 점수의 몇 %를 지급할지")] int successBonusPercent = 20;
+        [SerializeField, Range(0, 100), Tooltip("무 Miss 성공 시 목표 점수의 몇 %를 지급할지")] int successBonusPercent = 30;
         [SerializeField, Min(0), Tooltip("성공으로 인정하려면 창 안에 낸 공연 카드 수")] int minimumCards = 1;
         [SerializeField, Min(0f), Tooltip("성공 시 전 관객 몰입도 회복")] float engagementGain = 5f;
 

@@ -29,6 +29,10 @@ namespace ContextStage
         public int ParticleCount { get { int n=_dropPixels!=null?_dropPixels.particleCount:0; foreach(var p in smoke) if(p!=null)n+=p.particleCount; return n; } }
 
         void Awake() => Capture();
+        void OnEnable()
+        {
+            if (profile && profile.stageId == "stage_01") Clear();
+        }
         void Capture()
         {
             if (_beamRest != null) return;
@@ -68,11 +72,15 @@ namespace ContextStage
             float washPulse=0, float showAge=-1, float dropHold=-1, float dropAge=-1, float dropRecover=-1, bool softenBeams=false)
         {
             if(profile==null || !gameObject.activeInHierarchy)return;
+            // The alley keeps its ambient lamps through fever. Clear() already
+            // muted this rig at stage entry; don't relight washes, smoke or beams.
+            if (profile.stageId == "stage_01") return;
             Capture();
-            float speed=revenge?1.65f:1;
+            float speed=(revenge ? 1.65f : 1)*(reduceFlashes && profile.rival ? .57f : 1);
             float phase=time*speed*Mathf.PI*2/Mathf.Max(0.01f,profile.sweepPeriod);
             float strength=profile.beamIntensity*energy*(ended?0.45f:1)*(blackout?0:1);
-            // The hall shader supplies soft bounce only. These are the visible shafts.
+            // Only the rig draws shafts over the crowd. The rear crossing
+            // on the mapped hall wall cannot cover an audience member.
             bool hall = profile.stageId == "stage_02";
             if (hall && !fever) strength *= .86f;
             Color a=profile.primary, b=profile.secondary;
@@ -86,6 +94,12 @@ namespace ContextStage
             float recover=dropRecover<0?0:Mathf.SmoothStep(0,1,Mathf.Clamp01(dropRecover/Mathf.Max(0.1f,profile.dropRecoverSeconds)));
             float opening=profile.rival && dropAge>=0?Mathf.SmoothStep(0,1,Mathf.Clamp01(dropAge/Mathf.Max(0.05f,profile.dropOpenSeconds)))*(1-recover):0;
             float charge=dropPreview && !quiet?Mathf.InverseLerp(profile.dropQuietFraction,1,dropHold):0;
+            // Travel from the outer wing of the rival's LED row to centre,
+            // then push the fan apart. The drop camera and resolution clock
+            // remain owned by BossCinematic.
+            float focus=profile.rival && dropAge>=0
+                ? 1-Mathf.Abs(Mathf.SmoothStep(0,1,Mathf.Clamp01(dropAge/1.6f))*2-1) : 0;
+            focus *= 1-recover;
             bool peak=profile.rival && dropAge>=0 && dropAge<profile.dropPeakSeconds && dropRecover<0;
             if(!profile.rival && pattern=="drop" && announce && !fever)strength*=0.55f;
             float synchronized=profile.venue==2 && !fever ? 0.9f+washPulse*0.35f : 1;
@@ -96,14 +110,21 @@ namespace ContextStage
                 if(venueEvent=="festival_flag_wave")sweep*=1.25f;
                 if(profile.rival && pattern=="b2b")sweep=Mathf.Sin(phase)*(i%2==0?12:-12);
                 if(profile.rival && pattern=="beatmatch")sweep*=0.6f+0.4f*Mathf.Sin(time*2);
-                if(profile.rival)sweep+=(i%2==0?-8:8)*opening;
+                if(profile.rival)
+                {
+                    float side=beam.transform.localPosition.x<0 ? 1 : -1;
+                    sweep+=side*(17*focus-8*opening);
+                    if (reduceFlashes) sweep*=.56f;
+                }
+                if(hall && fever && i!=1)
+                    sweep+=(i==0?-1:1)*Mathf.Clamp01((energy-1)/.3f)*(reduceFlashes?5:11);
                 beam.transform.localRotation=_beamRest[i]*Quaternion.Euler(0,0,sweep);
                 float studio=1;
                 if(profile.venue==4 && showAge>=0)
                     studio=Mathf.SmoothStep(0.2f,1,Mathf.Clamp01((showAge-(i==0?1:3)*profile.studioStepSeconds)/profile.studioStepSeconds));
                 Color beamColor = i % 2 == 0 ? a : b;
                 if (softenBeams) beamColor = Color.Lerp(beamColor, Color.white, OutfitBeamWhiteMix);
-                beam.SetVisual(beamColor,strength*(softenBeams?TutorialFlow.FocusLightOpacity:1f)*(dropPreview?Mathf.Lerp(0.35f,0.5f,charge):announce?0.75f:1)*synchronized*studio*(1+pulse*0.35f+opening*0.2f), hallDots: hall);
+                beam.SetVisual(beamColor,strength*(softenBeams?TutorialFlow.FocusLightOpacity:1f)*(dropPreview?Mathf.Lerp(0.35f,0.5f,charge):announce?0.75f:1)*synchronized*studio*(1+pulse*0.35f+opening*0.2f), hallDots: true);
             }
             for(int i=0;i<lasers.Length;i++)
             {
@@ -112,8 +133,9 @@ namespace ContextStage
                 // 별도의 속도로 정렬된 구절을 전환. 무작위 각도 점프 없음.
                 float phrase=0.5f+0.5f*Mathf.Sin(time*0.55f);
                 float fan=(i/2)*4f*(i%2==0?-1:1);
+                float rotation=Mathf.Lerp(sweep,sweep*0.25f,phrase)+fan*opening;
                 laser.transform.localRotation=_laserRest[i]*Quaternion.Euler(0,0,
-                    dropPreview?0:Mathf.Lerp(sweep,sweep*0.25f,phrase)+fan*opening);
+                    dropPreview ? 0 : rotation*(reduceFlashes ? .45f : 1));
                 int active=announce && dropAge<0?0:peak?profile.peakLasers:opening>0?profile.dropLasers:profile.normalLasers;
                 float density=Mathf.Lerp(1,0.8f,opening);
                 float entrance=i>=profile.normalLasers?opening:1;
@@ -126,9 +148,17 @@ namespace ContextStage
                 float wave=0.5f+0.5f*Mathf.Cos((step-i)*0.9f);
                 float chase=reduceFlashes?Mathf.Lerp(0.12f,0.45f,wave):(Mathf.FloorToInt(step)%Mathf.Max(1,leds.Length)==i?0.65f:0.12f);
                 if(announce)chase=quiet?0.06f:0.1f+charge*0.18f;
+                if(profile.rival && dropAge>=0)
+                {
+                    float pos=Mathf.Abs((i+.5f)*2/leds.Length-1);
+                    float trail=Mathf.Clamp01(1-Mathf.Abs(pos-(1-focus))*4);
+                    chase=Mathf.Lerp(chase,.06f+trail*(reduceFlashes ? .45f : .77f),
+                        (1-recover)*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.4f,1.75f,dropAge))));
+                }
                 if(pattern=="kill_switch" && i%3==0)chase=0;
                 if(fanCue>0)chase+=0.3f*Mathf.Max(0,Mathf.Cos((time*12-(toRival?i:leds.Length-i))*0.8f))*fanCue;
-                Color c=i%2==0?a:b; c.a=blackout?0:Mathf.Clamp01(chase+pulse*0.2f);
+                Color c=profile.rival ? (i<leds.Length/2 ? a : b) : (i%2==0?a:b);
+                c.a=blackout?0:Mathf.Clamp01(chase+pulse*0.2f);
                 if(ended)c.a*=0.3f;
                 leds[i].color=c;
             }

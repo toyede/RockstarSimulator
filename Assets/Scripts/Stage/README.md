@@ -65,7 +65,13 @@ Stage 4 목표 점수는 11,000 으로 올려 두었다 — 정전 보너스(1,6
 
 노드 5개 유지: `Tools/Tour/Restore Five Nodes` (Title 런처의 스테이지 목록만 Stage01~05 로 되돌린다).
 
-배경: 스테이지 1~3 은 `Sprites/0910_art/배경` 의 v2 아트 (`Tools/Tour/Apply 0910 Art` 가 카탈로그·[StageSets] 를 갱신). 파일명 `stage4_background_v2` 가 스테이지 3 이다. 스테이지 4·5 는 아직 이전 배경 — 아트가 오면 `StageVisualCatalog` 의 해당 배경만 교체하고 `Setup Stage Sets` 를 다시 돌린다.
+## 무대 직접 편집
+
+1. Play 모드를 종료한 뒤 `Tools/Tour/Edit Stage`에서 공연장을 선택한다. Main의 해당 세트만 켜진다.
+2. `Background/[StageSets]/<stageId>` 아래에서 오브젝트를 선택한다. Scene 뷰에서 W(이동), E(회전), R(크기) 또는 Inspector의 Transform을 사용하고 Ctrl+S로 저장한다.
+3. `Speakers/HousePA_*`는 하나씩 이동·복제·비활성화 가능하다. 전체 이동은 `Speakers`를 움직인다. 카드 반응은 각 스피커의 기본 배치로 복귀한다. 앞줄 이동 범위는 가장 위에 놓인 스피커를 기준으로 조정되므로 객석 안쪽까지 밀어 넣지 않는다.
+4. `Backdrop`(보스: `boss_background`)은 관객 배치 기준이기도 하다. 장비만 옮기려면 `BackgroundEquipment`나 기존 무대 오버레이, 앰프, 기타 케이스 등의 개별 오브젝트를 고른다. 한 이미지 안에 함께 그려진 물체는 레이어 단위로만 편집된다. 기존 조명 연동 소품의 이름은 유지한다.
+5. 필요하면 같은 메뉴에서 미리보기를 끈다. 투어 중에는 편집 화면에서 선택했던 무대와 무관하게 실제 공연장만 켜진다. 기존 세트는 카탈로그 재적용으로 교체되지 않는다.
 
 ## 셋업
 

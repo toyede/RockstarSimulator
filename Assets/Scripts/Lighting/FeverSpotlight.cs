@@ -70,6 +70,7 @@ namespace ContextStage
 
         Light2D _light;
         PixelSpotlight2D _pixelSpotlight;
+        StageShowDirector _show;
 
         bool _active;
         float _stateElapsed;   // 켜지거나 꺼지기 시작한 뒤 경과 시간
@@ -81,6 +82,7 @@ namespace ContextStage
         void Awake()
         {
             _light = GetComponent<Light2D>();
+            _show = FindFirstObjectByType<StageShowDirector>();
             EnsurePixelSpotlight();
             ApplyLight(0f);
         }
@@ -185,9 +187,10 @@ namespace ContextStage
         {
             if (_light == null) return;
 
-            float blend = ramp <= 0f ? 0f : EvaluateBlink();
+            float blend = ramp <= 0f ? 0f : (_show && _show.ReducedFlashes ? .52f : EvaluateBlink());
             float intensity = Mathf.Lerp(minIntensity, peakIntensity, blend) * ramp * showIntensityScale;
-            if (blackoutController != null && blackoutController.IsBlackout) intensity = 0;
+            if (StageRuntimeDirector.CurrentStage?.StageId == "stage_01" ||
+                (blackoutController && (blackoutController.IsBlackout || blackoutController.UsesAlleyLamps))) intensity = 0;
 
             _light.color = color;
             _light.intensity = intensity * smoothLightContribution;

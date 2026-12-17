@@ -17,14 +17,13 @@ namespace ContextStage.EditorTools
     ///     3. TourHub 씬: [TourMap] 에 MapContent 컨테이너를 만들어 배경·빗금·노드·버스를 그 아래로 (도입 확대·결승 축소용),
     ///        배경 스프라이트 교체, 노드 위치 갱신. [Dialogue] 의 PortraitLeft/Right 슬롯을 스탠딩 일러 크기로
     ///     4. StageVisualCatalog: stage_01/02/03 배경(+2·3 조명 오버레이) 교체. (stage4_* 파일은 스테이지 3 용)
-    ///     5. Main 씬의 stage_01~03 소품 세트를 새 카탈로그로 다시 생성
+    ///     5. Main 씬에 없는 소품 세트만 추가 (수동 배치 유지)
     ///   여러 번 실행해도 안전하다.
     /// </summary>
     public static class TourMapArtSetup
     {
         const string ArtRoot = "Assets/Sprites/0910_art";
         const string HubScenePath = "Assets/Scenes/TourHub.unity";
-        const string MainScenePath = "Assets/Scenes/Main.unity";
         const string ConfigPath = "Assets/Resources/" + TourMapConfig.ResourcesPath + ".asset";
 
         // 새 맵(3300×1856)에서의 노드 위치 (정규화, 왼쪽 아래 원점)
@@ -55,7 +54,7 @@ namespace ContextStage.EditorTools
 
             ApplyHubScene(config, map);
             ApplyStageCatalog();
-            RebuildStageSets();
+            StageSetSetup.Setup();
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -254,25 +253,5 @@ namespace ContextStage.EditorTools
             if (overlay != null) entry.lightOverlays.Add(overlay);
         }
 
-        // ---------------- 5. 소품 세트 ----------------
-
-        static void RebuildStageSets()
-        {
-            Scene scene = EditorSceneManager.OpenScene(MainScenePath, OpenSceneMode.Single);
-            StageBackgroundView view = Object.FindFirstObjectByType<StageBackgroundView>(FindObjectsInactive.Include);
-            if (view == null) return;
-            Transform root = view.transform.Find("[StageSets]");
-            if (root != null)
-            {
-                foreach (string stageId in new[] { "stage_01", "stage_02", "stage_03" })
-                {
-                    Transform set = root.Find(stageId);
-                    if (set != null) Undo.DestroyObjectImmediate(set.gameObject);
-                }
-                EditorSceneManager.MarkSceneDirty(scene);
-                EditorSceneManager.SaveScene(scene);
-            }
-            StageSetSetup.Setup();
-        }
     }
 }

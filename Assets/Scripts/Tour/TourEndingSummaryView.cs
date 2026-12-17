@@ -1,40 +1,42 @@
 using System;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using Button = UnityEngine.UI.Button;
+using Image = UnityEngine.UI.Image;
+using static ContextStage.GameLanguage;
 
 namespace ContextStage
 {
-    /// <summary>엔딩 대화 뒤에만 보이는 투어 기록지. 저장과 화면 이동은 TourPrototypeUI가 담당한다.</summary>
+    /// <summary>엔딩 대화 뒤의 투어 기록. 저장과 화면 이동은 TourPrototypeUI가 담당한다.</summary>
     [DisallowMultipleComponent]
     internal sealed class TourEndingSummaryView : MonoBehaviour
     {
         public enum RankingStatus { Ready, Uploading, Uploaded, LocalOnly }
 
-        static readonly Vector2 FrameSize = new Vector2(1560f, 790f);
-        static readonly Color Ink = new Color32(33, 29, 39, 255);
-        static readonly Color Paper = new Color32(248, 237, 216, 255);
-        static readonly Color MutedInk = new Color32(99, 86, 85, 255);
-        static readonly Color WarmWhite = new Color32(255, 243, 221, 255);
-        static readonly Color PaleText = new Color32(210, 196, 191, 255);
+        static readonly Color32 Ink = new(9,7,22,255), Panel = new(25,20,40,255),
+            Plum = new(40,36,68,255), Shadow = new(71,57,93,255),
+            Cream = new(255,240,210,255), Gold = new(255,207,85,255),
+            Muted = new(186,180,213,255), Pink = new(255,55,119,255);
 
-        RectTransform _frame;
-        RectTransform _thanksPanel;
-        GameObject _thanksBackdrop;
-        CanvasGroup _recordGroup;
-        Image _accentRule, _illustration;
-        Font _font;
-        Text _archiveTitle, _artLabel, _artFallback, _endingTitle, _summary, _score, _ranks, _audience;
-        Text _recordLabel;
+        RectTransform _frame, _ticket;
+        CanvasGroup _record;
+        GameObject _entry;
+        Image _art;
+        TMP_FontAsset _font;
+        TextMeshProUGUI _ending, _tag, _caption, _score, _grades, _fans, _titles, _expandLabel, _rankingLabel;
+        TicketShape _tagPaper;
         InputField _nameInput;
-        Button _recordButton, _returnButton;
+        Button _ranking, _returnButton, _expand, _status;
+        TourRunState _run;
 
         public string PlayerName => _nameInput.text;
 
         public static TourEndingSummaryView Create(Transform parent, Action onRecord, Action onReturn)
         {
-            Image backdrop = TourPrototypeUIFactory.CreateFullscreenImage(parent, new Color32(20, 16, 28, 255));
-            backdrop.gameObject.name = "TourEndingSummary";
+            Image backdrop = TourPrototypeUIFactory.CreateFullscreenImage(parent, Ink);
+            backdrop.name = "TourEndingSummary";
             backdrop.gameObject.SetActive(false);
             var view = backdrop.gameObject.AddComponent<TourEndingSummaryView>();
             view.Build(onRecord, onReturn);
@@ -42,29 +44,44 @@ namespace ContextStage
         }
 
         public void Show(TourEndingVerdict verdict, string title, string summary, string audience, int totalScore,
-            Sprite art, bool isEndingIllustration, bool resetName, RankingStatus rankingStatus)
+            Sprite art, bool isEndingIllustration, bool resetName, RankingStatus rankingStatus, TourRunState run = null)
         {
-            Color accent = AccentFor(verdict?.kind);
-            _accentRule.color = accent;
-            _archiveTitle.color = Color.Lerp(accent, WarmWhite, .75f);
-            _archiveTitle.text = verdict != null && verdict.failed ? "RACCOON ROLL  /  TOUR CLOSED" : "RACCOON ROLL  /  TOUR COMPLETE";
-            _artLabel.text = isEndingIllustration ? GameLanguage.Pick("엔딩 일러스트", "Ending Illustration")
-                : art != null ? GameLanguage.Pick("마지막 공연장", "Final Venue") : "";
-            _illustration.sprite = art;
-            _illustration.enabled = art != null;
-            _artFallback.enabled = art == null;
-            _endingTitle.text = title;
-            _summary.text = summary;
-            _score.text = totalScore.ToString("N0");
-            _score.color = accent;
-            _ranks.text = !string.IsNullOrEmpty(verdict?.ranks) ? verdict.ranks.Replace(" ", " / ") : "-";
-            _audience.text = verdict != null ? $"{audience} ({verdict.topPreferenceScore:N0})" : "-";
-            ApplyButtonColors(_recordButton, accent, new Color32(127, 116, 110, 255));
-            if (resetName)
+            _run = run;
+            _art.sprite = art;
+            _art.enabled = art;
+            _expand.gameObject.SetActive(art);
+            _expandLabel.text = isEndingIllustration ? Pick("일러스트 보기","View artwork") : Pick("공연장 보기","View venue");
+            _status.interactable = run != null;
+            _ending.text = title;
+            // The ticket already shows the score & fans. Keep the story caption from the catalog.
+            int stats = summary?.IndexOf(Pick(" 총점 ", " Total score: ") + totalScore.ToString("N0"),
+                StringComparison.Ordinal) ?? -1;
+            _caption.text = stats > 0 ? summary.Substring(0,stats) : summary;
+            if (art)
             {
-                _nameInput.SetTextWithoutNotify("");
-                ShowThanks(true);
+                // Cover the visible print even when the last venue is a narrower sprite.
+                float width = Mathf.Max(1152,1080f * art.rect.width / art.rect.height);
+                _art.rectTransform.sizeDelta = new Vector2(width, Mathf.Max(1080, width * art.rect.height / art.rect.width));
+                _art.rectTransform.anchoredPosition = new Vector2(Mathf.Min(0,574-width*.5f),0);
             }
+            _score.text = totalScore.ToString("N0");
+            _grades.text = !string.IsNullOrEmpty(verdict?.ranks) ? verdict.ranks.Replace(" ", "    ") : "-";
+            _fans.text = verdict != null ? $"{audience}   {verdict.topPreferenceScore:N0}" : "-";
+            _tag.text = "ENDING  /  " + (verdict?.kind switch
+            {
+                TourEndingKind.Chill => "CHILL", TourEndingKind.Singalong => "SINGALONG",
+                TourEndingKind.Mosh => "MOSH", TourEndingKind.AllS => "ALL S", _ => "BAD"
+            });
+            _tagPaper.color = verdict?.kind switch
+            {
+                TourEndingKind.Chill => new Color32(0,119,143,255),
+                TourEndingKind.Singalong => new Color32(103,56,198,255),
+                TourEndingKind.AllS => Gold, TourEndingKind.Bad => new Color32(149,43,74,255), _ => Pink
+            };
+            _tag.color = verdict?.kind == TourEndingKind.AllS ? Ink : Color.white;
+            var band = BandReputation.Read(run);
+            _titles.text = band.shows > 0 ? BandStatusView.EarnedTitles(band.points) : "";
+            if (resetName) { _nameInput.SetTextWithoutNotify(""); ShowEntry(false); }
             SetRankingStatus(rankingStatus);
             gameObject.SetActive(true);
             FitFrame();
@@ -75,178 +92,225 @@ namespace ContextStage
         public void SetRankingStatus(RankingStatus status)
         {
             bool ready = status == RankingStatus.Ready;
-            _nameInput.interactable = ready;
-            _recordButton.interactable = ready;
-            // 씬 이동으로 전송 코루틴이 끊기지 않도록 응답(또는 타임아웃)까지만 기다린다.
+            if (!ready && _entry.activeSelf) ShowEntry(false);
+            _nameInput.interactable = _ranking.interactable = ready;
             _returnButton.interactable = status != RankingStatus.Uploading;
-            _recordLabel.text = status switch
+            _rankingLabel.text = status switch
             {
-                RankingStatus.Uploading => GameLanguage.Pick("온라인 랭킹 등록 중…", "Submitting score..."),
-                RankingStatus.Uploaded => GameLanguage.Pick("온라인 랭킹 등록 완료", "Score submitted"),
-                RankingStatus.LocalOnly => GameLanguage.Pick("로컬 저장 완료 · 온라인 등록 실패", "Saved locally; upload failed"),
-                _ => GameLanguage.Pick("랭킹 등록", "Submit Score"),
+                RankingStatus.Uploading => Pick("온라인 랭킹 등록 중…","Submitting score..."),
+                RankingStatus.Uploaded => Pick("온라인 랭킹 등록 완료","Score submitted"),
+                RankingStatus.LocalOnly => Pick("로컬 저장 완료 · 온라인 등록 실패","Saved locally; upload failed"),
+                _ => Pick("랭킹 등록","Submit score"),
             };
         }
 
+        // All coordinates use the top-left of the same 1920 x 1080 artboard.
         void Build(Action onRecord, Action onReturn)
         {
-            _font = DialogueCatalog.LoadDefault()?.Style?.Font?.sourceFontFile;
-            _frame = Plate(transform, "TourRecordFrame", 0, 0, FrameSize.x, FrameSize.y, new Color32(58, 45, 61, 255));
-            _recordGroup = _frame.gameObject.AddComponent<CanvasGroup>();
-            _accentRule = Plate(_frame, "TopRule", 0, 391, FrameSize.x, 8, Ink).GetComponent<Image>();
+            _font = DialogueCatalog.LoadDefault()?.Style?.Font;
+            _frame = Rect(transform, "TourRecordFrame", 0,0,1920,1080);
+            _frame.anchorMin = _frame.anchorMax = _frame.pivot = Vector2.one * .5f;
+            _record = _frame.gameObject.AddComponent<CanvasGroup>();
+            _art = Rect(_frame,"EndingIllustration",0,0,1920,1080).gameObject.AddComponent<Image>();
+            _art.preserveAspect = true;
+            _art.raycastTarget = false;
+            _art.color = new Color32(228,220,230,255);
 
-            RectTransform left = Plate(_frame, "EndingPrint", -326, 0, 860, 734, Ink);
-            _archiveTitle = Label(left, "ArchiveTitle", "", -120, 333, 580, 42, 24, WarmWhite);
-            _artLabel = Label(left, "ArtLabel", "", 302, 333, 220, 42, 21, PaleText, TextAnchor.MiddleRight);
-            RectTransform mat = Plate(left, "IllustrationMat", 0, 45, 820, 516, new Color32(17, 14, 24, 255));
-            _illustration = Plate(mat, "EndingIllustration", 0, 0, 814, 510, Color.white).GetComponent<Image>();
-            _illustration.preserveAspect = true;
-            _artFallback = Label(mat, "ArtworkFallback", "RACCOON ROLL", 0, 0, 780, 82, 49, PaleText, TextAnchor.MiddleCenter);
-            _endingTitle = Label(left, "EndingTitle", "", 0, -253, 820, 58, 46, WarmWhite);
-            _summary = Label(left, "EndingSummary", "", 0, -323, 820, 66, 24, PaleText, wrap: true);
+            // The mat cuts the print at an angle. Preserve the source aspect and move the subject
+            // towards the visible side; ViewArt displays the uncropped sprite at full brightness.
+            Strip(_frame,"SeamShadow",982,0,938,1080,Ink,96,true);
+            Strip(_frame,"Seam",995,0,925,1080,Cream,96,true);
+            _ticket = Strip(_frame,"ScoreTicket",1004,0,916,1080,Panel,96,true).rectTransform;
+            TextAt(_ticket,"RecordTitle","TOUR RECORD",111,66,714,88,76,Cream).fontStyle = FontStyles.Bold | FontStyles.Italic;
+            TextAt(_ticket,"TotalLabel",Pick("투어 총점","Total score"),120,174,696,48,36,Gold);
+            Strip(_ticket,"DashL",266,198,98,3,Gold);
+            Strip(_ticket,"DashR",574,198,98,3,Gold);
+            _score = TextAt(_ticket,"TotalScore","",94,213,748,124,116,Color.white);
+            Strip(_ticket,"Rule",148,355,640,3,Shadow);
+            TextAt(_ticket,"RanksLabel",Pick("공연별 등급","Show ranks"),110,379,716,52,39,Muted);
+            _grades = TextAt(_ticket,"Ranks","",130,433,676,81,72,Color.white);
+            _titles = TextAt(_ticket,"RankTitles","",102,533,732,60,44,Gold);
+            TextAt(_ticket,"FansLabel",Pick("최다 호응","Top fans"),174,599,222,47,32,Muted);
+            _fans = TextAt(_ticket,"Audience","",394,599,386,47,34,Cream);
+            _status = ActionStrip(_ticket,"FinalBandStatus",Pick("밴드 명성 다시보기","View band status"),
+                114,688,708,104,true,()=>BandStatusView.Show(_run,true),out _);
+            _ranking = ActionStrip(_ticket,"OpenRanking","",114,814,708,82,false,()=>ShowEntry(true),out _rankingLabel);
+            _returnButton = ActionStrip(_ticket,"ReturnToTitle",Pick("타이틀로 돌아가기","Return to title"),
+                114,918,708,82,false,onReturn,out _);
 
-            RectTransform right = Plate(_frame, "ScoreTicket", 445, 0, 622, 734, Paper);
-            Label(right, "RecordKicker", GameLanguage.Pick("TOUR RECORD  /  투어 기록", "TOUR RECORD"), 0, 317, 546, 40, 24, MutedInk);
-            Label(right, "TotalLabel", GameLanguage.Pick("투어 총점", "Total Score"), 0, 255, 546, 38, 28, Ink);
-            _score = Label(right, "TotalScore", "", 0, 190, 546, 96, 76, Ink);
-            Color rule = new Color32(189, 172, 157, 255);
-            Plate(right, "ScoreRule", 0, 125, 546, 3, rule);
-            Label(right, "RanksLabel", GameLanguage.Pick("공연별 등급", "Show Ranks"), -143, 79, 260, 36, 22, MutedInk);
-            _ranks = Label(right, "Ranks", "", -143, 35, 260, 48, 28, Ink);
-            Label(right, "AudienceLabel", GameLanguage.Pick("가장 호응한 관객", "Top Fans"), 143, 79, 260, 36, 22, MutedInk);
-            _audience = Label(right, "Audience", "", 143, 35, 260, 48, 28, Ink);
-            Plate(right, "StatsDivider", -12, 56, 2, 70, rule);
-            Plate(right, "EntryRule", 0, -21, 546, 3, rule);
-
-            Label(right, "EntryTitle", GameLanguage.Pick("랭킹에 남길 이름", "Leaderboard Name"), 0, -70, 546, 39, 25, Ink);
-            _nameInput = CreateNameInput(right);
-            _recordButton = MakeButton(right, "RecordRanking", GameLanguage.Pick("랭킹 등록", "Submit Score"), -216, WarmWhite, onRecord, out _recordLabel);
-            Plate(right, "ReturnOutline", 0, -305, 546, 68, new Color32(126, 109, 105, 255));
-            _returnButton = MakeButton(right, "ReturnToTitle", GameLanguage.Pick("타이틀로 돌아가기", "Return to Title"), -305, Ink, onReturn, out _);
-            TourPrototypeUIFactory.SetRect((RectTransform)_returnButton.transform, new Vector2(0, -305), new Vector2(540, 62));
-            ApplyButtonColors(_returnButton, new Color32(226, 213, 194, 255), MutedInk);
-            BuildThanks();
+            _expand = ActionStrip(_frame,"ViewArtwork","",50,46,328,73,false,
+                ()=>BandStatusView.ViewArt(_art.sprite),out _expandLabel);
+            Strip(_frame,"TitleInk",12,811,782,145,Ink,27);
+            _ending = TextAt(_frame,"EndingTitle","",36,832,729,106,95,Color.white);
+            _tagPaper = Strip(_frame,"EndingTag",55,769,396,59,Pink,12);
+            _tag = TextAt(_frame,"ArchiveTitle","",62,769,380,59,36,Color.white);
+            _tag.fontStyle = FontStyles.Bold | FontStyles.Italic;
+            Strip(_frame,"CaptionInk",0,961,917,72,new Color32(9,7,22,235),15);
+            _caption = TextAt(_frame,"EndingSummary","",41,962,837,68,35,Cream);
+            _caption.alignment = TextAlignmentOptions.MidlineLeft;
+            BuildEntry(onRecord);
         }
 
-        void BuildThanks()
+        void BuildEntry(Action onRecord)
         {
-            Image shade = TourPrototypeUIFactory.CreateFullscreenImage(transform, new Color32(20, 16, 28, 190));
-            shade.name = "EndingThanks";
+            var shade = TourPrototypeUIFactory.CreateFullscreenImage(transform, new Color32(6,5,18,204));
+            shade.name = "RankingOverlay";
             shade.raycastTarget = true;
-            _thanksBackdrop = shade.gameObject;
-            _thanksPanel = Plate(shade.transform, "ThanksPanel", 0, 0, 920, 300, Paper);
-            Label(_thanksPanel, "ThanksTitle", GameLanguage.Pick(
-                "Raccoon Roll을 플레이 해주셔서 감사합니다!", "Thank you for playing Raccoon Roll!"),
-                0, 79, 860, 64, 37, Ink, TextAnchor.MiddleCenter);
-            Label(_thanksPanel, "FeedbackAddress", GameLanguage.Pick(
-                "피드백/건의사항은 proveprove2023@gmail.com으로 주실 수 있습니다.",
-                "Send feedback or suggestions to proveprove2023@gmail.com."),
-                0, 5, 840, 78, 28, MutedInk, TextAnchor.MiddleCenter, wrap: true);
-            Button close = MakeButton(_thanksPanel, "CloseThanks", GameLanguage.Pick("확인", "OK"),
-                -85, WarmWhite, () => ShowThanks(false), out _);
-            ApplyButtonColors(close, Ink, MutedInk);
-            ShowThanks(false);
+            _entry = shade.gameObject;
+            var panel = Strip(shade.transform,"RankingPanel",0,0,990,486,Gold,39).rectTransform;
+            panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.one * .5f;
+            Strip(panel,"Paper",6,6,978,474,Panel,39);
+            TextAt(panel,"Heading",Pick("랭킹에 남길 이름","Leaderboard name"),95,44,800,62,48,Cream);
+            _nameInput = CreateNameInput(panel);
+            ActionStrip(panel,"CancelRanking",Pick("취소","Cancel"),115,243,365,80,false,()=>ShowEntry(false),out _);
+            ActionStrip(panel,"RecordRanking",Pick("등록하기","Submit"),500,243,365,80,true,onRecord,out _);
+            TextAt(panel,"Thanks",Pick("라쿤롤을 플레이해 주셔서 감사합니다!","Thank you for playing Raccoon Roll!"),
+                88,358,800,46,31,Gold);
+            TextAt(panel,"FeedbackAddress",Pick("피드백","Feedback")+"  /  proveprove2023@gmail.com",88,403,800,40,27,Muted);
+            ShowEntry(false);
         }
 
-        void ShowThanks(bool show)
+        void ShowEntry(bool visible)
         {
-            if (show && EventSystem.current != null)
-                EventSystem.current.SetSelectedGameObject(null);
-            _recordGroup.interactable = !show;
-            _recordGroup.blocksRaycasts = !show;
-            _thanksBackdrop.SetActive(show);
+            _record.interactable = _record.blocksRaycasts = !visible;
+            if (visible == _entry.activeSelf) return;
+            _entry.SetActive(visible);
+            if (visible) _nameInput.ActivateInputField();
+            else if (EventSystem.current && _ranking.isActiveAndEnabled)
+                EventSystem.current.SetSelectedGameObject(_ranking.gameObject);
+        }
+
+        void Update()
+        {
+            if (_entry.activeSelf && PerformanceFieldGuide.EscapePressed) ShowEntry(false);
         }
 
         InputField CreateNameInput(RectTransform parent)
         {
-            RectTransform border = Plate(parent, "NameBorder", 0, -135, 546, 66, new Color32(126, 109, 105, 255));
-            RectTransform field = Plate(border, "RankingName", 0, 0, 540, 60, new Color32(255, 249, 237, 255));
-            Image background = field.GetComponent<Image>();
-            background.raycastTarget = true;
-
-            var viewport = new GameObject("NameViewport", typeof(RectTransform), typeof(RectMask2D)).GetComponent<RectTransform>();
-            viewport.SetParent(field, false);
-            TourPrototypeUIFactory.SetRect(viewport, Vector2.zero, new Vector2(498, 52));
-            Text value = Label(viewport, "Value", "", 0, 0, 498, 52, 28, Ink);
-            value.resizeTextForBestFit = false;
-            Text hint = Label(viewport, "Placeholder", GameLanguage.Pick("닉네임 입력", "Enter nickname"), 0, 0, 498, 52, 25, MutedInk);
-
-            InputField input = field.gameObject.AddComponent<InputField>();
-            input.targetGraphic = background;
-            input.textComponent = value;
-            input.placeholder = hint;
-            input.characterLimit = 12; // 랭킹 서버에 기록되는 이름 길이에 맞춘다.
+            var field = Rect(parent,"RankingName",124,130,742,82);
+            var bg = field.gameObject.AddComponent<Image>();
+            var viewport = Rect(field,"NameViewport",22,5,698,72);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            // Preserve the current InputField's Korean IME and character limit.
+            Text EntryText(string id, string value, Color color)
+            {
+                var label = TourPrototypeUIFactory.CreateText(viewport,id,36,TextAnchor.MiddleLeft,color);
+                if (_font && _font.sourceFontFile) label.font = _font.sourceFontFile;
+                label.supportRichText = false;
+                label.raycastTarget = false;
+                label.text = value;
+                TourPrototypeUIFactory.SetRect(label.rectTransform,Vector2.zero,new Vector2(698,72));
+                return label;
+            }
+            var input = field.gameObject.AddComponent<InputField>();
+            input.targetGraphic = bg;
+            input.textComponent = EntryText("Value","",Ink);
+            input.placeholder = EntryText("Placeholder",Pick("닉네임 입력","Enter nickname"),Shadow);
+            input.characterLimit = 12;
             input.lineType = InputField.LineType.SingleLine;
-            ApplyButtonColors(input, background.color, new Color32(230, 218, 199, 255));
             return input;
         }
 
-        Button MakeButton(RectTransform parent, string name, string caption, float y, Color labelColor, Action action, out Text label)
+        TextMeshProUGUI TextAt(Transform parent,string id,string text,int x,int y,int w,int h,int size,
+            Color color,bool wrap=false)
         {
-            RectTransform rect = Plate(parent, name, 0, y, 546, 68, Color.white);
-            Image image = rect.GetComponent<Image>();
-            image.raycastTarget = true;
-            Button button = rect.gameObject.AddComponent<Button>();
-            button.targetGraphic = image;
-            button.onClick.AddListener(() => action());
-            UIInteractionSfx.Ensure(button);
-            label = Label(rect, "Label", caption, 0, 0, 512, 60, 30, labelColor, TextAnchor.MiddleCenter);
-            return button;
+            var t = Rect(parent,id,x,y,w,h).gameObject.AddComponent<TextMeshProUGUI>();
+            if (_font) t.font = _font;
+            t.fontSizeMax = t.fontSize = size;
+            t.fontSizeMin = Mathf.Max(21,size*.52f);
+            t.enableAutoSizing = true;
+            t.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+            t.alignment = TextAlignmentOptions.Center;
+            t.raycastTarget = false;
+            t.richText = false;
+            t.color = color;
+            t.text = text;
+            return t;
         }
 
-        Text Label(Transform parent, string name, string value, float x, float y, float w, float h,
-            int size, Color color, TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false)
+        static RectTransform Rect(Transform parent,string id,int x,int y,int w,int h)
         {
-            Text label = TourPrototypeUIFactory.CreateText(parent, name, size, anchor, color);
-            if (_font != null) label.font = _font;
-            label.supportRichText = false;
-            label.text = value;
-            label.horizontalOverflow = HorizontalWrapMode.Wrap;
-            label.verticalOverflow = VerticalWrapMode.Truncate;
-            label.resizeTextForBestFit = true;
-            label.resizeTextMinSize = Mathf.Max(16, size - 8);
-            label.resizeTextMaxSize = size;
-            if (wrap) label.lineSpacing = 1.12f;
-            TourPrototypeUIFactory.SetRect(label.rectTransform, new Vector2(x, y), new Vector2(w, h));
-            return label;
+            var r = new GameObject(id,typeof(RectTransform)).GetComponent<RectTransform>();
+            r.SetParent(parent,false);
+            r.anchorMin = r.anchorMax = r.pivot = Vector2.up;
+            r.anchoredPosition = new Vector2(x,-y);
+            r.sizeDelta = new Vector2(w,h);
+            return r;
         }
 
-        static RectTransform Plate(Transform parent, string name, float x, float y, float w, float h, Color color)
+        static TicketShape Strip(Transform parent,string id,int x,int y,int w,int h,Color color,int slant=0,bool seam=false)
         {
-            RectTransform plate = TourPrototypeUIFactory.CreatePanel(parent, name, new Vector2(w, h), new Vector2(x, y), color);
-            plate.GetComponent<Image>().raycastTarget = false;
-            return plate;
+            var strip = Rect(parent,id,x,y,w,h).gameObject.AddComponent<TicketShape>();
+            strip.color = color;
+            strip.Slant = slant;
+            strip.Seam = seam;
+            strip.raycastTarget = false;
+            return strip;
         }
 
-        static void ApplyButtonColors(Selectable button, Color normal, Color disabled)
+        Button ActionStrip(Transform parent,string name,string value,int x,int y,int w,int h,
+            bool primary,Action action,out TextMeshProUGUI label)
         {
-            ColorBlock colors = button.colors;
-            colors.normalColor = normal;
-            colors.highlightedColor = Color.Lerp(normal, Color.white, .16f);
-            colors.selectedColor = colors.highlightedColor;
-            colors.pressedColor = Color.Lerp(normal, Ink, .18f);
-            colors.disabledColor = disabled;
-            button.colors = colors;
+            Strip(parent,name+"Edge",x,y+7,w,h,primary?new Color32(148,52,78,255):Shadow,18);
+            var top = Strip(parent,name,x,y,w,h,Color.white,18);
+            top.raycastTarget = true;
+            var b = top.gameObject.AddComponent<Button>();
+            b.targetGraphic = top;
+            var color = b.colors;
+            color.normalColor = primary ? Cream : Plum;
+            color.highlightedColor = primary ? Gold : new Color32(78,64,125,255);
+            color.selectedColor = color.highlightedColor;
+            color.pressedColor = primary ? new Color32(235,172,71,255) : Shadow;
+            color.disabledColor = primary ? Muted : Ink;
+            color.fadeDuration = .09f;
+            b.colors = color;
+            b.onClick.AddListener(()=>action());
+            UIInteractionSfx.Ensure(b);
+            label = TextAt(top.transform,"Label",value,24,0,w-82,h,h>90 ? 52 : 40,primary ? Ink : Color.white);
+            Strip(top.transform,"Arrow",w-59,h/2-15,18,30,primary ? Ink : Gold).Arrow = true;
+            return b;
         }
-
-        static Color AccentFor(TourEndingKind? kind) => kind switch
-        {
-            TourEndingKind.Chill => new Color32(15, 106, 109, 255),
-            TourEndingKind.Singalong => new Color32(103, 59, 137, 255),
-            TourEndingKind.Mosh => new Color32(157, 46, 68, 255),
-            TourEndingKind.Bad => new Color32(120, 58, 46, 255),
-            _ => new Color32(124, 85, 24, 255),
-        };
 
         void OnRectTransformDimensionsChange() => FitFrame();
 
         void FitFrame()
         {
-            if (_frame == null) return;
-            Vector2 area = ((RectTransform)transform).rect.size;
-            float fit = Mathf.Min(1f, area.x * .93f / FrameSize.x, area.y * .90f / FrameSize.y);
-            if (fit > 0f) _frame.localScale = Vector3.one * fit;
-            if (fit > 0f && _thanksPanel != null) _thanksPanel.localScale = Vector3.one * fit;
+            if (!_frame || !_entry) return;
+            var area = ((RectTransform)transform).rect.size;
+            float fit = Mathf.Min(area.x/1920, area.y/1080);
+            if (fit <= 0) return;
+            _frame.localScale = _entry.transform.GetChild(0).localScale = Vector3.one * fit;
+        }
+    }
+
+    // Three screen pixels per stair in the 1920x1080 reference, matching the 640x360 rig.
+    [RequireComponent(typeof(CanvasRenderer))]
+    internal sealed class TicketShape : MaskableGraphic
+    {
+        public int Slant;
+        public bool Seam, Arrow;
+
+        protected override void OnPopulateMesh(VertexHelper mesh)
+        {
+            mesh.Clear();
+            var r = rectTransform.rect;
+            int rows = Slant == 0 && !Arrow ? 1 : Mathf.CeilToInt(r.height/3);
+            for (int i=0; i<rows; i++)
+            {
+                float y = r.yMax - r.height*i/rows;
+                float bottom = r.yMax - r.height*(i+1)/rows;
+                float offset = 3*Mathf.Round((1-i/(float)rows)*Slant/3);
+                float left = r.xMin + offset + (Seam && i%7==0 ? 6 : 0);
+                float right = Seam ? r.xMax : r.xMax-Slant+offset;
+                if (Arrow) right = r.xMin + 3*(1+Mathf.Min(i,rows-i-1));
+                int n = mesh.currentVertCount;
+                mesh.AddVert(new Vector3(left,bottom),color,Vector2.zero);
+                mesh.AddVert(new Vector3(left,y),color,Vector2.zero);
+                mesh.AddVert(new Vector3(right,y),color,Vector2.zero);
+                mesh.AddVert(new Vector3(right,bottom),color,Vector2.zero);
+                mesh.AddTriangle(n,n+1,n+2);
+                mesh.AddTriangle(n,n+2,n+3);
+            }
         }
     }
 }

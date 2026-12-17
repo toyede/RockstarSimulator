@@ -40,7 +40,7 @@ namespace ContextStage
         TourMapView _mapView;
         TourMapScreen _mapScreen;
         Button _mapOwnedButton;
-        Button _guideEntry;
+        Button _guideEntry, _bandEntry;
         bool _dialoguePlaying;
         string _travelKey = string.Empty;
 
@@ -86,6 +86,7 @@ namespace ContextStage
             if (_augmentPopup != null) _augmentPopup.HideOwnedModal();
             if (_mapOwnedButton != null) _mapOwnedButton.gameObject.SetActive(false);
             if (_guideEntry != null) _guideEntry.gameObject.SetActive(false);
+            if (_bandEntry != null) _bandEntry.gameObject.SetActive(false);
             if (_mapScreen != null) _mapScreen.Hide();
             if (_mapView != null) _mapView.Hide();
             if (_endingSummary != null) _endingSummary.Hide();
@@ -117,6 +118,11 @@ namespace ContextStage
                 new Color32(0x16, 0x12, 0x1C, 0xFF));
             _guideEntry = PerformanceFieldGuide.MakeEntry(canvas.transform, CompendiumOrigin.TourMap);
             _guideEntry.gameObject.SetActive(false);
+            _bandEntry = PerformanceFieldGuide.MakeMenuButton(canvas.transform,
+                GameLanguage.Pick("밴드 명성", "Band status"), () => BandStatusView.Show(_manager.CurrentRun, false),
+                new Vector2(234, 28), 208);
+            _bandEntry.name = "OpenBandStatus";
+            _bandEntry.gameObject.SetActive(false);
 
             // 씬 배치 맵 (Tools/Tour/Setup Tour Map Scene). 없으면 아래 TourMapScreen 을 쓴다
             if (preferSceneTourMap)
@@ -295,6 +301,12 @@ namespace ContextStage
             bool visible = _manager?.CurrentRun?.phase == RunPhase.Map &&
                 (_mapView == null || !_mapView.IsBusy) && (_augmentPopup == null || !_augmentPopup.IsOwnedModalOpen) &&
                 !CompendiumState.IsOpen && !SceneLoader.IsLoading && !(UIManager.HasInstance && UIManager.Instance.AnyPopupOpen);
+            visible &= !BandStatusView.BlocksMap;
+            if (_bandEntry.gameObject.activeSelf != visible)
+            {
+                _bandEntry.gameObject.SetActive(visible);
+                if (visible) _bandEntry.transform.SetAsLastSibling();
+            }
             if (_guideEntry.gameObject.activeSelf != visible)
             {
                 _guideEntry.gameObject.SetActive(visible);
@@ -600,7 +612,7 @@ namespace ContextStage
             summary = string.Format(summary, run.totalScore.ToString("N0"), topLabel);
             Sprite art = ResolveEndingArt(run, entry, out bool isEndingIllustration);
             _endingSummary.Show(_verdict, title, summary, topLabel, run.totalScore,
-                art, isEndingIllustration, _resetEndingName, _rankingStatus);
+                art, isEndingIllustration, _resetEndingName, _rankingStatus, run);
             _resetEndingName = false;
         }
 

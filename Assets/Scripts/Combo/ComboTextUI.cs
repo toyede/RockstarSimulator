@@ -57,10 +57,21 @@ namespace ContextStage
         Coroutine _presentationRoutine;
         Coroutine _recentGainRoutine;
         RectTransform _recentGainRect;
+        ComboFireView _fire;
+        BandTalkDirector _talk;
+        DialogueArt _hudArt;
 
         void Awake()
         {
-            if (Compact) return;
+            if (Compact)
+            {
+                _hudArt = new DialogueArt();
+                var show = FindFirstObjectByType<StageShowDirector>();
+                _fire = new ComboFireView(comboValueText, _hudArt, show);
+                _talk = gameObject.AddComponent<BandTalkDirector>();
+                _talk.Bind(_hudArt, show);
+                return;
+            }
             var rect = transform as RectTransform;
             if (rect != null && rect.sizeDelta.y < 90f)
                 rect.sizeDelta = new Vector2(rect.sizeDelta.x, 90f);
@@ -84,6 +95,7 @@ namespace ContextStage
 
         void OnEnable()
         {
+            if (_talk) _talk.enabled = true;
             EventBus.Subscribe<ComboChanged>(OnComboChanged);
             EventBus.Subscribe<FeverStateChanged>(OnFeverStateChanged);
             EventBus.Subscribe<CardResolved>(OnCardResolved);
@@ -97,6 +109,7 @@ namespace ContextStage
                 FeverSystem.HasInstance && FeverSystem.Instance.IsActive;
             _showingResult = false;
 
+            _fire?.Change(_currentMultiplier, false, false);
             if (Compact) RefreshCompact();
             else if (_showingFever) RefreshFever();
             else RefreshCombo();
@@ -104,6 +117,8 @@ namespace ContextStage
 
         void OnDisable()
         {
+            _fire?.Clear();
+            if (_talk) _talk.enabled = false;
             EventBus.Unsubscribe<ComboChanged>(OnComboChanged);
             EventBus.Unsubscribe<FeverStateChanged>(OnFeverStateChanged);
             EventBus.Unsubscribe<CardResolved>(OnCardResolved);
@@ -117,6 +132,15 @@ namespace ContextStage
             }
             if (_recentGainRect != null) _recentGainRect.localScale = Vector3.one;
             SetRecentGainVisible(false);
+        }
+
+        void LateUpdate() => _fire?.Tick(_showingFever);
+
+        void OnDestroy()
+        {
+            _fire?.Dispose();
+            _hudArt?.Dispose();
+            if (_talk) Destroy(_talk);
         }
 
         void Update()
@@ -148,6 +172,7 @@ namespace ContextStage
         {
             _currentCombo = e.CurrentCombo;
             _currentMultiplier = e.Multiplier;
+            _fire?.Change(e.Multiplier, e.CurrentCombo > e.PreviousCombo, e.WasLost);
             if (Compact)
             {
                 RefreshCompact();
@@ -321,6 +346,7 @@ namespace ContextStage
         void OnGameStateChanged(GameStateChanged e)
         {
             if (!Compact || (e.Current != GameState.Ready && e.Current != GameState.GameOver)) return;
+            _fire?.Clear();
             if (numberFeedback != null) numberFeedback.Clear();
             _currentCombo = ComboSystem.HasInstance ? ComboSystem.Instance.CurrentCombo : 0;
             RefreshCompact();

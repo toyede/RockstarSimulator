@@ -33,7 +33,9 @@ namespace ContextStage.EditorTools
                 scene = EditorSceneManager.OpenScene(MainScenePath, OpenSceneMode.Single);
             }
 
-            StageBackgroundView view = Object.FindFirstObjectByType<StageBackgroundView>(FindObjectsInactive.Include);
+            var views = Object.FindObjectsByType<StageBackgroundView>(FindObjectsSortMode.None);
+            var view = System.Array.Find(views, candidate => candidate.isActiveAndEnabled &&
+                candidate.gameObject.scene.path == MainScenePath);
             if (view == null)
             {
                 Debug.LogError("[StageSets] StageBackgroundView 가 없습니다. Tools/Tour/Setup Stage Runtime 을 먼저 실행하세요.");

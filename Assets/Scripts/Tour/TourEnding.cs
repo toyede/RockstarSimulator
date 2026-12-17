@@ -11,11 +11,11 @@ namespace ContextStage
         Bad,
         /// <summary>전 스테이지 S 랭크</summary>
         AllS,
-        /// <summary>Mosh 관객이 가장 많은 점수를 줌</summary>
+        /// <summary>크라우드서핑</summary>
         Mosh,
-        /// <summary>Singalong 관객이 가장 많은 점수를 줌</summary>
+        /// <summary>떼창</summary>
         Singalong,
-        /// <summary>Chill 관객이 가장 많은 점수를 줌</summary>
+        /// <summary>첫 싱글</summary>
         Chill,
     }
 
@@ -33,6 +33,8 @@ namespace ContextStage
         public int topPreferenceScore;
         public int[] scoreByPreference = new int[PerformanceReport.PreferenceCount];
         public int[] cardsByPreference = new int[PerformanceReport.PreferenceCount];
+        // 공연별로 정규화한 엔딩 점수. 결과창의 실제 최다 호응 관객(topPreference)과 구분한다.
+        public float[] styleByPreference = new float[PerformanceReport.PreferenceCount];
         public int totalScore;
         public int clearedCount;
         public string ranks = "";
@@ -43,8 +45,7 @@ namespace ContextStage
     ///
     ///   1. 투어 실패 → Bad. 스컹크가 합류하기 전(첫 노드에서 실패)이면 ending_bad_before_join, 그 뒤면 ending_bad
     ///   2. 성공 + 모든 공연 S 랭크 → AllS
-    ///   3. 그 외 → 투어 전체에서 가장 많은 반응 점수를 준 관객 성향 (Mosh / Singalong / Chill)
-    ///      동률이면 그 성향 카드 사용 횟수, 그래도 같으면 Mosh &gt; Singalong &gt; Chill
+    ///   3. 일반 엔딩은 누적 연주력 / 교감력 / 장악력. 구버전 기록에만 종전 계산을 쓴다.
     ///
     /// 보스전 패배는 목표 점수 미달 = 공연 실패이므로 1번(Bad)으로 간다.
     /// </summary>
@@ -80,6 +81,10 @@ namespace ContextStage
             v.ranks = string.Join(" ", ranks);
             PerformanceReport.TopPreference(v.scoreByPreference, v.cardsByPreference, out v.topPreference, out v.topPreferenceScore);
 
+            BandReputation band = BandReputation.Read(run);
+            if (band.shows > 0)
+                for (int i = 0; i < 3; i++) v.styleByPreference[i] = band.points[i];
+
             v.failed = run.phase == RunPhase.Failed || FindFailedNodeIndex(run, out v.failedNodeIndex);
             if (v.failed)
             {
@@ -91,14 +96,14 @@ namespace ContextStage
                 return v;
             }
 
-            v.allS = allS && ranks.Count > 0;
+            v.allS = allS && HasFullTour(run, v.clearedCount);
             if (v.allS)
             {
                 v.kind = TourEndingKind.AllS;
             }
             else
             {
-                switch (v.topPreference)
+                switch (band.shows > 0 ? (CrowdPreference)band.Leader : ChooseStyle(run, v))
                 {
                     case CrowdPreference.Chill: v.kind = TourEndingKind.Chill; break;
                     case CrowdPreference.Singalong: v.kind = TourEndingKind.Singalong; break;
@@ -107,6 +112,103 @@ namespace ContextStage
             }
             v.sequenceId = SequenceIdFor(v.kind);
             return v;
+        }
+
+        static bool HasFullTour(TourRunState run, int cleared)
+        {
+            if (run.phase != RunPhase.Completed || cleared == 0) return false;
+            var nodes = run.map?.nodes;
+            // Legacy summaries may lack a map; the shipped tour has five shows.
+            if (nodes == null || nodes.Count == 0) return cleared == 5;
+            if (cleared != nodes.Count) return false;
+            foreach (var node in nodes)
+                if (node == null || run.FindStageResult(node.nodeId)?.stageId != node.stageId)
+                    return false;
+            return true;
+        }
+
+        // Base deck, 40 paired seeds per venue at 1 and 2 cards/sec: even random hands earn
+        // these points per performance card from Singalong (central column, no negative scores).
+        // The edge columns average roughly zero. This is an ending-only opportunity baseline;
+        // remeasure if reaction floors, audience presets, preference rows or the base deck change.
+        static float SingalongBaseline(string stageId) => stageId switch
+        {
+            "stage_01" => 36, "stage_02" => 38, "stage_03" => 45,
+            "stage_04" => 46, "stage_05_boss" => 24, _ => 0
+        };
+
+        static CrowdPreference ChooseStyle(TourRunState run, TourEndingVerdict verdict)
+        {
+            var style = verdict.styleByPreference;
+            float weightSum = 0;
+            if (run.stageResults == null) return verdict.topPreference;
+            foreach (var show in run.stageResults)
+            {
+                var report = show?.report;
+                if (report == null || !show.cleared) continue;
+                // A full stadium should not drown out the alley just by having more fans.
+                // Keep negative reactions as evidence. Utilities are absent from CardsFor.
+                float plays = 0;
+                for (int p = 0; p < style.Length; p++)
+                    plays += report.CardsFor((CrowdPreference)p);
+                // A player deliberately building for Singalong should still be rewarded.
+                // Neutral score-seeking hands reach ~39% Singalong; taper the correction
+                // from 40% up to a clear majority (60%), instead of subtracting their focus.
+                float singalongShare = report.CardsFor(CrowdPreference.Singalong) / Mathf.Max(1, plays);
+                float baseline = SingalongBaseline(show.stageId) * plays *
+                                 (1f - Mathf.InverseLerp(.40f, .60f, singalongShare));
+                float singalong = report.ScoreFor(CrowdPreference.Singalong) - baseline;
+                float magnitude = Mathf.Abs((float)report.ScoreFor(CrowdPreference.Chill)) +
+                                  Mathf.Abs(singalong) + Mathf.Abs((float)report.ScoreFor(CrowdPreference.Mosh));
+                if (magnitude == 0 && plays == 0) continue;
+                int grade = show.rank switch { "S" => 4, "A" => 3, "B" => 2, "C" => 1, _ => 0 };
+                float missions = report.MissionsTotal > 0
+                    ? Mathf.Clamp01(report.MissionsWon / (float)report.MissionsTotal) : .5f;
+                float activity = report.duration > 0 ? Mathf.Clamp01(plays / report.duration) : .5f;
+                float weight = 1f + .05f * grade + .2f * missions + .1f * activity;
+                float responseShare = magnitude == 0 ? 0 : plays == 0 ? 1 : .55f;
+                for (int p = 0; p < style.Length; p++)
+                {
+                    var preference = (CrowdPreference)p;
+                    // Small residuals after removing the floor should not become a landslide.
+                    float net = preference == CrowdPreference.Singalong ? singalong : report.ScoreFor(preference);
+                    float response = net / Mathf.Max(1, magnitude + 80f * plays);
+                    float choices = report.CardsFor(preference) / Mathf.Max(1, plays);
+                    style[p] += weight * Mathf.Lerp(choices, response, responseShare);
+                }
+                weightSum += weight;
+            }
+
+            if (weightSum == 0) return verdict.topPreference;
+            for (int p = 0; p < style.Length; p++) style[p] /= weightSum;
+            // Four picks on a full tour: a close result can shift by at most 12 points.
+            for (int i = 0; run.ownedAugments != null && i < run.ownedAugments.Count; i++)
+            {
+                switch (run.ownedAugments[i]?.definitionId)
+                {
+                    case "preference_insight": case "breathing_room": case "high_risk_perfect_clear":
+                    case "extra_hand": case "bandmate_cover":
+                        style[(int)CrowdPreference.Chill] += .03f; break;
+                    case "initial_audience": case "audience_promotion": case "stage_control":
+                    case "draw_audience_boost": case "reroll_audience_boost":
+                        style[(int)CrowdPreference.Singalong] += .03f; break;
+                    case "fever_duration": case "performance_duration": case "high_risk_double_tempo":
+                    case "high_risk_short_set": case "draw_plus": case "reroll_plus":
+                        style[(int)CrowdPreference.Mosh] += .03f; break;
+                }
+            }
+            int best = style.Length - 1;
+            for (int p = best - 1; p >= 0; p--)
+            {
+                if (Mathf.Abs(style[p] - style[best]) > .00001f)
+                {
+                    if (style[p] > style[best]) best = p;
+                }
+                else if (verdict.scoreByPreference[p] > verdict.scoreByPreference[best] ||
+                    (verdict.scoreByPreference[p] == verdict.scoreByPreference[best] &&
+                     verdict.cardsByPreference[p] > verdict.cardsByPreference[best])) best = p;
+            }
+            return (CrowdPreference)best;
         }
 
         public static string SequenceIdFor(TourEndingKind kind)

@@ -58,11 +58,12 @@ TourRunManager: Map → Dialogue → Performance → Result → Reward → Map �
 | 판정 순서 | 조건 | 시퀀스 |
 |---|---|---|
 | 1 | 투어 실패 (보스전 패배 = 목표 미달 포함) | `ending_bad`. 첫 노드에서 실패하면 스컹크 합류 전 버전 `ending_bad_before_join` |
-| 2 | 모든 공연 S 랭크 | `ending_all_s` |
-| 3 | 그 외: 투어 전체에서 반응 점수를 가장 많이 준 관객 성향 | `ending_mosh` / `ending_singalong` / `ending_chill` |
+| 2 | 투어 완료 + 전 공연 S 랭크 (누락된 공연이 없어야 함) | `ending_all_s` |
+| 3 | 그 외: 공연별 관객 반응과 선택한 카드로 계산한 플레이 성향 | `ending_mosh` / `ending_singalong` / `ending_chill` |
 
-- 성향별 점수는 `PerformanceReport.scoreByPreference` (관객 한 명의 반응값을 그 관객 성향에 합산, 음수 포함). 동률이면 그 성향을 겨냥한 카드 사용 횟수(`cardsByPreference`), 그래도 같으면 Mosh > Singalong > Chill
-- 같은 집계를 결과 신문 기사 끝에 "가장 뜨거웠던 관객은 SINGALONG (145점)" 으로 붙인다 (`ResultNewspaperCatalog.articleTopAudience`, 성향 이름도 카탈로그)
+- 일반 엔딩용 `styleByPreference`는 공연별 순호응과 공연 카드 사용 비중을 각각 55%, 45% 반영한다. 미션 성공률·랭크·연주 빈도로 공연별 가중치를 정하고 성향에 대응하는 증강은 하나당 0.03점을 더한다. 동률은 실제 누적 호응 → 해당 성향 카드 수 → Mosh > Singalong > Chill 순이다.
+- 싱어롱의 음수 반응 하한으로 생기는 기본 이득은 엔딩 계산에서만 보정한다. 싱어롱 카드 비중 40~60% 구간에서 보정을 줄이며 60% 이상이면 보정하지 않는다. 덱·관객 구성이나 반응표 변경 시 `TourEndingSelector.SingalongBaseline`을 재측정한다.
+- 결과 신문의 최다 호응 관객과 `topPreference`는 보정하지 않은 실제 관객별 반응 합계(`PerformanceReport.scoreByPreference`, 음수 포함)다. 일반 엔딩과 다를 수 있다.
 - 엔딩 일러스트는 `Resources/Tour/TourEndingCatalog.asset` 의 `entries[*].illustration` 에 넣는다. 있으면 대화 배경으로 밝게 깔리고(`brightBackdrop`), 없으면 마지막 공연 배경을 어둡게 깐다. 제목·요약·버튼 문구도 이 에셋
 - 이름 기록은 로컬 순위(`LeaderboardStore`)에 먼저 쓰고 원격(`RemoteLeaderboardClient`)에 올린다. 한 런에 한 번
 - 결말 화면은 아직 임시 UI(TourPrototypeUI 패널)다. 화면 디자인이 오면 `ShowEndingSummary` 만 바꾸면 된다

@@ -23,11 +23,16 @@ namespace ContextStage
         [SerializeField] int crisisRetained;
         [SerializeField] int stageEventsSucceeded;
         [SerializeField] int stageEventsTotal;
+        bool _flagWaveWon;
         [SerializeField] BossOutcome bossOutcome;
         [SerializeField] int[] scoreByPreference = new int[PerformanceReport.PreferenceCount];
         [SerializeField] int[] cardsByPreference = new int[PerformanceReport.PreferenceCount];
 
         readonly Dictionary<string, int> _plays = new Dictionary<string, int>();
+        readonly HashSet<AudienceId> _risk = new();
+        readonly HashSet<AudienceId> _resolved = new();
+        BandPlayStats _band = new BandPlayStats { tracked = true };
+        float _available;
         int _feverScore, _upgrade, _multiplier, _perfect, _combined, _total, _most;
         string _favorite;
         bool _feverActive;
@@ -37,6 +42,10 @@ namespace ContextStage
 
         void OnEnable()
         {
+            EventBus.Subscribe<BandCardPlayed>(OnMusic);
+            EventBus.Subscribe<AudienceStateChanged>(OnRisk);
+            EventBus.Subscribe<AudienceDeparted>(OnDeparture);
+            EventBus.Subscribe<TutorialPlaybackChanged>(OnLesson);
             EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
             EventBus.Subscribe<ComboChanged>(OnComboChanged);
             EventBus.Subscribe<FeverStateChanged>(OnFeverChanged);
@@ -53,6 +62,10 @@ namespace ContextStage
 
         void OnDisable()
         {
+            EventBus.Unsubscribe<BandCardPlayed>(OnMusic);
+            EventBus.Unsubscribe<AudienceStateChanged>(OnRisk);
+            EventBus.Unsubscribe<AudienceDeparted>(OnDeparture);
+            EventBus.Unsubscribe<TutorialPlaybackChanged>(OnLesson);
             EventBus.Unsubscribe<AudienceCardReacted>(OnAudienceReacted);
             EventBus.Unsubscribe<CardResolved>(OnCardResolved);
             EventBus.Unsubscribe<CardScoreApplied>(OnScore);
@@ -71,6 +84,7 @@ namespace ContextStage
         public void ResetStats()
         {
             _plays.Clear();
+            ResetBand();
             _feverScore = _upgrade = _multiplier = _perfect = _combined = _total = _most = 0;
             _favorite = null;
             maxCombo = 0;
@@ -83,6 +97,7 @@ namespace ContextStage
             crisisRetained = 0;
             stageEventsSucceeded = 0;
             stageEventsTotal = 0;
+            _flagWaveWon = false;
             bossOutcome = BossOutcome.None;
             _feverActive = false;
             scoreByPreference = new int[PerformanceReport.PreferenceCount];
@@ -92,6 +107,9 @@ namespace ContextStage
         // 성향별 집계: 관객 한 명의 반응값을 그 관객의 성향에, 공연 카드 사용은 카드가 겨냥한 성향에
         void OnAudienceReacted(AudienceCardReacted e)
         {
+            if (!TutorialFlow.IsRunning && _risk.Contains(e.Current.Id) &&
+                e.EngagementDelta > 0 && e.Current.Engagement >= MaxEngagement * BandReputationRules.Current.rescueThresholds.y)
+                ResolveRisk(e.Current.Id, true);
             int index = (int)e.Current.Preference;
             if (index < 0 || index >= scoreByPreference.Length) return;
             scoreByPreference[index] += e.ReactionValue;
@@ -135,12 +153,20 @@ namespace ContextStage
             if (e.Current == GameState.Ready) ResetStats();
         }
 
-        void OnComboChanged(ComboChanged e) => maxCombo = Mathf.Max(maxCombo, e.CurrentCombo);
+        void OnComboChanged(ComboChanged e)
+        {
+            maxCombo = Mathf.Max(maxCombo, e.CurrentCombo);
+            if (!TutorialFlow.IsRunning) _band.peakCombo = Mathf.Max(_band.peakCombo, e.CurrentCombo);
+        }
 
         void OnFeverChanged(FeverStateChanged e)
         {
             // 연장으로 true 가 반복 발행될 수 있으므로 false → true 전환만 센다
-            if (e.IsActive && !_feverActive) feverCount++;
+            if (e.IsActive && !_feverActive)
+            {
+                feverCount++;
+                if (!TutorialFlow.IsRunning) _band.fevers++;
+            }
             _feverActive = e.IsActive;
         }
 
@@ -153,6 +179,80 @@ namespace ContextStage
             // 디버그 교체·공연 종료로 끊긴 요청은 "종료된 요청" 으로 세지 않는다
             if (e.Reason == SpecialAudienceEndReason.SpecialHit || e.Reason == SpecialAudienceEndReason.Expired)
                 specialEnded++;
+            if (!TutorialFlow.IsRunning)
+            {
+                if (e.Reason == SpecialAudienceEndReason.SpecialHit) { _band.hits++; _band.requests++; }
+                else if (e.Reason == SpecialAudienceEndReason.Expired &&
+                         _available >= BandReputationRules.Current.requestOpportunitySeconds)
+                    _band.requests++;
+            }
+            _available = 0;
+        }
+
+        void ResetBand()
+        {
+            _band = new BandPlayStats { tracked = true };
+            _available = 0;
+            _risk.Clear();
+            _resolved.Clear();
+        }
+
+        void OnLesson(TutorialPlaybackChanged e) => ResetBand();
+
+        void Update()
+        {
+            if (!GameManager.HasInstance || !GameManager.Instance.IsPlaying || TutorialFlow.IsRunning || CardInput.Locked) return;
+            float dt = Time.deltaTime;
+            _band.playSeconds += dt;
+            if (_feverActive) _band.feverSeconds += dt;
+            if (!SpecialAudience.HasActiveRequest || !CardSystem.HasInstance) return;
+            var cards = CardSystem.Instance;
+            var target = SpecialAudienceManager.Instance.CurrentRequestType;
+            for (int i = 0; i < cards.HandCount; i++)
+            {
+                var card = cards.GetCard(i);
+                if (card == null || card.Role != CardRole.Special || card.TargetStage != target ||
+                    CardUseRestriction.IsBlocked(card)) continue;
+                _available += dt;
+                break;
+            }
+        }
+
+        void OnMusic(BandCardPlayed e)
+        {
+            if (e.fever) { _band.feverCards++; return; }
+            if (e.best > 0)
+            {
+                _band.choices++;
+                if (e.chosen >= e.best * BandReputationRules.Current.bestFraction) _band.bestChoices++;
+            }
+            if (e.audience < 3) return;
+            _band.responses++;
+            _band.positiveShare += e.positive / (float)e.audience;
+        }
+
+        static float MaxEngagement => AudienceRosterSystem.HasInstance
+            ? AudienceRosterSystem.Instance.EngagementConfig?.MaxEngagement ?? 100f : 100f;
+
+        void OnRisk(AudienceStateChanged e)
+        {
+            if (!TutorialFlow.IsRunning && !_resolved.Contains(e.Current.Id) &&
+                e.Current.Engagement <= MaxEngagement * BandReputationRules.Current.rescueThresholds.x)
+                _risk.Add(e.Current.Id);
+        }
+
+        void OnDeparture(AudienceDeparted e)
+        {
+            if (e.Reason == AudienceDepartureReason.EngagementDepleted)
+                ResolveRisk(e.Audience.Id, false);
+            else _risk.Remove(e.Audience.Id);
+        }
+
+        void ResolveRisk(AudienceId id, bool saved)
+        {
+            if (!_risk.Remove(id) || !_resolved.Add(id)) return;
+            _band.atRisk++;
+            if (saved) _band.rescued++;
         }
 
         void OnCrisisResolved(AudienceCrisisResolved e)
@@ -166,6 +266,7 @@ namespace ContextStage
         {
             stageEventsTotal++;
             if (e.Success) stageEventsSucceeded++;
+            if (e.Success && e.EventId == "festival_flag_wave") _flagWaveWon = true;
         }
 
 
@@ -176,6 +277,7 @@ namespace ContextStage
         {
             var report = new PerformanceReport
             {
+                band = _band,
                 targetScore = PerformanceTimer.TargetScore,
                 duration = PerformanceTimer.Duration,
                 isBoss = stage != null && stage.IsBoss,
@@ -197,6 +299,7 @@ namespace ContextStage
                 crisisRetained = crisisRetained,
                 stageEventsSucceeded = stageEventsSucceeded,
                 stageEventsTotal = stageEventsTotal,
+                flagWaveWon = _flagWaveWon,
                 scoreByPreference = (int[])scoreByPreference.Clone(),
                 cardsByPreference = (int[])cardsByPreference.Clone(),
             };

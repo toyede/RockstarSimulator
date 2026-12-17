@@ -74,6 +74,16 @@ namespace ContextStage
         [SerializeField, Tooltip("도장 찍힐 때 재생 (비우면 없음)")] string stampSoundId = "";
 
         Coroutine _routine;
+        BandFinale _finale;
+        float _skipAfter;
+        int _buttonFrame;
+
+        void OnDestroy()
+        {
+            _finale?.Dispose();
+            if (_newsprint) Destroy(_newsprint);
+            if (_edging) Destroy(_edging);
+        }
         // 스킨별 위치 보정의 기준(씬에서 잡은 위치). 첫 표시 때 한 번 저장한다
         bool _baseCached;
         Vector2 _headlineBase;
@@ -127,7 +137,10 @@ namespace ContextStage
             }
             UIInteractionSfx.Ensure(skipCatcher, hover: false);
             UIInteractionSfx.Ensure(primaryButton);
-            if (skipCatcher != null) skipCatcher.onClick.AddListener(CompleteImmediately);
+            if (skipCatcher != null) skipCatcher.onClick.AddListener(() =>
+            {
+                if (Time.unscaledTime >= _skipAfter) CompleteImmediately();
+            });
             if (primaryButton != null) primaryButton.onClick.AddListener(OnPrimaryClicked);
             if (root != null) root.SetActive(false);
         }
@@ -136,6 +149,11 @@ namespace ContextStage
         public void Show(ResultPresentation data, Action onPrimary, Action retryFirstShow = null)
         {
             if (data == null || root == null) return;
+            StopAllCoroutines();
+            _routine = _bandRoutine = null;
+            _finale?.Dispose();
+            _finale = null;
+            _skipAfter = Time.unscaledTime + .25f;
             _details?.Reset();
             _onPrimary = retryFirstShow ?? onPrimary;
             _onSecondary = retryFirstShow != null ? onPrimary : null;
@@ -147,17 +165,27 @@ namespace ContextStage
                 _details.Bind(data.report);
             }
 
-            if (_routine != null) StopCoroutine(_routine);
-            if (_bandRoutine != null) StopCoroutine(_bandRoutine);
             root.SetActive(true);
+            if (paper && photoBackground && photoGroup)
+                _finale = BandFinale.TryCreate(data, paper.parent as RectTransform,
+                    photoBackground.transform.parent as RectTransform);
+            if (_finale != null)
+            {
+                photoBackground.enabled = false;
+                if (bandImage) bandImage.enabled = false;
+            }
             _complete = false;
             _routine = StartCoroutine(Entrance());
-            if (bandImage != null && data.bandFrames != null && data.bandFrames.Count > 1)
+            if (_finale == null && bandImage != null && data.bandFrames != null && data.bandFrames.Count > 1)
                 _bandRoutine = StartCoroutine(AnimateBand(data.bandFrames, data.bandFrameInterval));
         }
 
         public void Hide()
         {
+            StopAllCoroutines();
+            _finale?.Dispose();
+            _finale = null;
+            _complete = false;
             if (_routine != null)
             {
                 StopCoroutine(_routine);
@@ -188,7 +216,7 @@ namespace ContextStage
                 _secondaryButton = Instantiate(primaryButton, primaryButton.transform.parent, false);
                 _secondaryButton.name = "ViewTourResult";
                 _secondaryButton.onClick = new Button.ButtonClickedEvent();
-                _secondaryButton.onClick.AddListener(() => { if (_complete) _onSecondary?.Invoke(); });
+                _secondaryButton.onClick.AddListener(() => Proceed(_onSecondary));
                 if (_secondaryButton.targetGraphic != null)
                     _secondaryButton.targetGraphic.color = new Color32(0x5B, 0x51, 0x5C, 0xFF);
             }
@@ -312,6 +340,7 @@ namespace ContextStage
             if (articleTitle != null) articleTitle.gameObject.SetActive(false);
             Set(articleBody, d.articleBody);
             Set(primaryLabel, d.buttonLabel);
+            ComposePage(d, hasRank);
             FitTypography();
         }
 
@@ -346,6 +375,141 @@ namespace ContextStage
                 rect.anchoredPosition = new Vector2(left + size.x * rect.pivot.x, centerY + size.y * (rect.pivot.y - .5f));
             }
             _recordLayoutCached = true;
+        }
+
+        // Page coordinates are measured from the upper left of the original 1672 x 941 stock.
+        Material _newsprint, _edging;
+        Image _trimImage;
+        TMP_Text _pullQuote;
+        Image[] _tape;
+
+        static void Box(RectTransform rect, float x, float y, float width, float height)
+        {
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f;
+            rect.anchoredPosition = new Vector2(x - 836f, 470.5f - y);
+            rect.sizeDelta = new Vector2(width, height);
+        }
+
+        static void Print(TMP_Text field, float x, float y, float width, float height, float fontSize,
+                          Color ink, TextAlignmentOptions align = TextAlignmentOptions.Midline)
+        {
+            Box(field.rectTransform, x, y, width, height);
+            field.color = ink;
+            field.alignment = align;
+            field.fontSizeMax = fontSize;
+            field.fontSizeMin = Mathf.Min(fontSize, 18);
+            field.textWrappingMode = TextWrappingModes.NoWrap;
+            field.overflowMode = TextOverflowModes.Ellipsis;
+        }
+
+        static Image Decoration(string name, Transform parent)
+        {
+            var image = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<Image>();
+            image.rectTransform.SetParent(parent,false);
+            image.raycastTarget = false;
+            return image;
+        }
+
+        void ComposePage(ResultPresentation data, bool hasRank)
+        {
+            if (!_newsprint)
+            {
+                var shader = Resources.Load<Shader>("Show/PressPaper");
+                if (!shader || !shader.isSupported) return;
+                _newsprint = new Material(shader);
+                _edging = new Material(shader);
+                _edging.SetFloat("_Trim",1);
+                _trimImage = Decoration("Photograph edge",photoGroup.transform);
+                _trimImage.material = _edging;
+                _tape = new[]{Decoration("Tape left",photoGroup.transform), Decoration("Tape right",photoGroup.transform)};
+                _pullQuote = Instantiate(subtitle,photoGroup.transform,false);
+                _pullQuote.name = "Cover line";
+                var shadow = _pullQuote.gameObject.AddComponent<UnityEngine.UI.Shadow>();
+                shadow.effectColor = new Color32(25, 5, 15, 255);
+                shadow.effectDistance = new Vector2(4, -5);
+                _pullQuote.raycastTarget = false;
+                caption.transform.parent.SetParent(photoGroup.transform,false);
+            }
+            int id = Mathf.Clamp(data.venue,1,5);
+            bool magazine = id == 3;
+            Color ink = id switch {
+                2 => new Color32(21,43,61,255), 3 => new Color32(255,244,219,255),
+                4 => new Color32(31,19,44,255), _ => new Color32(46,33,34,255)
+            };
+            Color stock = id switch {
+                1 => new Color32(238,223,192,255), 2 => new Color32(225,231,228,255),
+                3 => new Color32(36,15,25,255), 4 => new Color32(226,222,239,255),
+                _ => new Color32(248,241,218,255)
+            };
+            Color spot = id switch {
+                2 => new Color32(178,46,45,255), 3 => new Color32(235,39,57,255),
+                4 => new Color32(115,52,168,255), 5 => new Color32(152,98,28,255),
+                _ => new Color32(147,53,28,255)
+            };
+            Color accent = magazine ? new Color32(255,211,77,255) : spot;
+            var size = id switch {
+                2 => new Vector2(752,298), 3 => new Vector2(788,316),
+                4 => new Vector2(790,298), 5 => new Vector2(782,311),
+                _ => new Vector2(796,314)
+            };
+            foreach(var m in new[]{_newsprint,_edging})
+            {
+                m.SetFloat("_Edition",id);
+                m.SetColor("_Ink",ink);
+                m.SetColor("_Stock",stock);
+                m.SetColor("_Spot",spot);
+                m.SetVector("_Photo",new Vector4(size.x,size.y,0,0));
+            }
+            paperImage.material = _newsprint;
+            ((RectTransform)headlineGroup.transform).anchoredPosition = Vector2.zero;
+            ((RectTransform)recordsGroup.transform).anchoredPosition = Vector2.zero;
+            ((RectTransform)verdictGroup.transform).anchoredPosition = Vector2.zero;
+            var frame = (RectTransform)photoBackground.transform.parent;
+            Box(frame,590,505,size.x,size.y);
+            Box(_trimImage.rectTransform,590,505,size.x+40,size.y+40);
+            photoBackground.rectTransform.sizeDelta = new Vector2(size.x,size.x*9/16);
+            photoBackground.rectTransform.anchoredPosition = Vector2.zero;
+            for(int i=0;i<2;i++){
+                var tape = _tape[i];
+                tape.enabled = id==4;
+                tape.color = new Color32(219,247,80,228);
+                Box(tape.rectTransform,i==0?228:951,i==0?362:644,112,27);
+                tape.rectTransform.localRotation=Quaternion.Euler(0,0,i==0?14:12);
+            }
+            var strip = (RectTransform)caption.transform.parent;
+            Box(strip,590,688,800,27);
+            strip.GetComponent<Image>().color = Color.clear;
+            Print(caption,836,470.5f,780,27,22,ink,TextAlignmentOptions.MidlineLeft);
+            Print(headline,693,263,992,56,magazine?52:46,ink,TextAlignmentOptions.MidlineLeft);
+            Print(subtitle,693,308,992,35,26,magazine?accent:ink,TextAlignmentOptions.MidlineLeft);
+            Print(mastheadInfo,1344,283,283,86,24,accent,TextAlignmentOptions.MidlineRight);
+            _pullQuote.gameObject.SetActive(magazine);
+            _pullQuote.text = "<i>LIVE!</i>";
+            _pullQuote.enableAutoSizing = false;
+            _pullQuote.fontSize = 60;
+            _pullQuote.fontStyle = FontStyles.Bold;
+            Print(_pullQuote,301,397,190,76,60,accent);
+            _pullQuote.rectTransform.localRotation = Quaternion.Euler(0,0,9);
+            Box(stamp,1260,408,320,74);
+            _stampRestScale = data.isBoss ? 1.03f : 1.10f;
+            var stampInk = data.success ? accent : magazine ? ink : new Color32(170,40,43,255);
+            stampInk.a = .89f;
+            stampText.color = stampInk;
+            foreach(var edge in stampFrame) if(edge)edge.color=stampInk;
+            Box(rankImage.rectTransform,1133,563,155,155);
+            float sx=hasRank?1340:1260, sw=hasRank?285:425;
+            Print(scoreText,sx,532,sw,77,hasRank?46:60,ink);
+            Print(targetText,sx,604,sw,44,26,ink);
+            Print(ratioText,1260,675,430,42,27,accent);
+            Print(statCombo,403,745,400,74,26,ink);
+            Print(statFever,836,745,400,74,26,ink);
+            Print(statAudience,1269,745,400,74,26,ink);
+            Print(articleBody,662,822,856,50,25,ink,TextAlignmentOptions.MidlineLeft);
+            Box((RectTransform)primaryButton.transform,1302,822,361,55);
+            primaryButton.targetGraphic.color = magazine?spot:ink;
+            primaryLabel.color = Color.white;
+            primaryLabel.rectTransform.sizeDelta = new Vector2(345,55);
+            primaryLabel.rectTransform.anchoredPosition = Vector2.zero;
         }
 
         void FitTypography()
@@ -426,7 +590,17 @@ namespace ContextStage
                     yield return null;
                 }
                 backdrop.alpha = 1;
-                yield return new WaitForSecondsRealtime(.09f);
+                if (_finale == null) yield return new WaitForSecondsRealtime(.09f);
+            }
+            if (_finale != null)
+            {
+                Canvas.ForceUpdateCanvases();
+                for (float elapsed = 0; elapsed < _finale.Duration; elapsed += Mathf.Min(.075f, Time.unscaledDeltaTime))
+                {
+                    _finale.Expose(elapsed);
+                    yield return null;
+                }
+                _finale.Expose(_finale.Duration);
             }
             if (paper != null) paper.localScale = Vector3.one;
 
@@ -435,7 +609,7 @@ namespace ContextStage
             float stampStarted = -1f;
             while (true)
             {
-                t += Mathf.Min(.075f, Time.unscaledDeltaTime);
+                t += Mathf.Min(.075f, Time.unscaledDeltaTime) * (_finale?.PaperRate ?? 1f);
 
                 if (paper != null)
                 {
@@ -445,13 +619,15 @@ namespace ContextStage
                     float f = 1 - tail * tail * (1.42f * tail - .42f);
                     paper.anchoredPosition = new Vector2(110 * (1-f), Mathf.LerpUnclamped(paperStartOffsetY, 0, f));
                     paper.localRotation = Quaternion.Euler(0, 0, Mathf.LerpUnclamped(paperStartTilt, paperRestTilt, f));
+                    _finale?.Place(u);
+                    if (_finale != null && u >= 1f) SetGroup(photoGroup, 1f);
                 }
 
-                if (!headlineShown && t >= Mathf.Min(headlineAt, paperFlyDuration * .18f))
+                if (!headlineShown && t >= (_finale != null ? paperFlyDuration : Mathf.Min(headlineAt, paperFlyDuration * .18f)))
                 {
                     headlineShown = true;
                     StartCoroutine(FadeGroup(headlineGroup, 1f, fadeDuration));
-                    StartCoroutine(FadeGroup(photoGroup, 1f, fadeDuration));
+                    if (_finale == null) StartCoroutine(FadeGroup(photoGroup, 1f, fadeDuration));
                     StartCoroutine(FadeGroup(verdictGroup, 1f, fadeDuration));
                 }
                 if (!stampShown && t >= stampAt)
@@ -522,6 +698,7 @@ namespace ContextStage
         void ApplyFinalState()
         {
             _complete = true;
+            _buttonFrame = Time.frameCount;
             _details?.Reveal();
             _rankInk?.SetProgress(1f);
             if (backdrop != null) backdrop.alpha = 1f;
@@ -531,6 +708,7 @@ namespace ContextStage
                 paper.anchoredPosition = Vector2.zero;
                 paper.localRotation = Quaternion.Euler(0f, 0f, paperRestTilt);
             }
+            _finale?.Finish();
             SetGroup(headlineGroup, 1f);
             SetGroup(photoGroup, 1f);
             SetGroup(verdictGroup, 1f);
@@ -551,10 +729,15 @@ namespace ContextStage
             if (_secondaryButton != null) _secondaryButton.interactable = _onSecondary != null;
         }
 
-        void OnPrimaryClicked()
+        void OnPrimaryClicked() => Proceed(_onPrimary);
+
+        void Proceed(Action next)
         {
-            if (!_complete) return;
-            _onPrimary?.Invoke();
+            if (!_complete || next == null || Time.frameCount <= _buttonFrame) return;
+            _onPrimary = _onSecondary = null;
+            primaryButton.interactable = false;
+            if (_secondaryButton) _secondaryButton.interactable = false;
+            next();
         }
     }
 }

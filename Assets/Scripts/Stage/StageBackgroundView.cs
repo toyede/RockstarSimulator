@@ -76,7 +76,18 @@ namespace ContextStage
 
         void OnDestroy() => _venue?.Dispose();
 
-        void Awake() => PlaceBackdropBehindCrowd(baseRenderer);
+        void Awake()
+        {
+            // The editor's selected layout can be saved along with the scene.
+            // Clear that preview before the tour decides which stage to show.
+            if (enabled && stageSetsRoot && stageSetsRoot.GetComponentInChildren<StageSet>())
+            {
+                ActivateStageSet(null);
+                if (baseRenderer) baseRenderer.enabled = true;
+                if (defaultLightRenderer) defaultLightRenderer.enabled = true;
+            }
+            PlaceBackdropBehindCrowd(baseRenderer);
+        }
         void OnEnable() => EventBus.Subscribe<StageRuntimeApplied>(OnStageApplied);
         void OnDisable() => EventBus.Unsubscribe<StageRuntimeApplied>(OnStageApplied);
 
@@ -145,8 +156,9 @@ namespace ContextStage
             if (usesSceneBackground) PlaceBackdropBehindCrowd(set.SceneBackground);
             if (baseRenderer != null)
                 baseRenderer.enabled = !usesSceneBackground && _originalBaseEnabled;
-            var gear = PlaceBackgroundEquipment(entry.backgroundEquipment,
-                usesSceneBackground ? set.SceneBackground : baseRenderer);
+            // A hidden or deleted scene layer must stay hidden, even across stage changes.
+            var gear = usesSceneBackground ? set.SceneEquipment
+                : PlaceBackgroundEquipment(entry.backgroundEquipment, baseRenderer);
             if (set != null)
             {
                 if (baseRenderer != null && set.BaseBackgroundOverride != null) baseRenderer.sprite = set.BaseBackgroundOverride;
@@ -181,15 +193,16 @@ namespace ContextStage
 
             if (Application.isPlaying)
             {
-                if (entry.stageId == "stage_02" && set)
+                if (entry.stageId == "stage_02" && set && !usesSceneBackground)
                     foreach (var candidate in set.GetComponentsInChildren<SpriteRenderer>())
                         if (candidate.sprite && candidate.sprite.name == "stage2_stage_overlay_v2") { gear = candidate; break; }
-                _venue = new VenueMotion(entry.stageId, usesSceneBackground ? set.SceneBackground : baseRenderer, gear);
+                _venue = new VenueMotion(entry.stageId, usesSceneBackground ? set.SceneBackground : baseRenderer, gear, set);
             }
 
             Rect floor = AudienceFloor(entry.stageId, usesSceneBackground ? set.SceneBackground : baseRenderer);
+            Rect audienceFloor = Application.isPlaying ? VenueSpeakers.AudienceFloor(set, floor) : floor;
             var roster = FindFirstObjectByType<AudienceRosterPresenter>();
-            if (roster != null) roster.SetStageFloor(floor);
+            if (roster != null) roster.SetStageFloor(audienceFloor);
             if (decorativeCrowd != null) decorativeCrowd.SetStageFloor(floor);
 
             if (decorativeCrowd != null &&
@@ -360,6 +373,8 @@ namespace ContextStage
 
         /// <summary>[에디터 셋업 전용] 소품 세트를 만들 때 런타임과 같은 기준점을 쓰기 위해 노출.</summary>
         public SpriteRenderer EditorBaseRenderer => baseRenderer;
+        public SpriteRenderer EditorDefaultLight => defaultLightRenderer;
+        public Transform EditorStageSetsRoot => stageSetsRoot;
         public int EditorLightOverlaySortingOrder => lightOverlaySortingOrder;
         public int EditorForegroundSortingOrder => foregroundSortingOrder;
         public string EditorSortingLayer => sortingLayer;
