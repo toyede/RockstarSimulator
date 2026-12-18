@@ -44,6 +44,21 @@ namespace ContextStage
         /// <summary>숫자 반동을 오른쪽 끝 기준으로 바꾼다 (오른쪽 끝을 고정하고 왼쪽 위로 커진다).</summary>
         public void AnchorPulseToRight() => _anchorRight = true;
 
+        /// <summary>
+        /// 숫자의 기준 위치를 옮긴다. 반동 중이면 진행 중인 오프셋을 유지한 채 함께 옮긴다.
+        /// 증감 팝업 템플릿도 같은 거리만큼 옮겨 숫자 위에 뜨게 하고, 이미 떠 있는 팝업은 제자리에 둔다.
+        /// </summary>
+        public void SetBasePosition(Vector2 position)
+        {
+            Initialize();
+            if (!_initialized) return;
+            Vector2 delta = position - _basePosition;
+            if (delta == Vector2.zero) return;
+            _basePosition = position;
+            valueText.rectTransform.anchoredPosition += delta;
+            if (popupTemplate != null) popupTemplate.rectTransform.anchoredPosition += delta;
+        }
+
         void Initialize()
         {
             if (_initialized || valueText == null) return;

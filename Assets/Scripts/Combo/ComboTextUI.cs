@@ -26,7 +26,13 @@ namespace ContextStage
         [SerializeField] private LegacyText feverProgressText;
         [SerializeField] private LegacyText feverValueText;
         [SerializeField] private HudNumberFeedback numberFeedback;
+        [SerializeField, Min(0f), Tooltip("숫자가 왼쪽 정렬일 때 숫자 끝과 COMBO 글자 사이 간격")]
+        private float comboLabelGap = 12f;
         int _displayedFeverSecond = -1;
+        // 숫자가 왼쪽 정렬이면 COMBO 글자를 자릿수만큼 옮긴다. 기준값은 반동 전 Awake 에서 잡는다.
+        bool _labelFollowsDigits;
+        float _valueLeft;
+        int _labelDigits = -1;
         public RectTransform FeverGuideAnchor => feverProgressText != null
             ? feverProgressText.rectTransform : (RectTransform)transform;
 
@@ -70,6 +76,11 @@ namespace ContextStage
                 _fire = new ComboFireView(comboValueText, _hudArt, show);
                 _talk = gameObject.AddComponent<BandTalkDirector>();
                 _talk.Bind(_hudArt, show);
+                var value = comboValueText.rectTransform;
+                TextAnchor align = comboValueText.alignment;
+                _labelFollowsDigits = LabelRect != null && (align == TextAnchor.UpperLeft ||
+                    align == TextAnchor.MiddleLeft || align == TextAnchor.LowerLeft);
+                _valueLeft = value.anchoredPosition.x - value.pivot.x * value.rect.width;
                 return;
             }
             var rect = transform as RectTransform;
@@ -316,7 +327,9 @@ namespace ContextStage
 
         void RefreshCompact()
         {
-            comboValueText.text = Mathf.Max(0, _currentCombo).ToString();
+            int shownCombo = Mathf.Max(0, _currentCombo);
+            comboValueText.text = shownCombo.ToString();
+            PlaceComboLabel(shownCombo);
             SetText("COMBO");
             SetColor(normalColor);
             comboValueText.color = normalColor;
@@ -339,6 +352,29 @@ namespace ContextStage
             feverProgressText.text = active
                 ? held ? "FEVER!" : $"FEVER! <color=#{yellow}>{_displayedFeverSecond}s</color>"
                 : GameLanguage.Pick("FEVER까지", "TO FEVER") + $" <color=#{yellow}>{Mathf.Max(0, _currentCombo) % interval}/{interval}</color>";
+        }
+
+        RectTransform LabelRect => comboText != null ? comboText.rectTransform
+            : legacyComboText != null ? legacyComboText.rectTransform : null;
+
+        // 숫자 시작점은 고정하고, COMBO 는 자릿수가 바뀔 때만 '0' 한 칸 폭씩 옮긴다.
+        // 실제 숫자 대신 '0' 폭을 써서 11 과 18 처럼 자릿수가 같으면 흔들리지 않는다.
+        void PlaceComboLabel(int combo)
+        {
+            if (!_labelFollowsDigits) return;
+            int digits = 1;
+            for (int v = combo; v >= 10; v /= 10) digits++;
+            if (digits == _labelDigits) return;
+            _labelDigits = digits;
+
+            var settings = comboValueText.GetGenerationSettings(Vector2.zero);
+            float run = comboValueText.cachedTextGeneratorForLayout
+                .GetPreferredWidth(new string('0', digits), settings) /
+                Mathf.Max(0.01f, comboValueText.pixelsPerUnit);
+            RectTransform label = LabelRect;
+            Vector2 position = label.anchoredPosition;
+            position.x = _valueLeft + run + comboLabelGap + label.pivot.x * label.rect.width;
+            label.anchoredPosition = position;
         }
 
         const int HeldFeverKey = -2;

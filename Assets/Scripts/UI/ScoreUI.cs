@@ -9,7 +9,8 @@ namespace ContextStage
     /// 공연 점수 표시 UI. 킷의 ScoreChanged 이벤트만 구독하므로 GameManager 를 직접 참조하지 않는다.
     /// 점수 누적은 PerformanceScoreSystem 이 담당하고, 여기서는 표시만 한다.
     /// 목표 점수는 PerformanceTimer(PerformanceTimerSystem 정적 파사드)에서 읽는다 — 이 컴포넌트는 값을 소유하지 않는다.
-    /// 목표가 0보다 크면 "현재 / 목표" 형식으로, 아니면 현재 점수만 표시한다.
+    /// 목표가 0보다 크고 점수가 목표 미만이면 "현재 / 목표" 형식으로, 아니면 현재 점수만 표시한다.
+    /// "/ 목표"는 반동하지 않는 별도 Text 로 숫자 칸 오른쪽 끝에 두고, 현재 점수는 그 폭만큼 왼쪽으로 옮긴다.
     /// (클리어 판정·GameOver 트리거는 PerformanceTimerSystem 담당 — 여기서는 표시만 한다.)
     ///
     /// 씬 배치는 Tools/Hype/Setup Hype Scene 메뉴가 자동으로 해준다.
@@ -21,6 +22,8 @@ namespace ContextStage
         [SerializeField, Min(0f)] float cardPresentationDelay = 0.085f;
         [SerializeField] private bool showTargetScore = true;
         [SerializeField] private HudNumberFeedback numberFeedback;
+        [SerializeField, Tooltip("목표 점수 미만일 때 현재 점수 색")]
+        private Color belowTargetColor = new Color32(255, 86, 86, 255);
         [Header("완벽주의 점수 카운트업")]
         [SerializeField, Min(0.1f)] private float perfectClearCountUpDuration = 1f;
         [SerializeField, Tooltip("{0} = 배율")] private string perfectClearMessageFormat = "×{0}";
@@ -53,17 +56,22 @@ namespace ContextStage
         bool _hasLabelBase;
         float _appliedLabelShift = -1f;
         float _valueBaseRight, _valueBaseScaleX = 1f;
+        // 현재 점수 칸의 배치 기준값. 목표 표시 중에는 여기서 _valueShift 만큼 왼쪽으로 옮긴다.
+        Vector2 _valueBasePosition;
+        Vector3 _valueBaseScale = Vector3.one;
+        bool _hasValueBase;
+        float _valueShift;
+        Text _targetText;
+        int _shownTarget = -1;
+        bool _belowTarget;
+        const string TargetSeparator = " / ";
         float _lastCardPresentationAt = float.NegativeInfinity;
         Coroutine _scoreRoutine;
         Text _drainText;
-        Text _receipt;
         Text _openingGoal;
-        ScoreRankUI _rank;
-        string _nextRank;
         int _displayScore;
         int _shownGoal = -1;
         bool _shownGoalEnglish;
-        float _receiptRemaining;
         Color _normalColor;
         float _drainAge = -1f;
         int _countFrom, _countTo;
@@ -90,7 +98,6 @@ namespace ContextStage
                 gameObject.AddComponent<ScoreLossPresentation>();
             GameLanguage.Changed += RefreshOpeningGoal;
             EventBus.Subscribe<ScoreChanged>(OnScoreChanged);
-            EventBus.Subscribe<CardScoreApplied>(OnCardScore);
             EventBus.Subscribe<PerformanceTimeChanged>(OnPerformanceTime);
             EventBus.Subscribe<StageRuntimeApplied>(OnStageApplied);
             EventBus.Subscribe<CardPresentationStarted>(OnCardPresentationStarted);
@@ -98,10 +105,16 @@ namespace ContextStage
             EventBus.Subscribe<GameStateChanged>(OnState);
             EventBus.Subscribe<PerfectClearScoreApplied>(OnPerfectClearScoreApplied);
             _active = this;
-            _rank = FindFirstObjectByType<ScoreRankUI>(FindObjectsInactive.Include);
             if (pulseFromRightEdge && numberFeedback != null)
                 numberFeedback.AnchorPulseToRight();
-            if (scoreText != null) _normalColor = scoreText.color;
+            if (scoreText != null && !_hasValueBase)
+            {
+                // 목표 표시로 옮기거나 빨갛게 칠하기 전의 배치·색을 한 번만 기억한다.
+                _normalColor = scoreText.color;
+                _valueBasePosition = scoreText.rectTransform.anchoredPosition;
+                _valueBaseScale = scoreText.rectTransform.localScale;
+                _hasValueBase = true;
+            }
             if (scoreLabel != null && !_hasLabelBase)
             {
                 _labelBasePosition = scoreLabel.anchoredPosition;
@@ -109,8 +122,8 @@ namespace ContextStage
                 {
                     // 반동 중 값이 아닌 배치 기준값을 기억해, 라벨 계산이 반동에 흔들리지 않게 한다.
                     var value = scoreText.rectTransform;
-                    _valueBaseScaleX = value.localScale.x;
-                    _valueBaseRight = value.anchoredPosition.x +
+                    _valueBaseScaleX = _valueBaseScale.x;
+                    _valueBaseRight = _valueBasePosition.x +
                         value.rect.width * _valueBaseScaleX * (1f - value.pivot.x);
                 }
                 _hasLabelBase = true;
@@ -126,12 +139,10 @@ namespace ContextStage
             if (_flights) _flights.Clear();
             GameLanguage.Changed -= RefreshOpeningGoal;
             EventBus.Unsubscribe<ScoreChanged>(OnScoreChanged);
-            EventBus.Unsubscribe<CardScoreApplied>(OnCardScore);
             EventBus.Unsubscribe<PerformanceTimeChanged>(OnPerformanceTime);
             EventBus.Unsubscribe<StageRuntimeApplied>(OnStageApplied);
             if (_openingGoal != null) _openingGoal.enabled = false;
             _shownGoal = -1;
-            ClearReceipt();
             EventBus.Unsubscribe<CardPresentationStarted>(OnCardPresentationStarted);
             EventBus.Unsubscribe<BossDrainApplied>(OnDrain);
             EventBus.Unsubscribe<GameStateChanged>(OnState);
@@ -145,50 +156,6 @@ namespace ContextStage
 
         void OnCardPresentationStarted(CardPresentationStarted _) =>
             _lastCardPresentationAt = Time.unscaledTime;
-
-        internal static string FormatCardReceipt(CardScoreApplied result)
-        {
-            var card = result.Card;
-            string Signed(int n) => n.ToString("+#,0;-#,0;0");
-            string boost = Mathf.Approximately(result.AugmentMultiplier, 1f) ? "" : $" ×{result.AugmentMultiplier:0.##}";
-            string label;
-            if (card.Role == CardRole.Utility && card.RawScore == 0)
-                return ""; // This play has no audience judgement. Do not keep the preceding receipt.
-            if (card.PlayedDuringFever && card.Role != CardRole.Utility)
-                label = $"FEVER {Signed(card.FeverBonusScore)}";
-            else
-                label = (card.IsSpecialHit ? GameLanguage.Pick("저격 ", "Hit ") : GameLanguage.Pick("관객 ", "Crowd ")) +
-                    $"{Signed(card.RawScore)} ×{card.ComboMultiplier:0.##}";
-            string combo = "";
-            if (!card.PlayedDuringFever)
-            {
-                if (card.ComboBroken) combo = GameLanguage.Pick("  콤보 끊김", "  Combo lost");
-                else if (card.ComboCount > 0)
-                    combo = card.RawScore > 0 || card.IsSpecialHit
-                        ? $"  {card.ComboCount} COMBO"
-                        : GameLanguage.Pick("  콤보 유지", "  Held");
-            }
-            int extra = card.UpgradeScoreDelta + result.Delta - card.GainedScore;
-            if (extra != 0)
-                return $"{Signed(result.Delta)}  " + GameLanguage.Pick("증강 ", "Aug. ") +
-                    $"{Signed(extra)}" + GameLanguage.Pick(" 포함", " incl.") + combo;
-            return $"{label}{boost} = {Signed(result.Delta)}{combo}";
-        }
-
-        void OnCardScore(CardScoreApplied result)
-        {
-            if (scoreText == null) return;
-            string line = FormatCardReceipt(result);
-            if (line.Length == 0) { ClearReceipt(); return; }
-            if (_receipt == null) _receipt = MakeHudLine("CardScoreBreakdown", 24);
-            PositionHudLine(_receipt, _openingGoal != null && _openingGoal.enabled ? HudLineHeight : 0f);
-            // 관객 머리 위 큰 반응('알아냄!' 등)과 따로 읽히도록 카드 득실을 조금 더 오래 둔다.
-            _receiptRemaining = 2.4f;
-            _receipt.text = line;
-            _receipt.color = result.Delta < 0 ? new Color32(255, 164, 139, 255) :
-                result.Delta > 0 ? new Color32(255, 224, 144, 255) : Color.white;
-            _receipt.enabled = true;
-        }
 
         Text MakeHudLine(string name, int fontSize)
         {
@@ -216,8 +183,10 @@ namespace ContextStage
             rect.anchorMin = rect.anchorMax = value.anchorMax;
             rect.pivot = new Vector2(1, 1);
             rect.sizeDelta = new Vector2(392f, HudLineHeight);
-            float top = value.anchoredPosition.y - value.pivot.y * value.rect.height - 2f - down;
-            float right = value.anchoredPosition.x + (1f - value.pivot.x) * value.rect.width;
+            // 반동·목표 표시로 옮겨진 위치가 아니라 배치 기준값에 맞춰 줄이 따라 움직이지 않게 한다.
+            Vector2 valuePosition = _hasValueBase ? _valueBasePosition : value.anchoredPosition;
+            float top = valuePosition.y - value.pivot.y * value.rect.height - 2f - down;
+            float right = valuePosition.x + (1f - value.pivot.x) * value.rect.width;
             // 점수 숫자 오른쪽 끝 아래는 페달 버튼이 덮는다. 줄 오른쪽 끝을 페달 앞에 두고 왼쪽으로 늘린다.
             if (scoreLabel != null && _hasLabelBase && scoreLabel.parent == value.parent &&
                 scoreLabel.anchorMax == value.anchorMax && scoreLabel.anchorMin == value.anchorMin)
@@ -230,18 +199,14 @@ namespace ContextStage
         void OnStageApplied(StageRuntimeApplied _)
         {
             if (_flights) _flights.Clear();
-            RefreshOpeningGoal();
+            // 스테이지마다 목표가 다르므로 "/ 목표"와 색·배치도 함께 다시 맞춘다.
+            Refresh(_displayScore);
         }
+        // 목표를 점수 옆에 보여 주지 않는 설정(showTargetScore 끔)에서만 아래 줄로 목표를 알린다.
         void RefreshOpeningGoal()
         {
             if (scoreText == null) return;
-            int target = PerformanceTimer.TargetScore;
-            string next = null;
-            int goal = !showTargetScore ? target : 0;
-            if (_displayScore >= target && target > 0 && _rank != null)
-                _rank.TryNextRank(_displayScore, target, out next, out goal);
-            if (_nextRank != next) { _nextRank = next; _shownGoal = -1; }
-            SetOpeningGoal(goal, GameLanguage.English);
+            SetOpeningGoal(!showTargetScore ? PerformanceTimer.TargetScore : 0, GameLanguage.English);
         }
 
         void SetOpeningGoal(int goal, bool english)
@@ -251,19 +216,10 @@ namespace ContextStage
             _shownGoalEnglish = english;
             if (goal > 0) {
                 if (_openingGoal == null) _openingGoal = MakeHudLine("OpeningShowGoal", 26);
-                _openingGoal.text = _nextRank == null
-                    ? (english ? $"GOAL {goal:N0}" : $"목표 {goal:N0}점")
-                    : (english ? $"{goal:N0} to {_nextRank}" : $"{_nextRank}까지 {goal:N0}점");
+                _openingGoal.text = english ? $"GOAL {goal:N0}" : $"목표 {goal:N0}점";
                 _openingGoal.color = new Color32(255, 231, 164, 255);
             }
             if (_openingGoal != null) _openingGoal.enabled = goal > 0;
-            if (_receipt != null) PositionHudLine(_receipt, goal > 0 ? HudLineHeight : 0f);
-        }
-
-        void ClearReceipt()
-        {
-            _receiptRemaining = 0f;
-            if (_receipt != null) _receipt.enabled = false;
         }
 
         void OnPerfectClearScoreApplied(PerfectClearScoreApplied e)
@@ -340,8 +296,6 @@ namespace ContextStage
 
         void Update()
         {
-            if (_receiptRemaining > 0f && (_receiptRemaining -= Time.deltaTime) <= 0f)
-                ClearReceipt();
             if (_countAge >= 0f)
             {
                 _countAge += Time.unscaledDeltaTime;
@@ -354,7 +308,7 @@ namespace ContextStage
             if (_drainAge >= .8f) { ClearDrain(); return; }
             float t = _drainAge / .8f;
             var red = new Color32(0xFF, 0x77, 0x65, 0xFF);
-            scoreText.color = Color.Lerp(red, _normalColor, Mathf.Clamp01(t * 2f));
+            scoreText.color = Color.Lerp(red, BaseColor, Mathf.Clamp01(t * 2f));
             _drainText.color = new Color(red.r / 255f, red.g / 255f, red.b / 255f, 1f - t * t);
             _drainText.rectTransform.anchoredPosition = new Vector2(0f, -8f - 24f * t);
         }
@@ -363,7 +317,6 @@ namespace ContextStage
         {
             if (e.Current != GameState.Ready && e.Current != GameState.GameOver) return;
             if (_flights) _flights.Clear();
-            ClearReceipt();
             if (_scoreRoutine != null) StopCoroutine(_scoreRoutine);
             _scoreRoutine = null;
             _lastCardPresentationAt = float.NegativeInfinity;
@@ -376,7 +329,7 @@ namespace ContextStage
         void ClearDrain()
         {
             _drainAge = -1f;
-            if (scoreText != null) scoreText.color = _normalColor;
+            if (scoreText != null) scoreText.color = BaseColor;
             if (_drainText != null) _drainText.gameObject.SetActive(false);
         }
 
@@ -393,10 +346,61 @@ namespace ContextStage
             _displayScore = score;
             RefreshOpeningGoal();
             int target = PerformanceTimer.TargetScore;
-            scoreText.text = showTargetScore && target > 0 && score < target
-                ? $"{prefix}{score} / {target}"
-                : prefix + score;
+            scoreText.text = prefix + score;
+            ApplyTargetLayout(showTargetScore && target > 0 && score < target, target);
             UpdateLabelOffset(score);
+        }
+
+        Color BaseColor => _belowTarget ? belowTargetColor : _normalColor;
+
+        /// <summary>
+        /// 목표 미만이면 반동하지 않는 "/ 목표"를 숫자 칸 오른쪽 끝에 두고,
+        /// 반동하는 현재 점수를 그 폭만큼 왼쪽으로 옮겨 빨갛게 칠한다. 목표 이상이면 원래 자리·색으로 돌린다.
+        /// </summary>
+        void ApplyTargetLayout(bool below, int target)
+        {
+            float shift = 0f;
+            if (below && _hasValueBase)
+            {
+                Text targetText = EnsureTargetText();
+                if (_shownTarget != target)
+                {
+                    _shownTarget = target;
+                    targetText.text = TargetSeparator + target;
+                }
+                shift = targetText.preferredWidth * _valueBaseScale.x;
+            }
+            if (_targetText != null) _targetText.enabled = below;
+
+            if (_belowTarget != below)
+            {
+                _belowTarget = below;
+                if (_drainAge < 0f) scoreText.color = BaseColor;
+            }
+
+            if (Mathf.Approximately(shift, _valueShift)) return;
+            _valueShift = shift;
+            Vector2 position = _valueBasePosition + Vector2.left * shift;
+            if (numberFeedback != null) numberFeedback.SetBasePosition(position);
+            else scoreText.rectTransform.anchoredPosition = position;
+        }
+
+        // 현재 점수 Text 를 복제해 글꼴·크기·외곽선을 맞춘다. 반동 대상이 아니므로 제자리에 있다.
+        Text EnsureTargetText()
+        {
+            if (_targetText != null) return _targetText;
+            var source = scoreText.rectTransform;
+            _targetText = Instantiate(scoreText, source.parent);
+            _targetText.name = "ScoreTarget";
+            var rect = _targetText.rectTransform;
+            for (int i = rect.childCount - 1; i >= 0; i--) Destroy(rect.GetChild(i).gameObject);
+            rect.SetSiblingIndex(source.GetSiblingIndex() + 1);
+            rect.anchoredPosition = _valueBasePosition;
+            rect.localScale = _valueBaseScale;
+            rect.localRotation = Quaternion.identity;
+            _targetText.color = _normalColor;
+            _targetText.raycastTarget = false;
+            return _targetText;
         }
 
         /// <summary>
@@ -426,9 +430,13 @@ namespace ContextStage
                 !Mathf.Approximately(scoreLabel.anchorMin.x, value.anchorMin.x) ||
                 !Mathf.Approximately(scoreLabel.anchorMax.x, value.anchorMax.x)) return 0f;
 
-            // 숫자는 오른쪽 정렬이고 반동 중에도 칸 오른쪽 끝이 고정된다. Best Fit 은 칸 폭을 넘지 않는다.
-            float glyphWidth = Mathf.Min(scoreText.preferredWidth, value.rect.width) * _valueBaseScaleX;
-            float pulsedLeft = _valueBaseRight - glyphWidth * numberFeedback.PeakScale - numberFeedback.LossShakeWidth;
+            // 숫자는 오른쪽 정렬이고 반동 중에도 칸 오른쪽 끝이 고정된다. Best Fit 이면 칸 폭을 넘지 않고,
+            // 끄면 글자가 왼쪽으로 넘친다. 목표 표시 중에는 오른쪽 끝이 목표 폭만큼 왼쪽에 있다.
+            float glyphWidth = scoreText.resizeTextForBestFit
+                ? Mathf.Min(scoreText.preferredWidth, value.rect.width) : scoreText.preferredWidth;
+            glyphWidth *= _valueBaseScaleX;
+            float pulsedLeft = _valueBaseRight - _valueShift -
+                glyphWidth * numberFeedback.PeakScale - numberFeedback.LossShakeWidth;
             float labelRight = _labelBasePosition.x +
                 scoreLabel.rect.width * scoreLabel.localScale.x * (1f - scoreLabel.pivot.x);
             return Mathf.Max(0f, labelRight + labelPulseGap - pulsedLeft);

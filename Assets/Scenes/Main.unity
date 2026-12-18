@@ -1699,8 +1699,9 @@ MonoBehaviour:
   scoreText: {fileID: 421758431}
   prefix: 
   cardPresentationDelay: 0.085
-  showTargetScore: 0
+  showTargetScore: 1
   numberFeedback: {fileID: 177170777}
+  belowTargetColor: {r: 1, g: 0.3372549, b: 0.3372549, a: 1}
   perfectClearCountUpDuration: 1
   perfectClearMessageFormat: "\xD7{0}"
   perfectClearMessageColor: {r: 0.9764706, g: 0.7607843, b: 0.16862746, a: 1}
@@ -3442,11 +3443,11 @@ RectTransform:
   - {fileID: 56732748}
   m_Father: {fileID: 2095474761}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 1}
-  m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -280, y: -150}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 198, y: -18}
   m_SizeDelta: {x: 250, y: 130}
-  m_Pivot: {x: 1, y: 1}
+  m_Pivot: {x: 0, y: 1}
 --- !u!114 &317807459
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5254,13 +5255,13 @@ MonoBehaviour:
     m_Font: {fileID: 12800000, guid: 9907906d092ce9948ba06b3f3ac3808b, type: 3}
     m_FontSize: 52
     m_FontStyle: 0
-    m_BestFit: 1
+    m_BestFit: 0
     m_MinSize: 18
     m_MaxSize: 52
     m_Alignment: 5
     m_AlignByGeometry: 0
     m_RichText: 1
-    m_HorizontalOverflow: 0
+    m_HorizontalOverflow: 1
     m_VerticalOverflow: 0
     m_LineSpacing: 1
   m_Text: 0
@@ -31181,9 +31182,9 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 107, y: -16}
+  m_AnchoredPosition: {x: 22, y: -16}
   m_SizeDelta: {x: 107, y: 56}
-  m_Pivot: {x: 1, y: 0.5}
+  m_Pivot: {x: 0, y: 0.5}
 --- !u!114 &1386152752
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -31208,13 +31209,13 @@ MonoBehaviour:
     m_Font: {fileID: 12800000, guid: 9907906d092ce9948ba06b3f3ac3808b, type: 3}
     m_FontSize: 48
     m_FontStyle: 0
-    m_BestFit: 1
+    m_BestFit: 0
     m_MinSize: 24
     m_MaxSize: 48
-    m_Alignment: 5
+    m_Alignment: 3
     m_AlignByGeometry: 0
     m_RichText: 1
-    m_HorizontalOverflow: 0
+    m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: 0
@@ -33581,7 +33582,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 85, y: -16}
+  m_AnchoredPosition: {x: 58, y: -16}
   m_SizeDelta: {x: 165, y: 56}
   m_Pivot: {x: 0, y: 0.5}
 --- !u!114 &1514083079
@@ -33604,6 +33605,7 @@ MonoBehaviour:
   feverProgressText: {fileID: 1143272017}
   feverValueText: {fileID: 196548575}
   numberFeedback: {fileID: 317807459}
+  comboLabelGap: 12
   resultMessageDuration: 0.9
   normalColor: {r: 0.98, g: 0.94, b: 0.16, a: 1}
   successColor: {r: 0.5686275, g: 0.85882354, b: 0.4117647, a: 1}
@@ -33644,7 +33646,7 @@ MonoBehaviour:
     m_BestFit: 0
     m_MinSize: 18
     m_MaxSize: 48
-    m_Alignment: 5
+    m_Alignment: 3
     m_AlignByGeometry: 0
     m_RichText: 1
     m_HorizontalOverflow: 0
@@ -37064,9 +37066,9 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 85, y: 12}
+  m_AnchoredPosition: {x: 22, y: 12}
   m_SizeDelta: {x: 110, y: 38}
-  m_Pivot: {x: 0.5, y: 0.5}
+  m_Pivot: {x: 0, y: 0.5}
 --- !u!114 &1877605230
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -37094,7 +37096,7 @@ MonoBehaviour:
     m_BestFit: 0
     m_MinSize: 10
     m_MaxSize: 40
-    m_Alignment: 4
+    m_Alignment: 3
     m_AlignByGeometry: 0
     m_RichText: 1
     m_HorizontalOverflow: 0
