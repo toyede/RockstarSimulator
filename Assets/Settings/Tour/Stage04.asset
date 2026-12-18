@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Arena Headliner
   nodeType: 0
   isBoss: 0
-  targetScore: 11000
+  targetScore: 20000
   duration: 120
   preDialogueId: intro_stage_04
   rewardTableId: reward_advanced

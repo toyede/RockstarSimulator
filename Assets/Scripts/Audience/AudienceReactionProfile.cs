@@ -148,6 +148,7 @@ namespace ContextStage
             Value = preferenceScore + stageScore;
             ColumnDistance = NoColumnDistance;
             MoodMatched = false;
+            EngagementPenalty = 0f;
         }
 
         public AudienceReactionResult(AudienceId audienceId, int fixedValue)
@@ -170,6 +171,18 @@ namespace ContextStage
             Value = value;
             ColumnDistance = columnDistance;
             MoodMatched = moodMatched;
+            EngagementPenalty = 0f;
+        }
+
+        AudienceReactionResult(
+            AudienceId audienceId,
+            int value,
+            int columnDistance,
+            bool moodMatched,
+            float engagementPenalty)
+            : this(audienceId, value, columnDistance, moodMatched)
+        {
+            EngagementPenalty = Mathf.Max(0f, engagementPenalty);
         }
 
         public const int NoColumnDistance = -1;
@@ -185,9 +198,19 @@ namespace ContextStage
         public bool HasGridContext => ColumnDistance >= 0;
         public AudienceReactionTier Tier => AudienceReactionTiers.From(ColumnDistance, MoodMatched);
 
+        /// <summary>점수(Value)와 별개로 몰입도에서만 더 깎는 양 (0 이상). 점수 하한에 걸린 관객에게 쓴다.</summary>
+        public float EngagementPenalty { get; }
+        /// <summary>표정 예고용 값. 점수는 0이어도 몰입도가 깎이면 싫어하는 반응(음수)으로 본다.</summary>
+        public int DisplayValue =>
+            Value == 0 && EngagementPenalty > 0f ? -Mathf.CeilToInt(EngagementPenalty) : Value;
+
         /// <summary>같은 판정 문맥(거리·기분)을 유지한 채 최종 값만 바꾼다.</summary>
         public AudienceReactionResult WithValue(int value) =>
-            new AudienceReactionResult(AudienceId, value, ColumnDistance, MoodMatched);
+            new AudienceReactionResult(AudienceId, value, ColumnDistance, MoodMatched, EngagementPenalty);
+
+        /// <summary>같은 판정 결과에 몰입도 전용 감소량만 얹는다.</summary>
+        public AudienceReactionResult WithEngagementPenalty(float engagementPenalty) =>
+            new AudienceReactionResult(AudienceId, Value, ColumnDistance, MoodMatched, engagementPenalty);
     }
 
     /// <summary>

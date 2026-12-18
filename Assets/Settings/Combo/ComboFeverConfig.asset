@@ -31,5 +31,5 @@ MonoBehaviour:
   feverScorePerAudience: 10
   feverEngagementGainPerAudience: 2
   fullValueFeverCards: 5
-  feverFalloffPerCard: 0.1
+  feverFalloffPerCard: 0
   minimumFeverRate: 0.5

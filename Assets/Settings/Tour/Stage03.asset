@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Rock Festival
   nodeType: 0
   isBoss: 0
-  targetScore: 8000
+  targetScore: 16000
   duration: 120
   preDialogueId: intro_stage_03
   rewardTableId: reward_advanced

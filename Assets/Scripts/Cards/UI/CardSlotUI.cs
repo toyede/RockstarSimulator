@@ -124,14 +124,17 @@ namespace ContextStage
             EventBus.Subscribe<ComboChanged>(OnComboChanged);
             EventBus.Subscribe<FeverStateChanged>(OnFeverStateChanged);
             EventBus.Subscribe<StageRuntimeApplied>(OnStageApplied);
+            EventBus.Subscribe<CardMissLockChanged>(OnMissLockChanged);
         }
         void OnStageApplied(StageRuntimeApplied _) => RefreshSniperMarks(_boundCard);
         void OnComboChanged(ComboChanged _) => RefreshSeal();
         void OnFeverStateChanged(FeverStateChanged _) => RefreshSeal();
+        void OnMissLockChanged(CardMissLockChanged _) => RefreshSeal();
+        static bool MissLocked => CardSystem.HasInstance && CardSystem.Instance.IsMissLocked;
         void RefreshSeal()
         {
-            // KILL SWITCH 봉인과 앙코르 조건 미달을 같은 X 표시로 보여준다.
-            bool sealedCard = _boundCard != null && CardUseRestriction.IsBlocked(_boundCard);
+            // KILL SWITCH 봉인, 앙코르 조건 미달, 미스 직후 잠금을 같은 X 표시로 보여준다.
+            bool sealedCard = _boundCard != null && (CardUseRestriction.IsBlocked(_boundCard) || MissLocked);
             if (_sealVisual == null && sealedCard && artwork != null)
                 _sealVisual = artwork.gameObject.AddComponent<CardSealVisual>();
             if (_sealVisual != null) _sealVisual.SetSealed(sealedCard, artwork, KillSwitchPattern.IsCardSealed(_boundCard));
@@ -392,7 +395,8 @@ namespace ContextStage
                 CardDragHandler.Current == null && CardDragHandler.TapArmed == null &&
                 GameManager.HasInstance && GameManager.Instance.IsPlaying)
             {
-                if ((focus || Time.unscaledTime < _blockedUntil) && CardUseRestriction.IsBlocked(_boundCard))
+                if (focus && MissLocked) cue = GameLanguage.Pick("콤보 끊김! 잠시 대기", "Combo broken! Hold on");
+                else if ((focus || Time.unscaledTime < _blockedUntil) && CardUseRestriction.IsBlocked(_boundCard))
                     cue = KillSwitchPattern.IsCardSealed(_boundCard) ? GameLanguage.Pick("봉인 중", "SEALED")
                         : FeverSystem.HasInstance && FeverSystem.Instance.IsActive ? GameLanguage.Pick("피버 종료 후", "After FEVER")
                         : GameLanguage.Pick("필요 콤보 ", "Combo needed: ") + _boundCard.EncoreComboCost;
@@ -482,6 +486,7 @@ namespace ContextStage
             EventBus.Unsubscribe<ComboChanged>(OnComboChanged);
             EventBus.Unsubscribe<FeverStateChanged>(OnFeverStateChanged);
             EventBus.Unsubscribe<StageRuntimeApplied>(OnStageApplied);
+            EventBus.Unsubscribe<CardMissLockChanged>(OnMissLockChanged);
             if (_sealVisual != null) _sealVisual.SetSealed(false, artwork);
             _handIndex = -1;
             _feverVisual = false;
