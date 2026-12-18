@@ -100,6 +100,7 @@ namespace ContextStage
             _timerUI = FindFirstObjectByType<PerformanceTimerUI>();
             EventBus.Subscribe<GameStateChanged>(OnVisualStateChanged);
             EventBus.Subscribe<HandChanged>(OnHandChanged);
+            GameLanguage.Changed += RefreshLanguage;
             TutorialFlow.StepChanged += RefreshBasicHint;
             RefreshBasicHint();
             // CardSelected 는 HandChanged 보다 먼저 발행된다. 그 사이에 사용된 카드 뷰를
@@ -127,6 +128,7 @@ namespace ContextStage
             _pendingHandVisual = CardAugmentVisual.None;
             if (_augmentVfx != null) _augmentVfx.Clear();
             EventBus.Unsubscribe<HandChanged>(OnHandChanged);
+            GameLanguage.Changed -= RefreshLanguage;
             TutorialFlow.StepChanged -= RefreshBasicHint;
             EventBus.Unsubscribe<CardSelected>(OnCardSelected);
             EventBus.Unsubscribe<HandCardDiscarded>(OnHandCardDiscarded);
@@ -142,6 +144,16 @@ namespace ContextStage
         {
             _missionVisible = visible;
             RefreshBasicHint();
+        }
+
+        void RefreshLanguage()
+        {
+            foreach (var view in _activeViews)
+                if (view != null) view.RefreshLanguage();
+            if (hintText != null && CardSystem.HasInstance)
+                hintText.text = CardSystem.Instance.HandCount > 0
+                    ? GameLanguage.Pick("클릭 또는 위로 드래그해 사용", "Click a card or drag it up")
+                    : GameLanguage.Pick("카드를 준비하는 중", "Preparing cards...");
         }
 
         void RefreshBasicHint()
@@ -453,7 +465,7 @@ namespace ContextStage
 
             if (!CardSystem.HasInstance)
             {
-                if (hintText != null) hintText.text = "카드 시스템을 찾을 수 없음";
+                if (hintText != null) hintText.text = GameLanguage.Pick("카드 시스템을 찾을 수 없음", "Card system not found");
                 return;
             }
 

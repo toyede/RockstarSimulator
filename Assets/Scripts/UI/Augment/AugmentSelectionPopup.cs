@@ -147,6 +147,8 @@ namespace ContextStage
 
         static void LocalizeOwnedListButton(Button button)
         {
+            if(!button)return;
+            RoadKit.Key(button,"A01");
             Text label = button != null ? button.GetComponentInChildren<Text>(true) : null;
             if (label != null && (label.text == "보유 증강 확인하기" || label.text == "Owned Augments"))
                 label.text = GameLanguage.Pick("보유 증강 확인하기", "Owned Augments");
@@ -431,6 +433,8 @@ namespace ContextStage
             {
                 bool visible = i < modelCount && models[i] != null;
                 if (ownedRows[i] != null) ownedRows[i].SetActive(visible);
+                if(visible && ownedRows[i] && !ownedRows[i].transform.Find("A03"))
+                    RoadKit.Behind(ownedRows[i].transform,"A03",10,0,2);
                 if (!visible) continue;
                 visibleCount++;
 
@@ -481,6 +485,12 @@ namespace ContextStage
         {
             if (_busy || ownedModal == null) return;
             LocalizeOwnedListButton(ownedListButton);
+            var panel=ownedModal.transform.Find("ModalBackground");
+            if(panel)RoadKit.Skin(panel,"A02",3);
+            var veil=ownedModal.transform.Find("BackdropVeil");
+            if(veil && veil.TryGetComponent<Image>(out var tint))tint.color=Color.clear;
+            var blur=ownedModal.transform.Find("BlurredBackdrop");
+            if(blur && blur.TryGetComponent<RawImage>(out var layer))layer.color=Color.clear;
             if (ownedModalBlocker != null)
             {
                 ownedModalBlocker.SetActive(true);

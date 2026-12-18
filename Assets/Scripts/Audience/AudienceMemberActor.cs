@@ -385,9 +385,14 @@ namespace ContextStage
                 return;
             }
 
-            warningBackgroundRenderer.sprite = SolidSprite;
-            warningFillRenderer.sprite = SolidSprite;
-            warningBackgroundRenderer.color = warningBackgroundColor;
+            warningBackgroundRenderer.sprite=RoadKit.Art("X02");
+            warningFillRenderer.sprite=RoadKit.Art("X02f");
+            // The warning root already defines the world aspect. Normalize sprite bounds
+            // once, and reveal the inner ink from its left endpoint in UpdateWarning.
+            warningBackgroundRenderer.drawMode = warningFillRenderer.drawMode = SpriteDrawMode.Simple;
+            var frame = warningBackgroundRenderer.sprite.bounds.size;
+            warningBackgroundRenderer.transform.localScale = new Vector3(1f / frame.x, 1f / frame.y, 1f);
+            warningBackgroundRenderer.color=Color.white;
             warningFillRenderer.color = warningFillColor;
             if (_warningMaterial == null)
                 _warningMaterial = Resources.Load<Material>("Effects/AudienceWarningUnlit");
@@ -1003,12 +1008,13 @@ namespace ContextStage
             if (!visible) return;
 
             float ratio = Mathf.Clamp01(_snapshot.Engagement / _warningUpperBound);
-            Vector3 scale = warningFill.localScale;
-            scale.x = ratio;
-            warningFill.localScale = scale;
+            var ink = warningFillRenderer.sprite.bounds.size;
+            const float gutter = 2f / 48f;
+            float width = (1f - 2f * gutter) * ratio;
+            warningFill.localScale = new Vector3(width / ink.x, .5f / ink.y, 1f);
 
             Vector3 position = warningFill.localPosition;
-            position.x = -0.5f * (1f - ratio);
+            position.x = -.5f + gutter + width * .5f;
             warningFill.localPosition = position;
         }
 

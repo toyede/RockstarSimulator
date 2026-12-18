@@ -30,8 +30,9 @@ namespace ContextStage
             {
                 _replayTutorial = PerformanceFieldGuide.MakeMenuButton(transform,
                     GameLanguage.Pick("튜토리얼 다시 보기", "Replay tutorial"), OnClickReplayTutorial,
-                    new Vector2(32, 96), 300f);
+                    new Vector2(32, 108), 300f);
                 _replayTutorial.name = "ReplayTutorial";
+                RoadKit.Menu(_replayTutorial,"rewind");
             }
             SetMenuCovered(false);
             RaiseOverlay(this);
@@ -46,6 +47,9 @@ namespace ContextStage
             {
                 Transform content = transform.Find("Buttons") ?? transform.Find("Content");
                 if (content == null) return;
+                var back=RoadKit.Add(content,"O13",432,658,0,0,4);
+                back.gameObject.AddComponent<LayoutElement>().ignoreLayout=true;
+                back.transform.SetAsFirstSibling();
                 _menuGroup = content.GetComponent<CanvasGroup>();
                 if (_menuGroup == null) _menuGroup = content.gameObject.AddComponent<CanvasGroup>();
             }

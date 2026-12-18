@@ -13,43 +13,282 @@ MonoBehaviour:
   m_Name: ResultNewspaperCatalog
   m_EditorClassIdentifier: Assembly-CSharp::ContextStage.ResultNewspaperCatalog
   stageHeadlines:
-  - stageId: stage_01
-    s: "\uD1F4\uADFC\uAE38 \uB300\uC815\uCCB4\u2026 \uBC94\uC778\uC740 \uB108\uAD6C\uB9AC
-      \uBC34\uB4DC"
-    a: "\uC9D1\uC5D0 \uAC00\uB358 \uBC1C\uAC78\uC74C, \uC559\uCF54\uB974 \uC55E\uC5D0\uC11C
-      \uBA48\uCDC4\uB2E4"
-    b: "\uD1F4\uADFC\uAE38\uC5D0 \uBC1C\uACAC\uD55C \uC791\uC740 \uB77C\uC774\uBE0C"
-    c: "\uC655\uAD00 \uC4F4 \uB108\uAD6C\uB9AC, \uACE8\uBAA9 \uB370\uBDD4 \uC131\uACF5"
-    d: "\uC791\uC740 \uAD00\uAC1D\uC11D \uC9C0\uD0A4\uBA70 \uCCAB \uACF5\uC5F0 \uB9C8\uCCD0"
-    fail: "\uAE30\uD0C0\uB294 \uCF30\uB294\uB370\u2026 \uBC1C\uAC78\uC74C\uC740 \uBABB
-      \uC7A1\uC558\uB2E4"
-  - stageId: stage_02
-    s: "\uC9C0\uD558\uC2E4\uC5D0\uC11C \uC9C0\uC9C4? \uC544\uB2C8, \uBAA8\uC26C\uD54F\uC774\uC5C8\uB2E4"
-    a: "\uCC9C\uC7A5 \uB0AE\uC740 \uACF5\uC5F0\uC7A5, \uD658\uD638\uB294 \uB192\uC558\uB2E4"
-    b: "\uB0A1\uC740 \uC570\uD504 \uB108\uBA38\uB85C \uD130\uC9C4 \uD568\uC131"
-    c: "\uC9C0\uD558 \uB77C\uC774\uBE0C\uD640 \uCCAB \uBB34\uB300, \uC77C\uB2E8 \uD569\uACA9"
-    d: "\uC570\uD504\uB294 \uBC84\uD17C\uB2E4\u2026 \uBC34\uB4DC\uB3C4 \uBC84\uD17C\uB2E4"
-    fail: "\uC570\uD504\uBCF4\uB2E4 \uBA3C\uC800 \uC2DD\uC5B4\uBC84\uB9B0 \uAC1D\uC11D"
-  - stageId: stage_03
-    s: "\uD398\uC2A4\uD2F0\uBC8C \uC9C0\uB3C4\uC5D0 \uC0C8 \uBA85\uC18C\uAC00 \uC0DD\uACBC\uB2E4"
-    a: "\uC791\uC740 \uBB34\uB300\uC5D0\uC11C \uC2DC\uC791\uB41C \uAC70\uB300\uD55C
-      \uB5BC\uCC3D"
-    b: "\uD5E4\uB4DC\uB77C\uC774\uB108 \uC606\uC5D0\uC11C\uB3C4 \uC874\uC7AC\uAC10
-      \uC99D\uBA85"
-    c: "\uB0AF\uC120 \uD32C \uC55E\uC5D0\uC11C \uC774\uB984 \uC54C\uB9B0 \uB108\uAD6C\uB9AC"
-    d: "\uD398\uC2A4\uD2F0\uBC8C \uBB34\uB300, \uC544\uC2AC\uC544\uC2AC\uD558\uAC8C
-      \uC644\uC8FC"
-    fail: "\uB113\uC740 \uBB34\uB300, \uBD99\uC7A1\uC9C0 \uBABB\uD55C \uBC1C\uAE38"
-  - stageId: stage_04
-    s: "\uC0DD\uBC29\uC1A1 \uCC22\uC5C8\uB2E4\u2026 \uC7AC\uBC29\uC1A1 \uC694\uCCAD
-      \uC1C4\uB3C4"
-    a: "\uCE74\uBA54\uB77C \uC55E\uC5D0\uC11C\uB3C4 \uD754\uB4E4\uB9AC\uC9C0 \uC54A\uC740
-      \uD569\uC8FC"
-    b: "ON AIR! \uC548\uBC29\uAE4C\uC9C0 \uC804\uD55C \uB77C\uC774\uBE0C"
-    c: "\uC0DD\uBC29\uC1A1 \uB370\uBDD4, \uAE34\uC7A5 \uC18D\uC5D0 \uBB34\uC0AC \uC644\uB8CC"
-    d: "\uBC29\uC1A1 \uC0AC\uACE0 \uC5C6\uC774 \uCCAB \uCD9C\uC5F0 \uB9C8\uCCD0"
-    fail: "\uBE68\uAC04 \uBD88\uC740 \uCF1C\uC84C\uC9C0\uB9CC \uD638\uC751\uC740
-      \uAEBC\uC84C\uB2E4"
+  - s: "\uD1F4\uADFC\uAE38 \uBC1C\uBAA9 \uBD99\uC7A1\uC740 \uCCAD\uB144 \uBC34\uB4DC,
+      \uB9C9\uCC28 \uB193\uCE5C \uC2DC\uBBFC \uC18D\uCD9C"
+    a: "\uB77C\uCFE4\uB864 \uC559\uCF54\uB974\uC5D0 \uC0C1\uC778\uB4E4 \uC154\uD130
+      \uB2E4\uC2DC \uC62C\uB824"
+    b: "\uC6B0\uB9AC \uB3D9\uB124 \uC0C8 \uC57D\uC18D \uC7A5\uC18C\uB294 \uAC00\uB85C\uB4F1
+      \uC544\uB798"
+    c: "\uB77C\uCFE4\uB864 \uCCAB \uACF5\uC5F0\uC5D0 \uC606\uC9D1\uB3C4 \uAE30\uC6C3"
+    d: "\uACE8\uBAA9 \uCCAB \uACF5\uC5F0 \uB9C8\uCCD0\u2026 \uC8FC\uBBFC\uB4E4 \"\uB2E4\uC74C\uC5D4
+      \uC800\uB141 \uBA39\uACE0 \uC640\""
+    fail: "\uD1F4\uADFC\uAE38 \uC2DC\uBBFC\uB4E4, \uADC0\uAC00 \uC11C\uB458\uB7EC"
+    stageId: stage_01
+    english:
+      s: Young Band Stops Commuters. Many Miss the Last Bus
+      a: One More Song, One More Hour for Local Shops
+      b: Meet Me by the Lamppost, Where the Band Plays
+      c: The Neighbours Peek Out for Raccoon Roll
+      d: Alley Debut Earns a Little Neighbourly Advice
+      fail: Commuters Opt for an Early Night
+    captions:
+      s: "\uB9C9\uCC28 \uAE30\uC0AC\uB3C4 \uCC3D\uBB38\uC744 \uC5F4\uACE0 \uD55C
+        \uACE1 \uB4E3\uACE0 \uAC14\uB2E4."
+      a: "\uBD84\uC2DD\uC9D1 \uC0AC\uC7A5\uB2D8\uC774 \uBB38 \uB2EB\uB2E4 \uB9D0\uACE0
+        \uB5A1\uBCF6\uC774\uB97C \uB354 \uBCF6\uC558\uB2E4."
+      b: "\"\uAC70\uAE30 \uC788\uC796\uC544, \uC5B4\uC81C \uAE30\uD0C0 \uCE58\uB358
+        \uC560\uB4E4 \uC788\uB358 \uB370.\""
+      c: "\uBCA0\uB780\uB2E4\uC5D0\uC11C \uBC15\uC218 \uCE5C \uBD84, \uB0B4\uC77C\uC740
+        \uB0B4\uB824\uC624\uC2E0\uB2F5\uB2C8\uB2E4."
+      d: "\uAE30\uD0C0 \uCF00\uC774\uC2A4\uC5D0 \uB3D9\uC804 \uB300\uC2E0 \uADE4
+        \uB450 \uC54C\uC774 \uB0A8\uC558\uB2E4."
+      fail: "\uC624\uB298 \uAC00\uC7A5 \uC624\uB798 \uBA38\uBB38 \uAC74 \uBC30\uB2EC
+        \uC624\uD1A0\uBC14\uC774\uC600\uB2E4."
+    captionsEnglish:
+      s: Even the driver rolled down his window for a song.
+      a: The snack bar fired up the stove again for the encore.
+      b: '"You know the spot. Where those kids played guitar."'
+      c: That clapping from the balcony? Next time she'll come down.
+      d: Two tangerines in the guitar case. No small change.
+      fail: The delivery scooter stuck around the longest.
+    leads:
+      feature: "\uC9C0\uB098\uAC00\uB358 {0}\uBA85, \uAC00\uB358 \uAE38 \uBA48\uCD94\uACE0
+        \uACF5\uC5F0 \uD569\uB958"
+      combo: "\uACE8\uBAA9\uC5D0\uC11C \uB04A\uAE40 \uC5C6\uC774 {0}\uCF64\uBCF4\u2026
+        \uC774\uC6C3\uC9D1\uB3C4 \uBC1C \uAD6C\uB974\uBA70 \uBC15\uC790 \uB9DE\uCDB0"
+      fever: "\uD53C\uBC84 {0}\uD68C\uC5D0 \uCC3D\uBB38 \uB108\uBA38\uB85C \uACE0\uAC1C
+        \uB0B4\uBBFC \uC8FC\uBBFC\uB4E4"
+      fullHouse: "\uAC00\uB85C\uB4F1 \uC55E {0}\uBA85\uC73C\uB85C \uB9CC\uC11D\u2026
+        \uB9C8\uC9C0\uB9C9 \uACE1\uAE4C\uC9C0 \uC790\uB9AC \uC9C0\uCF1C"
+      percent: "\uB77C\uCFE4\uB864\uC758 \uCCAB \uACE8\uBAA9 \uACF5\uC5F0, \uBAA9\uD45C
+        \uC810\uC218\uC758 {0}% \uAE30\uB85D"
+    leadsEnglish:
+      feature: 'Late arrivals from the pavement: {0}'
+      combo: A {0}-combo streak had the neighbours tapping along
+      fever: Fever hit {0} times. Even the upstairs windows opened.
+      fullHouse: 'Not a spot left by the lamp: {0} in the crowd at closing time'
+      percent: 'Raccoon Roll''s first alley gig: {0}% of the score goal'
+  - s: "\uB77C\uCFE4\uB864 \uACF5\uC5F0\uC5D0 \uC9C0\uBC18 \uD754\uB4E4\uB824\u2026
+      \uC9C4\uC559\uC740 \uC9C0\uD558 \uB77C\uC774\uBE0C\uD640"
+    a: "\uB77C\uCFE4\uB864, \uBB34\uB300 \uB05D\uB098\uAE30\uB3C4 \uC804\uC5D0 \uC7AC\uACF5\uC5F0
+      \uBB38\uC758"
+    b: "\uC9C0\uD558 \uB77C\uC774\uBE0C\uD640, \uC785\uC18C\uBB38 \uD0C0\uACE0 \uB2E8\uACE8
+      \uB298\uC5B4"
+    c: "\uB77C\uCFE4\uB864 \uC0C8 \uBA64\uBC84 \uD569\uB958\u2026 \uC800\uC74C\uC5D0
+      \uC3E0\uB9B0 \uAD00\uC2EC"
+    d: "\uC2E0\uC778 \uBC34\uB4DC \uCCAB \uC2E4\uB0B4 \uACF5\uC5F0, \uB300\uAD00
+      \uC2DC\uAC04 \uB0B4 \uB9C8\uCCD0"
+    fail: "\uC9C0\uD558 \uACF5\uC5F0\uC7A5 \uC5F4\uAE30 \uC2DD\uC5B4\u2026 \uB0C9\uBC29
+      \uC911\uB2E8"
+    stageId: stage_02
+    english:
+      s: Tremors Traced to Basement Gig
+      a: Raccoon Roll Fields Offers Before the Set Ends
+      b: Basement Club Builds a Local Following
+      c: Raccoon Roll's New Bassist Draws Notice
+      d: Local Band Finishes Indoor Debut on Schedule
+      fail: Basement Cools Off, Club Cuts the AC
+    captions:
+      s: "\uD604\uC7A5 \uC870\uC0AC \uACB0\uACFC, \uBAA8\uC26C\uD54F\uACFC \uC9C4\uC559\uC9C0\uAC00
+        \uC77C\uCE58\uD588\uB2E4."
+      a: "\uACF5\uC5F0\uC7A5 \uCE21\uC740 \uBCA0\uC774\uC2A4 \uC218\uB9AC \uACAC\uC801\uBD80\uD130
+        \uC694\uCCAD\uD588\uB2E4."
+      b: "\uC785\uAD6C\uC5D4 \uB2E4\uC74C \uACF5\uC5F0 \uB0A0\uC9DC\uB97C \uBB3B\uB294
+        \uCABD\uC9C0\uAC00 \uBD99\uC5C8\uB2E4."
+      c: "\uC5F0\uC8FC\uBCF4\uB2E4 \uC545\uAE30\uB97C \uB0B4\uB824\uB193\uB294 \uBC29\uC2DD\uC774
+        \uB354 \uD654\uC81C\uC600\uB2E4."
+      d: "\uACF5\uC5F0 \uAD00\uACC4\uC790 \"\uC77C\uB2E8 \uCC9C\uC7A5\uC740 \uBB34\uC0AC\uD558\uB2E4\""
+      fail: "\uAC00\uC7A5 \uD070 \uBC15\uC218\uB294 \uC7A5\uBE44\uAC00 \uACC4\uB2E8\uC744
+        \uBB34\uC0AC\uD788 \uD1B5\uACFC\uD560 \uB54C \uB098\uC654\uB2E4."
+    captionsEnglish:
+      s: Inspectors traced the epicentre to the mosh pit.
+      a: The venue asked for a bass repair estimate first.
+      b: A note on the door asks when the band will be back.
+      c: Setting the bass down made more news than playing it.
+      d: 'Venue management: "The ceiling is still there."'
+      fail: The gear got a hand when it finally cleared the stairs.
+    leads:
+      feature: "\uD604\uC7A5 \uC2E0\uCCAD {0}\uAC74 \uC18C\uD654\u2026 \uB77C\uCFE4\uB864,
+        \uAC1D\uC11D\uACFC \uC989\uC11D\uC5D0\uC11C \uACE1 \uB9DE\uCDB0"
+      combo: "\uCD5C\uACE0 {0}\uCF64\uBCF4\u2026 \uD569\uC8FC \uC774\uC5B4\uC9C0\uC790
+        \uBB34\uB300 \uC55E\uAE4C\uC9C0 \uAD00\uAC1D \uBAB0\uB824"
+      fever: "\uD53C\uBC84 {0}\uD68C \uAE30\uB85D\u2026 \uC9C0\uD558 \uC5F4\uAE30,
+        \uC9C0\uC0C1\uAE4C\uC9C0 \uC804\uD574\uC838"
+      fullHouse: "\uB9C8\uC9C0\uB9C9\uAE4C\uC9C0 \uC815\uC6D0 {0}\uBA85 \uCC44\uC6B4
+        \uC9C0\uD558 \uB77C\uC774\uBE0C\uD640"
+      percent: "\uB77C\uCFE4\uB864 \uB77C\uC774\uBE0C\uD640 \uACF5\uC5F0, \uBAA9\uD45C
+        \uB300\uBE44 {0}%\uB85C \uC9D1\uACC4"
+    leadsEnglish:
+      feature: Raccoon Roll took {0} requests straight from the floor
+      combo: A run of {0} combos brought the crowd to the front
+      fever: Fever hit {0} times. The upstairs tenants noticed.
+      fullHouse: 'Full house at the final chord: {0} fans inside'
+      percent: 'Live hall report: Raccoon Roll reached {0}% of its goal'
+  - s: "21\uC138\uAE30 \uB77D \uC74C\uC545\uC758 \uAD6C\uC138\uC8FC \uB4F1\uC7A5"
+    a: "1969\uB144 \uC774\uD6C4\uB85C \uCD5C\uACE0\uC758 \uD398\uC2A4\uD2F0\uBC8C"
+    b: "\uC774 \uC8FC\uC758 \uC8FC\uBAA9\uD560\uB9CC\uD55C \uBC34\uB4DC"
+    c: "\uACFC\uD55C \uC1FC\uB9E8\uC2ED\uACFC \uAC70\uCE5C \uC18C\uB9AC \uC0AC\uC774\uB85C
+      \uB4DC\uB7EC\uB09C \uAC00\uB2A5\uC131"
+    d: "\uC55E\uB2C8 \uB450 \uAC1C\uC640 \uB9AC\uD504 \uD558\uB098\uB85C \uBC84\uD2F4
+      \uC624\uD6C4"
+    fail: "\uD5E4\uB4DC\uB77C\uC774\uB108\uC640 \uD478\uB4DC\uD2B8\uB7ED \uC0AC\uC774\uC5D0\uC11C
+      \uAE38\uC744 \uC783\uB2E4"
+    stageId: stage_03
+    english:
+      s: Meet the Saviour of 21st-Century Rock
+      a: The Best Festival Since 1969
+      b: Band to Watch This Week
+      c: Too Much Show, Too Much Noise, a Glimpse of Promise
+      d: Two Front Teeth and a Riff Get Them Through
+      fail: Lost Between the Headliner and the Food Trucks
+    captions:
+      s: "\uB77C\uCFE4\uB864\uC774 \uAE30\uD0C0\uB97C \uBB3C\uC5C8\uB2E4. \uC6B0\uB9AC\uAC00
+        \uBBF8\uB07C\uB97C \uBB3C\uC5C8\uB2E4."
+      a: "\uC9C4\uD759 \uBB3B\uC740 \uC2E0\uBC1C\uC744 \uC544\uC9C1\uB3C4 \uBABB
+        \uBC84\uB9AC\uB294 \uC774\uC720\uAC00 \uD558\uB098 \uB354 \uC0DD\uACBC\uB2E4."
+      b: "\uB0B4\uB144\uC5D4 \uC800 \uC791\uC740 \uAE00\uC528\uB85C \uB77C\uCFE4\uB864\uC744
+        \uCC3E\uC744 \uD544\uC694\uAC00 \uC5C6\uACA0\uB2E4."
+      c: "\uAE30\uD0C0\uB97C \uC785\uC5D0\uC11C \uB5BC\uACE0 \uB098\uBA74 \uD560
+        \uC598\uAE30\uAC00 \uAF64 \uC788\uC744 \uAC83 \uAC19\uB2E4."
+      d: "\uB2E4\uC74C \uC2F1\uAE00\uC774 \uB098\uC62C \uB54C\uCBE4\uC5D4 \uCE58\uACFC
+        \uC608\uC57D\uB3C4 \uC7A1\uD614\uC73C\uBA74."
+      fail: "\uC6B0\uB9B0 \uB77C\uCFE4\uB864\uC744 \uBCF4\uB7EC \uC654\uB2E4. \uC9C0\uAE08\uC740
+        \uAC10\uC790\uD280\uAE40\uC744 \uAE30\uB2E4\uB9B0\uB2E4."
+    captionsEnglish:
+      s: Raccoon Roll bit the guitar. We took the bait.
+      a: One more reason to keep those mud-caked boots.
+      b: Next year, skip the fine print when you look for Raccoon Roll.
+      c: Take the guitar out of his mouth. He might have plenty to say.
+      d: Here's hoping the next single pays for a dentist.
+      fail: We came for Raccoon Roll. We're in line for fries.
+    leads:
+      feature: "\uAE43\uBC1C\uC774 \uD568\uAED8 \uD754\uB4E4\uB9B0 \uC21C\uAC04,
+        \uB4E4\uD310\uC5D0 \uB77C\uCFE4\uB864\uC758 \uD6C4\uB834\uC774 \uBC88\uC84C\uB2E4"
+      combo: "\uB178\uC744\uC774 \uC9C0\uB294 \uB3D9\uC548 \uB2E8 \uD55C \uBC88\uB3C4
+        \uC228 \uB3CC\uB9B4 \uD2C8 \uC5C6\uB358 {0}\uCF64\uBCF4"
+      fever: "\uBCF8\uC9C0\uAC00 \uC13C \uD53C\uBC84\uB9CC {0}\uD68C. \uADF8 \uB4A4\uB85C\uB294
+        \uD39C\uC744 \uB0B4\uB824\uB1A8\uB2E4"
+      fullHouse: "\uB9C8\uC9C0\uB9C9 \uACE1\uAE4C\uC9C0 \uAF49 \uCC2C \uBB34\uB300
+        \uC55E, {0}\uBA85\uC774 \uD568\uAED8 \uC4F4 \uD398\uC2A4\uD2F0\uBC8C \uC77C\uC9C0"
+      percent: "\uD398\uC2A4\uD2F0\uBC8C \uACB0\uC0B0 | \uB77C\uCFE4\uB864, \uBAA9\uD45C\uC758
+        {0}%\uB97C \uCC0D\uB2E4"
+    leadsEnglish:
+      feature: When both flags went up, the chorus swept the field
+      combo: A sunset streak of {0} combos without a breath in between
+      fever: 'Fever count: {0}. Then we put our notebooks down.'
+      fullHouse: 'Notes from a packed field: all {0} fans there at the end'
+      percent: The festival tally | Raccoon Roll hits {0}% of the goal
+  - s: "\uB098\uB294 \uC0B4\uBA74\uC11C \uC720\uC131\uC870\uCC28 \uBCF8 \uC801\uC774
+      \uC5C6\uC5C8\uB2E4."
+    a: "\uAD11\uACE0\uAC00 \uB05D\uB098\uAE30\uB3C4 \uC804\uC5D0 TV \uC55E\uC73C\uB85C
+      \uB3CC\uC544\uC654\uB2E4."
+    b: "\uB9AC\uBAA8\uCEE8\uC744 \uCC3E\uAE34 \uD588\uC9C0\uB9CC \uB204\uB974\uC9C0\uB294
+      \uC54A\uC558\uB2E4."
+    c: "\uC18C\uD30C\uAC00 \uC800\uB807\uAC8C\uAE4C\uC9C0 \uC5F0\uC8FC\uC790\uB97C
+      \uBC1B\uCCD0\uC92C\uB294\uB370."
+    d: "\uC74C\uC18C\uAC70 \uBC84\uD2BC\uC758 \uC874\uC7AC \uC774\uC720\uB97C \uAE68\uB2EC\uC558\uB2E4."
+    fail: "\uC774 \uACF5\uC5F0\uC744 \uBCF8 \uC2DC\uAC04\uC744 \uB3CC\uB824\uBC1B\uACE0
+      \uC2F6\uB2E4."
+    stageId: stage_04
+    english:
+      s: I had never even seen a shooting star before.
+      a: For Once, I Came Back Before the Ads Ended.
+      b: I Found the Remote and Left It Alone.
+      c: The Couch Carried This Performance.
+      d: At Last, a Reason for the Mute Button.
+      fail: I Want Those Minutes Back.
+    captions:
+      s: "9.4 / 10  \uB0B4\uAC00 \uCC98\uC74C \uBCF8 \uC720\uC131\uC740 \uC18C\uD30C\uC5D0
+        \uB5A8\uC5B4\uC84C\uB2E4."
+      a: "8.2 / 10  \uB77C\uCFE4\uB864 \uB54C\uBB38\uC5D0 \uCC28\uB97C \uC6B0\uB9AC\uB2E4
+        \uB9D0\uC558\uB2E4."
+      b: "6.5 / 10  \uBB50, \uD55C \uBC88\uCBE4\uC740 \uB05D\uAE4C\uC9C0 \uBD10\uC904
+        \uB9CC\uD558\uB2E4."
+      c: "4.1 / 10  \uC800 \uC18C\uD30C\uAC00 \uC194\uB85C\uB85C \uB370\uBDD4\uD558\uBA74
+        \uC5F0\uB77D \uBC14\uB780\uB2E4."
+      d: "2.8 / 10  \uC18C\uB9AC\uB97C \uB044\uC790 \uB4DC\uB7EC\uBA38\uC758 \uC7AC\uB2A5\uC774
+        \uBCF4\uC600\uB2E4. \uCCB4\uC870 \uCABD\uC774\uB2E4."
+      fail: "1.3 / 10  \uBC29\uC1A1 \uC0AC\uACE0\uB77C\uBA74 \uC801\uC5B4\uB3C4 \uC758\uB3C4\uD55C
+        \uAC74 \uC544\uB2C8\uC5C8\uC744 \uD150\uB370."
+    captionsEnglish:
+      s: 9.4 / 10  The first one I saw landed on a couch.
+      a: 8.2 / 10  I let the tea go cold for Raccoon Roll.
+      b: 6.5 / 10  Worth sitting through. Once.
+      c: 4.1 / 10  Call me when the couch goes solo.
+      d: 2.8 / 10  On mute, the drummer showed promise. In gymnastics.
+      fail: 1.3 / 10  At least a broadcast accident is unintentional.
+    leads:
+      feature: "\uC0DD\uBC29\uC1A1 \uBBF8\uC158 {0}\uD68C \uC131\uACF5. \uC5F0\uCD9C\uBD80\uC758
+        \uC548\uB3C4\uB294 \uB9C8\uC774\uD06C\uB97C \uD0D4\uB2E4."
+      combo: "{0}\uCF64\uBCF4\uAC00 \uC774\uC5B4\uC9C0\uB294 \uB3D9\uC548 \uB098\uB294
+        \uD55C \uBB38\uC7A5\uB3C4 \uC4F0\uC9C0 \uBABB\uD588\uB2E4."
+      fever: "\uD53C\uBC84\uAC00 {0}\uBC88 \uC654\uB2E4. \uC606\uC790\uB9AC \uD3C9\uB860\uAC00\uB294
+        \uB05D\uB0B4 \uBC1C\uC744 \uB5A8\uC5C8\uB2E4."
+      fullHouse: "\uB179\uD654\uAC00 \uB05D\uB0AC\uC744 \uB54C {0}\uC11D\uC774 \uB2E4
+        \uCC3C\uB2E4. \uB098\uB3C4 \uADF8\uC911 \uD558\uB098\uC600\uB2E4."
+      percent: "\uC81C\uC791\uC9C4\uC774 \uB0B4\uBBFC \uC22B\uC790\uB294 \uBAA9\uD45C\uC758
+        {0}%. \uB0B4 \uD3C9\uC810\uC740 \uC0AC\uC9C4 \uC544\uB798\uC5D0."
+    leadsEnglish:
+      feature: 'Live missions cleared: {0}. We heard the director exhale.'
+      combo: A {0}-combo streak. I didn't write a word through it.
+      fever: Fever hit {0} times. The critic next to me tapped a foot.
+      fullHouse: All {0} seats were taken at sign-off. I was in one.
+      percent: The producers say {0}% of goal. My rating is under the photo.
+  - s: "\uB77C\uCFE4\uB864, LUX//FAUNA \uB3C5\uC8FC \uB05D\uB0C8\uB2E4"
+    a: "\uC2A4\uD0C0\uB514\uC6C0 \uC559\uCF54\uB974\uB294 \uB77C\uCFE4\uB864\u2026
+      \uB2EC\uB77C\uC9C4 \uD765\uD589 \uC9C0\uB3C4"
+    b: "\uB77C\uCFE4\uB864, \uB300\uD615 \uBB34\uB300 \uCCAB \uB9DE\uB300\uACB0\uC11C
+      \uC6C3\uC5C8\uB2E4"
+    c: "\uB77C\uCFE4\uB864, \uC559\uCF54\uB974 \uD655\uBCF4\u2026 \uD765\uD589 \uAC80\uC99D\uC740
+      \uB2E4\uC74C \uD22C\uC5B4\uB85C"
+    d: "\uB77C\uCFE4\uB864 \uC2E0\uC2B9\u2026 \uC559\uCF54\uB974 \uD55C \uACE1\uC758
+      \uBB34\uAC8C"
+    fail: "LUX//FAUNA, \uC2A4\uD0C0\uB514\uC6C0 \uC559\uCF54\uB974 \uC218\uC131"
+    stageId: stage_05_boss
+    english:
+      s: Raccoon Roll Ends LUX//FAUNA's Reign
+      a: Raccoon Roll Wins the Encore and Redraws the Tour Map
+      b: Raccoon Roll Takes Its First Stadium Duel
+      c: Encore Secured, Box Office Test Still Ahead
+      d: Raccoon Roll Edges Out a Win for One More Song
+      fail: LUX//FAUNA Holds On to the Stadium Encore
+    captions:
+      s: "\uC2A4\uD0C0\uB514\uC6C0 \uC559\uCF54\uB974\uAC00 \uB05D\uB098\uC790 \uAE30\uD68D\uC0AC\uB4E4\uC758
+        \uC804\uD654\uAC00 \uC6B8\uB838\uB2E4."
+      a: "\uC5B4\uC81C\uAE4C\uC9C0 \uC2E0\uC778 \uCE78\uC5D0 \uC788\uB358 \uC774\uB984\uC774
+        \uC624\uB298\uC740 \uACC4\uC57D\uC11C \uB9E8 \uC704\uC5D0 \uC62C\uB790\uB2E4."
+      b: "\uD22C\uC5B4 \uD3EC\uC2A4\uD130\uC5D0\uC11C \uB77C\uCFE4\uB864\uC758 \uC774\uB984\uC774
+        \uD55C \uC904 \uC704\uB85C \uC62C\uB77C\uAC08 \uCC38\uC774\uB2E4."
+      c: "\uACF5\uC5F0 \uAE30\uD68D\uC790\uB4E4\uC740 \uBC8C\uC368 \uB2E4\uC74C \uACF5\uC5F0\uC758
+        \uB300\uAD00\uB8CC\uB97C \uB530\uC9C0\uACE0 \uC788\uB2E4."
+      d: "\uBB34\uB300 \uB4A4\uC5D0\uC11C\uB294 \uB9C8\uC9C0\uB9C9 \uC74C\uC774 \uB05D\uB098\uACE0\uC11C\uC57C
+        \uC228\uC744 \uB0B4\uC26C\uC5C8\uB2E4."
+      fail: "\uB77C\uCFE4\uB864\uC758 \uD22C\uC5B4 \uBC84\uC2A4\uB294 \uC559\uCF54\uB974
+        \uB3C4\uC911 \uC2DC\uB3D9\uC744 \uAC78\uC5C8\uB2E4."
+    captionsEnglish:
+      s: As the encore ended, booking agents' phones lit up.
+      a: Yesterday, a footnote. Today, the top line on the contract.
+      b: Expect better billing on the next tour poster.
+      c: Promoters are already pricing the next venue.
+      d: Backstage, nobody exhaled until the final note.
+      fail: Raccoon Roll's tour bus started up during the encore.
+    leads:
+      feature: "LUX//FAUNA \uCABD\uC5D0\uC11C \uB77C\uCFE4\uB864\uB85C \uC62E\uACA8
+        \uC628 \uD32C {0}\uBA85"
+      combo: "\uCD5C\uACE0 {0}\uCF64\uBCF4\uB85C \uC774\uC5B4\uC9C4 \uC2A4\uD0C0\uB514\uC6C0
+        \uACF5\uBC29"
+      fever: "\uC2A4\uD0C0\uB514\uC6C0 \uD53C\uBC84 {0}\uD68C\u2026 \uC911\uACC4\uC11D\uAE4C\uC9C0
+        \uB4E4\uC369\uC5EC"
+      fullHouse: "\uC885\uB8CC \uC2DC\uC810 \uB77C\uCFE4\uB864 \uAD6C\uC5ED {0}\uC11D
+        \uB9CC\uC11D"
+      percent: "\uC2A4\uD0C0\uB514\uC6C0 \uACB0\uC0B0, \uB77C\uCFE4\uB864 \uBAA9\uD45C
+        \uC810\uC218\uC758 {0}% \uAE30\uB85D"
+    leadsEnglish:
+      feature: 'Fans crossing from LUX//FAUNA to Raccoon Roll: {0}'
+      combo: A {0}-combo run in the stadium showdown
+      fever: Fever hit the stadium {0} times, right up to the press box
+      fullHouse: All {0} places in Raccoon Roll's section taken at the close
+      percent: 'Stadium report: Raccoon Roll posts {0}% of its goal'
   skins:
   - stageId: stage_01
     paper: {fileID: 21300000, guid: b89181581e9cdb445a7881d57bc84519, type: 3}
@@ -117,21 +356,21 @@ MonoBehaviour:
   - {fileID: -2068278672531384334, guid: 6edc99307f72f0c428e6db78a99bb22f, type: 3}
   bandFrameInterval: 0.4
   bandSpriteScale: 3
-  headlineS: "\uC624\uB298 \uBC24\uC758 \uC8FC\uC778\uACF5, \uB108\uAD6C\uB9AC \uBC34\uB4DC!"
+  headlineS: "\uC624\uB298 \uBC24\uC758 \uC8FC\uC778\uACF5, \uB77C\uCFE4\uB864!"
   headlineA: "\uC3DF\uC544\uC9C0\uB294 \uD658\uD638\u2026 \uC81C\uB300\uB85C \uC774\uB984
     \uC54C\uB838\uB2E4!"
   headlineB: "\uAD00\uAC1D \uC0AC\uB85C\uC7A1\uC740 \uBB34\uB300, \uB2E4\uC74C \uACF5\uC5F0\uB3C4
     \uAE30\uB300"
-  headlineC: "\uAC00\uB2A5\uC131 \uBCF4\uC5EC\uC900 \uB108\uAD6C\uB9AC \uBC34\uB4DC\uC758
-    \uD55C \uBB34\uB300"
+  headlineC: "\uAC00\uB2A5\uC131 \uBCF4\uC5EC\uC900 \uB77C\uCFE4\uB864\uC758 \uD55C
+    \uBB34\uB300"
   headlineD: "\uCCAB \uAD00\uBB38 \uB118\uC5C8\uB2E4! \uB2E4\uC74C \uBB34\uB300 \uD5A5\uD558\uB294
     \uBC34\uB4DC"
   headlineFail: "\uC655\uAD00\uC740 \uD654\uB824\uD588\uC9C0\uB9CC, \uC624\uB298
     \uACF5\uC5F0\uC740 \uC090\uAC71"
   headlineBossWin: "LUX//FAUNA\uC640\uC758 \uC2B9\uBD80, \uC559\uCF54\uB974\uB294
-    \uB108\uAD6C\uB9AC\uC5D0\uAC8C"
-  headlineBossLose: "\uC624\uB298\uC758 \uC559\uCF54\uB974\uB294 LUX//FAUNA\u2026
-    \uB2E4\uC74C \uC2B9\uBD80\uB97C \uAE30\uC57D"
+    \uB77C\uCFE4\uB864\uC5D0\uAC8C"
+  headlineBossLose: "\uB77C\uC774\uBC8C \uBB34\uB300\uC5D0 \uC870\uBA85\uC774\u2026
+    \uB77C\uCFE4\uB864\uC740 \uC7AC\uC815\uBE44"
   comboSubtitleMin: 10
   comboSubtitle: "\uCD5C\uACE0 {0}\uCF64\uBCF4, \uB04A\uC774\uC9C0 \uC54A\uB294 \uD638\uC751\uC73C\uB85C
     \uACF5\uC5F0 \uC774\uB04C\uC5B4"
@@ -147,23 +386,23 @@ MonoBehaviour:
     \uB9C8\uCCE4\uB2E4"
   failSubtitle: "\uBAA9\uD45C\uAE4C\uC9C0 {0}\uC810 \uBD80\uC871\u2026 \uBC34\uB4DC\uB294
     \uB2E4\uC74C \uBB34\uB300\uB97C \uAE30\uC57D\uD588\uB2E4"
-  bossWinSubtitle: "\uC0C1\uB300 \uD32C {0}\uBA85\uC774 \uB108\uAD6C\uB9AC \uBC34\uB4DC
-    \uCABD\uC73C\uB85C \uC790\uB9AC\uB97C \uC62E\uACBC\uB2E4"
+  bossWinSubtitle: "\uC0C1\uB300 \uD32C {0}\uBA85\uC774 \uB77C\uCFE4\uB864 \uCABD\uC73C\uB85C
+    \uC790\uB9AC\uB97C \uC62E\uACBC\uB2E4"
   bossWinSubtitleNoRecruit: "\uD328\uD134 {0}\uD68C \uC131\uACF5\uC73C\uB85C \uB77C\uC774\uBC8C
     \uBB34\uB300\uB97C \uC7A0\uC7AC\uC6E0\uB2E4"
   bossLoseSubtitle: "\uD328\uD134 {0}\uD68C \uC131\uACF5\uC5D0 \uADF8\uCCD0\u2026
     \uB2E4\uC74C \uB300\uACB0\uC744 \uAE30\uC57D\uD588\uB2E4"
-  captionHigh: "\uD658\uD638 \uC18D\uC5D0 \uACF5\uC5F0\uC744 \uB9C8\uCE5C \uB108\uAD6C\uB9AC
-    \uBC34\uB4DC. \uC624\uB298 \uBC24\uC740 \uC774\uB4E4\uC758 \uAC83\uC774\uC5C8\uB2E4."
-  captionNormal: "\uACF5\uC5F0\uC744 \uB9C8\uCE5C \uB108\uAD6C\uB9AC \uBC34\uB4DC.
-    \uC655\uAD00\uB9CC\uD07C\uC740 \uB05D\uAE4C\uC9C0 \uC9C0\uCF30\uB2E4."
+  captionHigh: "\uD55C \uACE1 \uB354! \uB77C\uCFE4\uB864\uC744 \uBD99\uC7A1\uB294
+    \uAC1D\uC11D."
+  captionNormal: "\uB9C8\uC9C0\uB9C9 \uC74C\uC774 \uBA4E\uACE0 \uAC1D\uC11D\uC5D0
+    \uC778\uC0AC\uD558\uB294 \uB77C\uCFE4\uB864."
   captionFail: "\uC090\uB6A4\uC5B4\uC9C4 \uC655\uAD00\uC744 \uACE0\uCCD0 \uC4F0\uB294
     \uB108\uAD6C\uB9AC. \uB3D9\uB8CC\uB4E4\uC740 \uC870\uC6A9\uD788 \uC7A5\uBE44\uB97C
     \uC815\uB9AC\uD588\uB2E4."
   captionBossWin: "\uB77C\uC774\uBC8C\uC744 \uB4A4\uB85C\uD558\uACE0 \uC559\uCF54\uB974
-    \uBB34\uB300\uC5D0 \uC120 \uB108\uAD6C\uB9AC \uBC34\uB4DC."
+    \uBB34\uB300\uC5D0 \uC120 \uB77C\uCFE4\uB864."
   captionBossLose: "\uC870\uBA85\uC740 \uB77C\uC774\uBC8C \uBB34\uB300\uB85C \uD5A5\uD588\uB2E4.
-    \uB108\uAD6C\uB9AC \uBC34\uB4DC\uB294 \uB2E4\uC74C\uC744 \uC900\uBE44\uD55C\uB2E4."
+    \uB77C\uCFE4\uB864\uC740 \uB2E4\uC74C\uC744 \uC900\uBE44\uD55C\uB2E4."
   stampSuccess: "\uACF5\uC5F0 \uC131\uACF5"
   stampFail: "\uACF5\uC5F0 \uC2E4\uD328"
   stampBossWin: "\uB300\uACB0 \uC2B9\uB9AC"

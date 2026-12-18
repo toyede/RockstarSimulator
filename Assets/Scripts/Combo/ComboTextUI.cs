@@ -95,6 +95,7 @@ namespace ContextStage
 
         void OnEnable()
         {
+            GameLanguage.Changed += RefreshLanguage;
             if (_talk) _talk.enabled = true;
             EventBus.Subscribe<ComboChanged>(OnComboChanged);
             EventBus.Subscribe<FeverStateChanged>(OnFeverStateChanged);
@@ -110,6 +111,11 @@ namespace ContextStage
             _showingResult = false;
 
             _fire?.Change(_currentMultiplier, false, false);
+            RefreshLanguage();
+        }
+
+        void RefreshLanguage()
+        {
             if (Compact) RefreshCompact();
             else if (_showingFever) RefreshFever();
             else RefreshCombo();
@@ -118,6 +124,7 @@ namespace ContextStage
         void OnDisable()
         {
             _fire?.Clear();
+            GameLanguage.Changed -= RefreshLanguage;
             if (_talk) _talk.enabled = false;
             EventBus.Unsubscribe<ComboChanged>(OnComboChanged);
             EventBus.Unsubscribe<FeverStateChanged>(OnFeverStateChanged);
@@ -209,7 +216,10 @@ namespace ContextStage
                 _showingFever = true;
                 _showingResult = false;
                 RefreshFever();
-                ShowRecentGain($"FEVER BONUS  {FormatSignedScore(e.GainedScore)}", feverColor);
+                if (e.Role == CardRole.Utility)
+                    ShowRecentGain(e.GainedScore == 0 ? "UTILITY" : $"UTILITY  {FormatSignedScore(e.GainedScore)}", mixedColor);
+                else if (e.FeverBonusScore > 0)
+                    ShowRecentGain($"FEVER BONUS  {FormatSignedScore(e.FeverBonusScore)}", feverColor);
                 return;
             }
 
@@ -242,7 +252,7 @@ namespace ContextStage
             if (result.Role == CardRole.Utility)
             {
                 RefreshCombo();
-                ShowRecentGain("UTILITY · COMBO 유지", mixedColor);
+                ShowRecentGain(GameLanguage.Pick("UTILITY · COMBO 유지", "UTILITY · COMBO HELD"), mixedColor);
                 return;
             }
 
@@ -275,7 +285,7 @@ namespace ContextStage
             {
                 RefreshCombo();
                 ShowRecentGain(
-                    $"COMBO 유지  ·  {FormatSignedScore(result.GainedScore)}",
+                    GameLanguage.Pick($"COMBO 유지  ·  {FormatSignedScore(result.GainedScore)}", $"COMBO HELD  ·  {FormatSignedScore(result.GainedScore)}"),
                     mixedColor);
             }
         }
@@ -295,16 +305,13 @@ namespace ContextStage
             float remaining = FeverSystem.HasInstance
                 ? FeverSystem.Instance.Remaining
                 : 0f;
-            int scorePerAudience =
-                FeverSystem.HasInstance && FeverSystem.Instance.Config != null
-                    ? FeverSystem.Instance.Config.FeverScorePerAudience
-                    : 0;
+            int scorePerAudience = FeverSystem.HasInstance ? FeverSystem.Instance.CalculateCardBonus(1) : 0;
 
             SetColor(feverColor);
             string time = FeverSystem.HasInstance && FeverSystem.Instance.IsHeld ? "" : $"  {remaining:0.0}s";
             SetText(
                 $"FEVER TIME!{time}  ·  COMBO {_currentCombo:00}\n" +
-                $"ALL CARDS GOLD · 관객당 +{scorePerAudience}");
+                GameLanguage.Pick($"다음 공연 카드 · 관객당 +{scorePerAudience}", $"Next music card · +{scorePerAudience} per fan"));
         }
 
         void RefreshCompact()
@@ -363,7 +370,7 @@ namespace ContextStage
 
             SetColor(normalColor);
             SetText(
-                $"CONTEXT COMBO  ·  FEVER까지 {untilFever}\n" +
+                GameLanguage.Pick($"CONTEXT COMBO  ·  FEVER까지 {untilFever}\n", $"CONTEXT COMBO  ·  {untilFever} TO FEVER\n") +
                 BuildComboLine(_currentCombo, _currentMultiplier));
             ApplyComboEmphasis();
         }

@@ -118,8 +118,8 @@ namespace ContextStage
             if (e.Total <= 0) { _rivalFill.fillAmount = _ourFill.fillAmount = 0f; }
             _rivalText.text = rivalName;
             _ourText.text = ourName;
-            _rivalCountText.text = $"{e.Rival}명";
-            _ourCountText.text = $"{e.Ours}명";
+            _rivalCountText.text = GameLanguage.Pick($"{e.Rival}명", e.Rival.ToString());
+            _ourCountText.text = GameLanguage.Pick($"{e.Ours}명", e.Ours.ToString());
             _revenge = e.Revenge;
             _revengeTag.gameObject.SetActive(_revenge);
         }
@@ -146,8 +146,8 @@ namespace ContextStage
             _fanLossTrail.rectTransform.offsetMax = new Vector2((1f - right) * barWidth, 0f);
             _fanLossTrail.color = new Color(1, 1, 1, .35f);
             _fanTransferText.text = e.ToRival
-                ? $"우리 팬 −{e.Count} → {rivalName}"
-                : $"{rivalName} 팬 −{e.Count} → 우리 +{e.Count}";
+                ? GameLanguage.Pick($"우리 팬 −{e.Count} → {rivalName}", $"Us −{e.Count} → {rivalName}")
+                : GameLanguage.Pick($"{rivalName} 팬 −{e.Count} → 우리 +{e.Count}", $"{rivalName} −{e.Count} → Us +{e.Count}");
             _fanTransferText.color = e.ToRival ? warningColor : successColor;
         }
 
@@ -155,8 +155,8 @@ namespace ContextStage
         {
             if (_drainText == null) return;
             _drainText.text = e.Active
-                ? $"다음 점수 감소까지 {Mathf.CeilToInt(e.Remaining) / 60:00}:{Mathf.CeilToInt(e.Remaining) % 60:00} · −{e.Amount:N0}점"
-                : "라이벌 팬 없음 · 점수 감소 정지";
+                ? GameLanguage.Pick($"다음 점수 감소까지 {Mathf.CeilToInt(e.Remaining) / 60:00}:{Mathf.CeilToInt(e.Remaining) % 60:00} · −{e.Amount:N0}점", $"Drain in {Mathf.CeilToInt(e.Remaining) / 60:00}:{Mathf.CeilToInt(e.Remaining) % 60:00} · -{e.Amount:N0} pts")
+                : GameLanguage.Pick("라이벌 팬 없음 · 점수 감소 정지", "No rival fans · Drain paused");
             _drainText.color = e.Active && e.Remaining <= 2f
                 ? Color.Lerp(warningColor, Color.white, .2f + .2f * Mathf.Sin(Time.time * 10f))
                 : new Color(1f, 1f, 1f, 0.9f);
@@ -169,7 +169,7 @@ namespace ContextStage
             _drainAccent = 1f;
             // ScoreUI가 있는 실제 공연에서는 숫자를 점수 옆에서 한 번만 보여준다.
             if (ScoreUI.HasDrainFeedback) return;
-            _drainPopup.text = $"−{e.Amount:N0}점";
+            _drainPopup.text = GameLanguage.Pick($"−{e.Amount:N0}점", $"-{e.Amount:N0} pts");
             _drainPopup.gameObject.SetActive(true);
             if (_popupRoutine != null) StopCoroutine(_popupRoutine);
             _popupRoutine = StartCoroutine(DrainPopup());

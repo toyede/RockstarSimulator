@@ -57,6 +57,7 @@ namespace ContextStage
                 "WebExitPanel",
                 _webExitOverlay.transform,
                 new Color32(0x2E, 0x22, 0x2F, 0xFA));
+            RoadKit.Skin(panel.transform,"C07");
             var panelRect = (RectTransform)panel.transform;
             panelRect.anchorMin = panelRect.anchorMax = new Vector2(0.5f, 0.5f);
             panelRect.sizeDelta = new Vector2(720f, 330f);
@@ -65,7 +66,7 @@ namespace ContextStage
                 "Title",
                 panel.transform,
                 font,
-                "플레이해주셔서 감사합니다!",
+                GameLanguage.Pick("플레이해주셔서 감사합니다!", "Thanks for playing!"),
                 42,
                 new Vector2(0f, 78f),
                 new Vector2(640f, 70f),
@@ -74,7 +75,7 @@ namespace ContextStage
                 "Description",
                 panel.transform,
                 font,
-                "WebGL에서는 브라우저를 직접 종료할 수 없습니다.\n브라우저 탭을 닫거나 타이틀로 돌아가세요.",
+                GameLanguage.Pick("WebGL에서는 브라우저를 직접 종료할 수 없습니다.\n브라우저 탭을 닫거나 타이틀로 돌아가세요.", "The game can't close your browser.\nClose the tab or return to the title."),
                 27,
                 new Vector2(0f, 2f),
                 new Vector2(650f, 100f),
@@ -87,19 +88,20 @@ namespace ContextStage
             var buttonRect = (RectTransform)buttonObject.transform;
             buttonRect.anchorMin = buttonRect.anchorMax = new Vector2(0.5f, 0.5f);
             buttonRect.anchoredPosition = new Vector2(0f, -103f);
-            buttonRect.sizeDelta = new Vector2(230f, 66f);
+            buttonRect.sizeDelta = new Vector2(328f, 68f);
             var button = buttonObject.AddComponent<Button>();
             button.targetGraphic = buttonObject.GetComponent<Image>();
+            RoadKit.Key(button);
             UIInteractionSfx.Ensure(button);
             button.onClick.AddListener(() => _webExitOverlay.SetActive(false));
             CreateText(
                 "Label",
                 buttonObject.transform,
                 font,
-                "타이틀로 돌아가기",
+                GameLanguage.Pick("타이틀로 돌아가기", "Back to title"),
                 25,
                 Vector2.zero,
-                new Vector2(210f, 54f),
+                new Vector2(286f, 54f),
                 Color.white);
 
             _webExitOverlay.SetActive(false);

@@ -59,9 +59,9 @@ namespace ContextStage
             string preference = PreferenceLabel(e.TargetPreference);
             _text.color = warningColor;
             _text.text =
-                $"라이벌의 도발! {e.RivalName}이(가) {preference} 팬을 노립니다.\n" +
-                $"{e.Duration:0}초 안에 표시된 {preference} 관객의 호응도를 {Mathf.CeilToInt(e.SafeEngagement)} 이상으로 올리거나 " +
-                $"{preference} Special 카드를 성공시키세요.";
+                GameLanguage.Pick($"라이벌의 도발! {e.RivalName}이(가) {preference} 팬을 노립니다.\n", $"{e.RivalName} is after your {preference} fans!\n") +
+                GameLanguage.Pick($"{e.Duration:0}초 안에 표시된 {preference} 관객의 호응도를 {Mathf.CeilToInt(e.SafeEngagement)} 이상으로 올리거나 ", $"{e.Duration:0}s: get marked fans to {Mathf.CeilToInt(e.SafeEngagement)}+ engagement or ") +
+                GameLanguage.Pick($"{preference} Special 카드를 성공시키세요.", $"land a {preference} Special.");
             _text.enabled = true;
         }
 
@@ -73,13 +73,13 @@ namespace ContextStage
             {
                 _text.color = successColor;
                 _text.text = e.DefendedBySpecialHit
-                    ? $"{preference} 팬을 Special 카드로 지켜냈습니다!"
-                    : $"{preference} 팬이 우리 무대에 남았습니다!";
+                    ? GameLanguage.Pick($"{preference} 팬을 Special 카드로 지켜냈습니다!", $"Special hit! Your {preference} fans stayed!")
+                    : GameLanguage.Pick($"{preference} 팬이 우리 무대에 남았습니다!", $"Your {preference} fans stayed!");
             }
             else
             {
                 _text.color = failColor;
-                _text.text = $"{preference} 관객 {e.StolenCount}명이 라이벌 무대로 떠났습니다.";
+                _text.text = GameLanguage.Pick($"{preference} 관객 {e.StolenCount}명이 라이벌 무대로 떠났습니다.", $"{preference} fans lost to the rival: {e.StolenCount}");
             }
 
             _text.enabled = true;

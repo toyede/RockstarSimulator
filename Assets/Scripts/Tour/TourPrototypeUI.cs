@@ -117,11 +117,13 @@ namespace ContextStage
                 canvas.transform,
                 new Color32(0x16, 0x12, 0x1C, 0xFF));
             _guideEntry = PerformanceFieldGuide.MakeEntry(canvas.transform, CompendiumOrigin.TourMap);
+            ((RectTransform)_guideEntry.transform).anchoredPosition = new Vector2(242, 28);
             _guideEntry.gameObject.SetActive(false);
             _bandEntry = PerformanceFieldGuide.MakeMenuButton(canvas.transform,
                 GameLanguage.Pick("밴드 명성", "Band status"), () => BandStatusView.Show(_manager.CurrentRun, false),
-                new Vector2(234, 28), 208);
+                new Vector2(460, 28), 224);
             _bandEntry.name = "OpenBandStatus";
+            RoadKit.Menu(_bandEntry,"crown");
             _bandEntry.gameObject.SetActive(false);
 
             // 씬 배치 맵 (Tools/Tour/Setup Tour Map Scene). 없으면 아래 TourMapScreen 을 쓴다
@@ -298,8 +300,9 @@ namespace ContextStage
         {
             RefreshMapOwnedButton();
             if (_guideEntry == null) return;
-            bool visible = _manager?.CurrentRun?.phase == RunPhase.Map &&
-                (_mapView == null || !_mapView.IsBusy) && (_augmentPopup == null || !_augmentPopup.IsOwnedModalOpen) &&
+            var phase = _manager?.CurrentRun?.phase;
+            bool visible = (phase == RunPhase.Map || phase == RunPhase.Travel) &&
+                (_augmentPopup == null || !_augmentPopup.IsOwnedModalOpen) &&
                 !CompendiumState.IsOpen && !SceneLoader.IsLoading && !(UIManager.HasInstance && UIManager.Instance.AnyPopupOpen);
             visible &= !BandStatusView.BlocksMap;
             if (_bandEntry.gameObject.activeSelf != visible)
@@ -312,7 +315,9 @@ namespace ContextStage
                 _guideEntry.gameObject.SetActive(visible);
                 if (visible) _guideEntry.transform.SetAsLastSibling();
             }
-            if (!visible) return;
+            bool ready = visible && phase == RunPhase.Map && (_mapView == null || !_mapView.IsBusy);
+            _guideEntry.interactable = _bandEntry.interactable = ready;
+            if (!ready) return;
             if (PerformanceFieldGuide.EscapePressed && CompendiumState.LastToggleFrame != Time.frameCount)
                 PerformanceFieldGuide.Open(CompendiumOrigin.TourMap);
         }
@@ -597,7 +602,7 @@ namespace ContextStage
 
             string title = entry != null && !string.IsNullOrEmpty(entry.title)
                 ? entry.title
-                : (run.phase == RunPhase.Failed ? "공연 중단" : "투어 완료");
+                : (run.phase == RunPhase.Failed ? GameLanguage.Pick("공연 중단","Show stopped") : GameLanguage.Pick("투어 완료","Tour complete"));
 
             string topLabel = _verdict != null
                 ? (newspaper != null && !GameLanguage.English

@@ -28,11 +28,11 @@ namespace ContextStage
             return new CardRuntimePresentation(
                 upgrade.Artwork != null ? upgrade.Artwork : card.Artwork,
                 string.IsNullOrWhiteSpace(upgrade.DisplayNameOverride)
-                    ? card.DisplayName
-                    : upgrade.DisplayNameOverride,
-                string.IsNullOrWhiteSpace(upgrade.DescriptionOverride)
+                    ? CardLingo.Name(card.Id, card.DisplayName)
+                    : CardLingo.SavedName(upgrade.DisplayNameOverride),
+                CardLingo.Detail(card, upgrade, string.IsNullOrWhiteSpace(upgrade.DescriptionOverride)
                     ? card.Description
-                    : upgrade.DescriptionOverride);
+                    : upgrade.DescriptionOverride));
         }
 
         public static CardRuntimePresentation Resolve(CardDefinition card)

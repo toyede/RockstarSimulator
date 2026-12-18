@@ -194,6 +194,8 @@ namespace ContextStage
             scaler.matchWidthOrHeight = 0.5f;
 
             var panel = new GameObject("MissionRibbon", typeof(RectTransform)).GetComponent<RectTransform>();
+            // Special requests also create this canvas for receipts. Only Open() owns the ribbon.
+            panel.gameObject.SetActive(false);
             panel.SetParent(canvasObject.transform, false);
             MissionCueSheetLayout.Apply(panel, MissionCueSheetLayout.Position, MissionCueSheetLayout.Size);
             _view = MissionCueSheetView.Create(panel, resolvedFont);

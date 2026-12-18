@@ -81,10 +81,17 @@ namespace ContextStage
             _camera = GetComponent<BossCameraDirector>();
         }
 
-        void OnEnable() => EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
+        void OnEnable()
+        {
+            EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
+            GameLanguage.Changed += RefreshLanguage;
+        }
+
+        void RefreshLanguage() => SetPeekLabel(_peeking);
 
         void OnDisable()
         {
+            GameLanguage.Changed -= RefreshLanguage;
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
             End();
         }
@@ -308,7 +315,10 @@ namespace ContextStage
 
         void SetPeekLabel(bool peeking)
         {
-            if (_peekText != null) _peekText.text = peeking ? returnLabel : peekLabel;
+            if (_peekText != null)
+                _peekText.text = peeking
+                    ? GameLanguage.Pick(returnLabel, "Our stage  [Tab]")
+                    : GameLanguage.Pick(peekLabel, "Rival stage  [Tab]");
             if (_peekRect != null)
             {
                 _peekRect.anchorMin = _peekRect.anchorMax = new Vector2(1f, 0f);
@@ -571,8 +581,12 @@ namespace ContextStage
             {
                 textRect.anchorMin = textRect.anchorMax = new Vector2(0.5f, 0f);
                 textRect.pivot = new Vector2(0.5f, 1f);
-                textRect.anchoredPosition = new Vector2(0f, -8f);
+                textRect.anchoredPosition = new Vector2(-24f, -8f);
                 textRect.sizeDelta = new Vector2(280f, 34f);
+                var caption=RoadKit.Add(_peekRect,"U04",280,40,-24,-25,2);
+                caption.rectTransform.anchorMin=caption.rectTransform.anchorMax=new Vector2(.5f,0);
+                caption.transform.SetAsFirstSibling();
+                caption.raycastTarget=true;
             }
             _peekText = textObject.GetComponent<TextMeshProUGUI>();
             if (resolvedFont != null) _peekText.font = resolvedFont;

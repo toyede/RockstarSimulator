@@ -39,6 +39,7 @@ namespace ContextStage
             mask.rectTransform.anchorMax = Vector2.one;
             var rim = Box("Edge", mask.transform, 0, 0, 820, 692, Gold).transform;
             var panel = Box("Setlist", rim, 0, 0, 810, 682, Ink).transform;
+            RoadKit.Skin(rim,"R05",4); panel.GetComponent<Image>().color=Color.clear;
             _title = Label(panel, "Heading", -190, 282, 342, 38, Gold);
             _style = Label(panel, "Style", 172, 282, 378, 29, Ice, true);
             Box("Rule", panel, 0, 237, 728, 4, Gold);
@@ -96,7 +97,7 @@ namespace ContextStage
             Row(4, Pick("미션 성공", "Missions"), r.MissionsTotal > 0 ? $"{r.MissionsWon} / {r.MissionsTotal}" : "-");
             Row(5, Pick("특별 요청 성공률", "Requests hit"), r.HasSpecialAudience
                 ? $"{Mathf.RoundToInt(100f * r.specialSuccess / r.specialEnded)}%   ({r.specialSuccess}/{r.specialEnded})" : "-");
-            Row(6, Pick("최다 사용 카드", "Most played"), string.IsNullOrEmpty(r.topCardName) ? "-" : $"{r.topCardName}  ×{r.topCardUses}");
+            Row(6, Pick("최다 사용 카드", "Most played"), string.IsNullOrEmpty(r.topCardName) ? "-" : $"{CardLingo.SavedName(r.topCardName)}  ×{r.topCardUses}");
             Row(7, Pick("최다 호응 성향", "Top crowd"), audience);
             Row(8, Pick("최고 콤보 / 피버", "Best combo / Fever"), $"{r.maxCombo}  /  {r.feverCount}");
         }
@@ -147,7 +148,8 @@ namespace ContextStage
             b.targetGraphic = bg;
             b.onClick.AddListener(action);
             UIInteractionSfx.Ensure(b);
-            Label(bg.transform, "Label", 0, 0, 186, 27, Ink).alignment = TextAlignmentOptions.Center;
+            RoadKit.Key(b,"R04");
+            Label(bg.transform, "Label", 0, 0, 186, 27, Paper).alignment = TextAlignmentOptions.Center;
             return b;
         }
     }

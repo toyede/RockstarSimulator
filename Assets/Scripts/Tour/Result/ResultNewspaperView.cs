@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using GameJamKit;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace ContextStage
@@ -13,7 +14,7 @@ namespace ContextStage
     /// 씬 오브젝트는 Tools/Tour/Setup Result Newspaper 가 만들고 여기 필드에 묶는다 — 위치·크기는 씬에서 고친다.
     ///
     /// 등장 연출(약 1.5초): 배경 딤 → 신문이 아래에서 날아와 살짝 기울어져 정착 → 헤드라인·사진 → 도장 '쿵' → 점수·기록·버튼.
-    /// 클릭하면 연출을 즉시 완료하고, 그 클릭은 다음 화면으로 넘기지 않는다. 읽는 동안 자동으로 넘어가지 않는다.
+    /// 플래시 후 새로 클릭하면 신문 등장을 즉시 완료한다. 이 클릭은 다음 화면으로 넘기지 않는다.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ResultNewspaperView : MonoBehaviour
@@ -75,7 +76,6 @@ namespace ContextStage
 
         Coroutine _routine;
         BandFinale _finale;
-        float _skipAfter;
         int _buttonFrame;
 
         void OnDestroy()
@@ -108,6 +108,7 @@ namespace ContextStage
         }
         float _stampRestScale = 1f;
         CanvasGroup _stampInkGroup;
+        Image _seal, _mark;
         ResultRankInk _rankInk;
         Vector2[] _scoreBasePositions;
         const float RankInkDuration = .46f;
@@ -139,7 +140,7 @@ namespace ContextStage
             UIInteractionSfx.Ensure(primaryButton);
             if (skipCatcher != null) skipCatcher.onClick.AddListener(() =>
             {
-                if (Time.unscaledTime >= _skipAfter) CompleteImmediately();
+                if (skipCatcher.interactable) CompleteImmediately();
             });
             if (primaryButton != null) primaryButton.onClick.AddListener(OnPrimaryClicked);
             if (root != null) root.SetActive(false);
@@ -153,7 +154,6 @@ namespace ContextStage
             _routine = _bandRoutine = null;
             _finale?.Dispose();
             _finale = null;
-            _skipAfter = Time.unscaledTime + .25f;
             _details?.Reset();
             _onPrimary = retryFirstShow ?? onPrimary;
             _onSecondary = retryFirstShow != null ? onPrimary : null;
@@ -472,7 +472,7 @@ namespace ContextStage
             for(int i=0;i<2;i++){
                 var tape = _tape[i];
                 tape.enabled = id==4;
-                tape.color = new Color32(219,247,80,228);
+                RoadKit.Skin(tape,"X13"+i);
                 Box(tape.rectTransform,i==0?228:951,i==0?362:644,112,27);
                 tape.rectTransform.localRotation=Quaternion.Euler(0,0,i==0?14:12);
             }
@@ -495,7 +495,17 @@ namespace ContextStage
             var stampInk = data.success ? accent : magazine ? ink : new Color32(170,40,43,255);
             stampInk.a = .89f;
             stampText.color = stampInk;
-            foreach(var edge in stampFrame) if(edge)edge.color=stampInk;
+            foreach(var edge in stampFrame)if(edge)edge.enabled=false;
+            if(!_seal)
+            {
+                _seal=RoadKit.Behind(stamp,"R010");
+                _mark=RoadKit.Add(stamp,"tick",30,30,-124,0);
+            }
+            _seal.sprite=RoadKit.Art(data.success?"R010":"R011");
+            _mark.sprite=RoadKit.Art(data.success?(data.isBoss?"crown":"tick"):"cross");
+            _seal.color=_mark.color=stampInk;
+            stampText.rectTransform.sizeDelta=new Vector2(240,58);
+            stampText.rectTransform.anchoredPosition=new Vector2(14,0);
             Box(rankImage.rectTransform,1133,563,155,155);
             float sx=hasRank?1340:1260, sw=hasRank?285:425;
             Print(scoreText,sx,532,sw,77,hasRank?46:60,ink);
@@ -506,10 +516,9 @@ namespace ContextStage
             Print(statAudience,1269,745,400,74,26,ink);
             Print(articleBody,662,822,856,50,25,ink,TextAlignmentOptions.MidlineLeft);
             Box((RectTransform)primaryButton.transform,1302,822,361,55);
-            primaryButton.targetGraphic.color = magazine?spot:ink;
-            primaryLabel.color = Color.white;
-            primaryLabel.rectTransform.sizeDelta = new Vector2(345,55);
-            primaryLabel.rectTransform.anchoredPosition = Vector2.zero;
+            RoadKit.Key(primaryButton,"R03",2.6f);
+            primaryLabel.color=Color.white;
+            RoadKit.Place(primaryLabel,-14,1,296,52);
         }
 
         void FitTypography()
@@ -571,7 +580,11 @@ namespace ContextStage
                 if (backdrop.TryGetComponent<Image>(out var ink)) ink.color = Color.black;
             }
             if (primaryButton != null) primaryButton.interactable = false;
-            if (skipCatcher != null) skipCatcher.gameObject.SetActive(true);
+            if (skipCatcher != null)
+            {
+                skipCatcher.interactable = false;
+                skipCatcher.gameObject.SetActive(true);
+            }
             // The first frame of the front page must never overlap a live stage, even at tall aspects.
             if (paper != null)
             {
@@ -609,6 +622,10 @@ namespace ContextStage
             float stampStarted = -1f;
             while (true)
             {
+                // Wait for the actual shutter, not a wall-clock timeout: a long frame can delay the reel.
+                // A pointer held during the last card or the flash must not skip on release.
+                if (skipCatcher && !skipCatcher.interactable && !SkipHeld())
+                    skipCatcher.interactable = true;
                 t += Mathf.Min(.075f, Time.unscaledDeltaTime) * (_finale?.PaperRate ?? 1f);
 
                 if (paper != null)
@@ -662,6 +679,13 @@ namespace ContextStage
             _routine = null;
             ApplyFinalState();
         }
+
+        static bool SkipHeld() =>
+            Mouse.current?.leftButton.isPressed == true ||
+            Touchscreen.current?.primaryTouch.press.isPressed == true ||
+            Keyboard.current?.enterKey.isPressed == true ||
+            Keyboard.current?.spaceKey.isPressed == true ||
+            Gamepad.current?.buttonSouth.isPressed == true;
 
         IEnumerator FadeGroup(CanvasGroup group, float target, float duration)
         {

@@ -57,13 +57,8 @@ namespace ContextStage
             r.sizeDelta=new Vector2(154,54);
             var btn=go.GetComponent<Button>();
             btn.targetGraphic=go.GetComponent<Image>();
-            btn.targetGraphic.color=new Color32(31,22,56,235);
-            var colors=btn.colors;
-            colors.highlightedColor=new Color(1.8f,1.6f,1.45f,1);
-            btn.colors=colors;
+            RoadKit.Key(btn,"C06",2);
             btn.onClick.AddListener(action);
-            var stripe=Picture(r,"#stripe",-74,0,5,54);
-            stripe.color=new Color32(255,79,129,255);
             var text=new GameObject("Caption",typeof(RectTransform),typeof(Text)).GetComponent<Text>();
             text.rectTransform.SetParent(r,false);
             text.rectTransform.sizeDelta=r.sizeDelta;

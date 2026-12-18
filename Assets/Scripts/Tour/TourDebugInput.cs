@@ -263,6 +263,11 @@ namespace ContextStage
             if (playing)
             {
                 BossBattleRule boss = FindFirstObjectByType<BossBattleRule>();
+                if (GameLanguage.English)
+                    return $"[DEBUG] {stageName} · {phase}  |  Home: clear   Shift+Home: S rank   Delete: fail   End: finish   F5: event" +
+                        (boss && boss.IsActive
+                            ? $"\nBOSS Rivals {boss.RivalFans} / Us {boss.OurFans}{(boss.IsRevenge ? "  REVENGE" : "")}  F4: drain  F6: preview  F7: fans −2  F8: trigger  F9: win"
+                            : "");
                 string bossLine = boss != null && boss.IsActive
                     ? $"\nBOSS 라이벌 팬 {boss.RivalFans} / 우리 {boss.OurFans}{(boss.IsRevenge ? "  REVENGE" : "")}  F4: 드레인  F6: 연출  F7: 팬 −2  F8: 패턴 즉시  F9: 패턴 성공"
                     : "";
@@ -270,7 +275,8 @@ namespace ContextStage
             }
 
             if (TourRunManager.HasInstance && TourRunManager.Instance.CurrentRun != null)
-                return $"[DEBUG] {stageName} · {phase}  |  F10: 현재 단계 자동 진행 (공연은 클리어 처리)  F12: 저장 초기화";
+                return $"[DEBUG] {stageName} · {phase}  |  " +
+                    GameLanguage.Pick("F10: 현재 단계 자동 진행 (공연은 클리어 처리)  F12: 저장 초기화", "F10: advance / clear show  F12: reset save");
 
             return null;
         }

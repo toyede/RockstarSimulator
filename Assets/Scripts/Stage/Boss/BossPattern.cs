@@ -84,10 +84,10 @@ namespace ContextStage
         {
             get
             {
-                if (_targets.Count == 0) return "라이벌의 트랙에 답하라!";
+                if (_targets.Count == 0) return GameLanguage.Pick("라이벌의 트랙에 답하라!", "Answer the rival track!");
                 var names = new List<string>(_targets.Count);
-                for (int i = 0; i < _targets.Count; i++) names.Add(_targets[i].DisplayName);
-                return $"라이벌의 트랙에 답하라 — [{string.Join("] · [", names)}] 사용!";
+                for (int i = 0; i < _targets.Count; i++) names.Add(CardRuntimePresentation.Resolve(_targets[i]).DisplayName);
+                return GameLanguage.Pick($"라이벌의 트랙에 답하라 — [{string.Join("] · [", names)}] 사용!", $"Answer with [{string.Join("] · [", names)}]!");
             }
         }
         public override string ProgressText => $"{_played.Count} / {_targets.Count}";
@@ -213,8 +213,8 @@ namespace ContextStage
         public override string Id => "guest_list";
         public override string Title => "GUEST LIST";
         public override string Instruction =>
-            $"상대 팬이 {RequestLabel(_request)} 을(를) 요청한다 — Special 카드를 직접 드롭!";
-        public override string ProgressText => Achieved ? "합류!" : (_spawned ? "요청 대기 중" : "등장 중");
+            GameLanguage.Pick($"상대 팬이 {RequestLabel(_request)} 을(를) 요청한다 — Special 카드를 직접 드롭!", $"Play a {RequestLabel(_request)} Special on the rival fan!");
+        public override string ProgressText => Achieved ? GameLanguage.Pick("합류!", "Joined!") : (_spawned ? GameLanguage.Pick("요청 대기 중", "Awaiting request") : GameLanguage.Pick("등장 중", "Arriving"));
         public override float Window
         {
             get
@@ -290,8 +290,8 @@ namespace ContextStage
         public override string Id => "beatmatch";
         public override MissionGoal Goal => new(_played, Required, Broken);
         public override string Title => "BEATMATCH";
-        public override string Instruction => $"박자를 놓치지 마 — 콤보를 지키며 카드 {Required}장!";
-        public override string ProgressText => Broken ? "콤보 끊김" : $"{_played} / {Required}";
+        public override string Instruction => GameLanguage.Pick($"박자를 놓치지 마 — 콤보를 지키며 카드 {Required}장!", $"Keep your combo for {Required} cards!");
+        public override string ProgressText => Broken ? GameLanguage.Pick("콤보 끊김", "Combo broken") : $"{_played} / {Required}";
 
         public override void Begin() => _played = 0;
 
@@ -327,10 +327,10 @@ namespace ContextStage
             get
             {
                 if (_sealOwner != this)
-                    return $"일부 성향의 일반 카드 봉인 — 나머지 카드로 좋은 반응 {Required}번!";
+                    return GameLanguage.Pick($"일부 성향의 일반 카드 봉인 — 나머지 카드로 좋은 반응 {Required}번!", $"Some cards sealed. Get {Required} good reactions!");
                 var labels = new List<string>(_banned.Count);
                 for (int i = 0; i < _banned.Count; i++) labels.Add(PreferenceLabel(_banned[i]));
-                return $"{string.Join(" · ", labels)} 일반 카드 봉인 — 나머지 카드로 좋은 반응 {Required}번!";
+                return GameLanguage.Pick($"{string.Join(" · ", labels)} 일반 카드 봉인 — 나머지 카드로 좋은 반응 {Required}번!", $"{string.Join(" · ", labels)} sealed. Get {Required} good reactions!");
             }
         }
         public override string ProgressText => $"{_positives} / {Required}";
@@ -376,7 +376,7 @@ namespace ContextStage
     {
         public override string Id => "drop";
         public override string Title => "DROP";
-        public override string Instruction => "빌드업이 끝나기 전에 FEVER 를 터뜨려라!";
+        public override string Instruction => GameLanguage.Pick("빌드업이 끝나기 전에 FEVER 를 터뜨려라!", "Trigger Fever before the drop!");
         public override string ProgressText
         {
             get
@@ -386,7 +386,7 @@ namespace ContextStage
                 int interval = FeverSystem.Instance.Config.FeverComboInterval;
                 int combo = ComboSystem.Instance.CurrentCombo;
                 int need = interval - (combo % interval);
-                return $"피버까지 콤보 {need}";
+                return GameLanguage.Pick($"피버까지 콤보 {need}", $"{need} combo to Fever");
             }
         }
 

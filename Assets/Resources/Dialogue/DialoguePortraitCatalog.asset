@@ -53,9 +53,9 @@ MonoBehaviour:
   - speakerId: rival
     emotionIds: []
     frames:
-    - {fileID: 21300000, guid: d7840cb44949fb540b55bd154ef4c418, type: 3}
-    - {fileID: 21300000, guid: e07f10a4a6a93e442900eb6128e5974e, type: 3}
-    - {fileID: 21300000, guid: 2d3b70d0abb06564b9bff697854162e5, type: 3}
+    - {fileID: 21300000, guid: c261d6a4a7fd2ef46bde7a4d6770952a, type: 3}
+    - {fileID: 21300000, guid: 3d7b06fa1434d2a4f9e2630716f0d1ee, type: 3}
+    - {fileID: 21300000, guid: 9697331f61d23314583e0b35373668c1, type: 3}
     frameInterval: 0.45
   - speakerId: skunk
     emotionIds: []

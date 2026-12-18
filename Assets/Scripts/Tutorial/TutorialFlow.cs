@@ -114,6 +114,7 @@ namespace ContextStage
         void OnEnable()
         {
             s_active = this;
+            GameLanguage.Changed += RefreshLanguage;
             EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
             EventBus.Subscribe<CardResolved>(OnCardResolved);
             EventBus.Subscribe<FeverStateChanged>(OnFeverChanged);
@@ -130,6 +131,7 @@ namespace ContextStage
 
         void OnDisable()
         {
+            GameLanguage.Changed -= RefreshLanguage;
             if (s_active == this) s_active = null;
             _pendingStartAt = -1f;
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
@@ -677,6 +679,65 @@ namespace ContextStage
             else if (!e.IsActive && _phase == Phase.FeverPlay) EndTutorial(true, true);
         }
 
+        // Changing the language of a paused lesson must not deal new cards,
+        // respawn fans, change timers, or replay the current demonstration.
+        void RefreshLanguage()
+        {
+            if (!IsRunning || _restarting || s_active != this || _dragGuide == null) return;
+            _dragGuide.RefreshPrompt();
+            _dragGuide.SetOutfitLabels(_script.ChillOutfit, _script.SingalongOutfit, _script.MoshOutfit);
+            if (_phase == Phase.Graduation) ShowGraduationText();
+            else _dragGuide.SetCaption(Caption());
+        }
+
+        string Caption()
+        {
+            switch (_phase)
+            {
+                case Phase.FirstCard: return L("카드를 *클릭*하거나 *위로 드래그*해 보세요", "*Click* a card or *drag it up*");
+                case Phase.Discovered: return L("*알아냈어요!* 이 관객의 취향을 파악했어요", "*Got it!* You read this fan's taste");
+                case Phase.OutfitRead:
+                    string outfit = OutfitLabel(_script.OutfitTarget);
+                    return L($"*{outfit}* 관객이 좋아하는 *색*의 카드를 내 보세요",
+                        $"Play the card in the *{outfit}* fan's favorite *color*");
+                case Phase.MoodRead:
+                    return _moodBeat == 0
+                        ? L("{calm} *잔잔한* 관객", "{calm} *Calm* fans")
+                        : _moodBeat == 1
+                            ? L("{hot} *신난* 관객", "{hot} *Excited* fans")
+                            : L("{calm} 잔잔할 땐 *물결*  /  {hot} 신나면 *불꽃*",
+                                "{calm} *Waves* for calm fans  /  {hot} *Flames* for excited fans");
+                case Phase.Inspect:
+                    return _inspectSeenFor < 0
+                        ? L("관객에게 마우스를 *올리거나* *꾹* 누르면 속마음이 보여요",
+                            "*Hover* over a fan, or *press and hold*, to see what they think")
+                        : L("관객의 기분 {calm}{hot}과 *속마음*이 보여요",
+                            "You can see the fan's mood {calm}{hot} and *thoughts*");
+                case Phase.Preview: return L("같은 카드, 다른 반응!  *마우스를 올려* {mark} 표정을 비교하세요 (터치: 꾹)",
+                    "*Hover* to compare {mark} faces for the same card (touch: hold)");
+                case Phase.PreviewPlay: return L("{like} 좋아요   {meh} 보통   {dislike} 싫어요\n*클릭* 또는 *위로 드래그*해서 연주하세요",
+                    "{like} Like   {meh} Neutral   {dislike} Dislike\n*Click* or *drag up* to play");
+                case Phase.FirstHeat: return L("{hot} 신난 관객에게 {hot} 카드!", "{hot} cards for {hot} excited fans!");
+                case Phase.ComboFever:
+                    int n = FeverInterval();
+                    return L($"*{n}콤보* → *FEVER*", $"*{n} combo* → *FEVER*");
+                case Phase.FeverPlay: return FeverCaption();
+                case Phase.LightRead:
+                    return _lightExample == 0
+                        ? L("정장이 많으면 *하늘색* 조명", "More suits · *cyan* lights")
+                        : _lightExample == 1 ? L("트레이닝복이 많으면 *보라색* 조명", "More tracksuits · *purple* lights")
+                        : L("펑크룩이 많으면 *빨간색* 조명", "More punk outfits · *red* lights");
+                case Phase.SpecialUse:
+                    return _specialLessonIndex == 0
+                        ? L("저격 카드를 누르고, 스페셜 관객을 *클릭*하세요", "Select the target card, then *click* the special fan")
+                        : "";
+                case Phase.SpecialExplain:
+                    var lesson = SpecialLessons[_specialLessonIndex];
+                    return $"*{CardLingo.Name(lesson.cardId, lesson.cardName)}* · {L(lesson.effect, EnglishSpecialEffect(lesson.stage))}";
+                default: return "";
+            }
+        }
+
         void SetPhase(Phase phase)
         {
             if (_dragGuide != null) _dragGuide.Hide();
@@ -761,8 +822,7 @@ namespace ContextStage
             _discoveredId = default;
             UseHand(_script.FirstHand);
             Focus(true, TutorialOverlayUI.HudPart.None, null);
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.FirstCard,
-                L("카드를 *클릭*하거나 *위로 드래그*해 보세요", "*Click* a card or *drag it up*"),
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.FirstCard, Caption(),
                 cardId: _script.FirstCard);
         }
 
@@ -790,8 +850,7 @@ namespace ContextStage
             _spotActors.Clear();
             if (actor != null) _spotActors.Add(actor);
             Focus(true, TutorialOverlayUI.HudPart.None, _spotActors);
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Discovered,
-                L("*알아냈어요!* 이 관객의 취향을 파악했어요", "*Got it!* You read this fan's taste"), actor);
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Discovered, Caption(), actor);
         }
 
         // 2. 옷차림 = 좋아하는 색. 관객 머리 위에 옷 이름, 관객 옆과 손패에 같은 색 칩. 관객과 손패만 밝다.
@@ -801,10 +860,7 @@ namespace ContextStage
             SetPhase(Phase.OutfitRead);
             UseHand(_script.OutfitHand);
             Focus(true, TutorialOverlayUI.HudPart.None, FanActors(null));
-            string outfit = OutfitLabel(_script.OutfitTarget);
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Outfit,
-                L($"*{outfit}* 관객이 좋아하는 *색*의 카드를 내 보세요",
-                  $"Play the card in the *{outfit}* fan's favorite *color*"),
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Outfit, Caption(),
                 cardId: _script.OutfitCard);
             _dragGuide.SetOutfitTarget(_script.OutfitTarget);
         }
@@ -853,12 +909,7 @@ namespace ContextStage
             SetAction(CurrentStepId, StepAction.None);
             if (beat == 1) AddExcitedFan();
             SpotlightMoodFans();
-            _dragGuide.SetCaption(beat == 0
-                ? L("{calm} *잔잔한* 관객", "{calm} *Calm* fans")
-                : beat == 1
-                    ? L("{hot} *신난* 관객", "{hot} *Excited* fans")
-                    : L("{calm} 잔잔할 땐 *물결*  /  {hot} 신나면 *불꽃*",
-                        "{calm} *Waves* for calm fans  /  {hot} *Flames* for excited fans"));
+            _dragGuide.SetCaption(Caption());
             _dragGuide.SetMoodBeat(beat);
         }
 
@@ -897,9 +948,7 @@ namespace ContextStage
             _inspectSeenFor = -1f;
             AudienceMemberActor demo = InspectDemoActor();
             Focus(true, TutorialOverlayUI.HudPart.None, FanActors(null));
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Inspect,
-                L("관객에게 마우스를 *올리거나* *꾹* 누르면 속마음이 보여요",
-                    "*Hover* over a fan, or *press and hold*, to see what they think"), demo);
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Inspect, Caption(), demo);
         }
 
         // 시연은 아직 모르는 관객에게 한다. 3단계에서 들어온 신난 관객이 우선이다.
@@ -930,8 +979,7 @@ namespace ContextStage
                 if (revealed)
                 {
                     _inspectSeenFor = 0f;
-                    _dragGuide.SetCaption(L("관객의 기분 {calm}{hot}과 *속마음*이 보여요",
-                        "You can see the fan's mood {calm}{hot} and *thoughts*"));
+                    _dragGuide.SetCaption(Caption());
                 }
                 // 살펴보지 못하는 환경(입력 없음 등)에서 멈추지 않게 한참 뒤에는 넘어간다.
                 else if (_phaseTimer >= PreviewUnlockFallbackSeconds * 2f) EnterPreview();
@@ -973,9 +1021,7 @@ namespace ContextStage
             }
             UseHand(_script.PreviewHand);
             Focus(true, TutorialOverlayUI.HudPart.None, FanActors(null));
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Preview,
-                L("같은 카드, 다른 반응!  *마우스를 올려* {mark} 표정을 비교하세요 (터치: 꾹)",
-                    "*Hover* to compare {mark} faces for the same card (touch: hold)"),
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Preview, Caption(),
                 cardId: _script.PreviewCard);
         }
 
@@ -996,9 +1042,7 @@ namespace ContextStage
         void EnterPreviewPlay()
         {
             SetPhase(Phase.PreviewPlay);
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.PreviewPlay,
-                L("{like} 좋아요   {meh} 보통   {dislike} 싫어요\n*클릭* 또는 *위로 드래그*해서 연주하세요",
-                    "{like} Like   {meh} Neutral   {dislike} Dislike\n*Click* or *drag up* to play"),
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.PreviewPlay, Caption(),
                 cardId: _script.PreviewCard);
         }
 
@@ -1018,8 +1062,7 @@ namespace ContextStage
             overlay.SetHudLit(TutorialOverlayUI.HudPart.None);
             overlay.SetDim(true);
             overlay.Spotlight(actor);
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Heat,
-                L("{hot} 신난 관객에게 {hot} 카드!", "{hot} cards for {hot} excited fans!"), actor, _script.HeatCard);
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Heat, Caption(), actor, _script.HeatCard);
         }
 
         // 6. 콤보를 채우면 피버. 콤보 게이지와 손패만 밝다.
@@ -1032,8 +1075,7 @@ namespace ContextStage
             foreach (var id in _spawned) roster.SetMoodLock(id, false);
             Focus(true, TutorialOverlayUI.HudPart.Combo, null);
             UseHand(_script.ComboHand);
-            int n = FeverInterval();
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Meter, L($"*{n}콤보* → *FEVER*", $"*{n} combo* → *FEVER*"));
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Meter, Caption());
         }
 
         void StartScriptedFever()
@@ -1042,7 +1084,7 @@ namespace ContextStage
             if (_phase != Phase.FeverPlay) EnterFeverPlay(); // 피버 시스템이 없으면 그대로 진행
         }
 
-        // 7. 피버 중엔 무엇을 내도 점수. 정해진 장수를 낼 때까지 피버가 끝나지 않는다.
+        // 7. 피버 중엔 공연 카드로 득점. 정해진 장수를 낼 때까지 피버가 끝나지 않는다.
         void EnterFeverPlay()
         {
             SetPhase(Phase.FeverPlay);
@@ -1050,13 +1092,13 @@ namespace ContextStage
             if (FeverSystem.HasInstance) FeverSystem.Instance.SetTutorialHold(true);
             UseHand(_script.FeverHand);
             Focus(false, TutorialOverlayUI.HudPart.Combo | TutorialOverlayUI.HudPart.Score, null);
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Fever, FeverCaption());
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Fever, Caption());
         }
 
         // 남은 장수는 꽉 찬 점, 낸 장수는 빈 고리.
         string FeverCaption()
         {
-            var text = new System.Text.StringBuilder(L("*FEVER* 중엔 어떤 카드든 점수!", "In *FEVER*, every card scores!"));
+            var text = new System.Text.StringBuilder(L("*FEVER* 중엔 공연 카드로 득점!", "In *FEVER*, play music cards to score!"));
             text.Append('\n');
             for (int i = 0; i < _script.FeverPlays; i++) text.Append(i < _stepPlays ? "{ring}" : "{dot}");
             return text.ToString();
@@ -1077,9 +1119,14 @@ namespace ContextStage
         void EnterGraduation()
         {
             SetPhase(Phase.Graduation);
-            bool outlinesStay = AugmentRuntime.Current.RevealAudiencePreferences;
             overlay.SetDim(false);
             overlay.Spotlight(null);
+            ShowGraduationText();
+        }
+
+        void ShowGraduationText()
+        {
+            bool outlinesStay = AugmentRuntime.Current.RevealAudiencePreferences;
             overlay.ShowMessage(
                 L("가장 많은 취향이 조명 색이 돼요", "The biggest fan group sets the lights"),
                 outlinesStay
@@ -1107,10 +1154,7 @@ namespace ContextStage
                 (index == 0 ? CrowdPreference.Mosh : CrowdPreference.Chill, middleEngagement),
                 (type, middleEngagement));
             FindFirstObjectByType<StageLightController>()?.SetHeatStage(type.ToHeatStage(), true);
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Caption, index == 0
-                ? L("정장이 많으면 *하늘색* 조명", "More suits · *cyan* lights")
-                : index == 1 ? L("운동복이 많으면 *보라색* 조명", "More tracksuits · *purple* lights")
-                : L("검은 티가 많으면 *빨간색* 조명", "More black tees · *red* lights"));
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Caption, Caption());
         }
 
         void BeginSpecialLessons()
@@ -1171,9 +1215,7 @@ namespace ContextStage
             Transform fan = null;
             if (target != null) fan = target.FollowTarget != null ? target.FollowTarget : target.transform;
             overlay.SpotlightRoot(fan, PreferenceOf(lesson.stage));
-            _dragGuide.ShowSpecial(overlay, _specialLessonIndex == 0
-                ? L("저격 카드를 누르고, 스페셜 관객을 *클릭*하세요", "Tap the sniper card, then *click* the special fan")
-                : "");
+            _dragGuide.ShowSpecial(overlay, Caption());
         }
 
         static CrowdPreference PreferenceOf(HeatStage stage) => stage switch
@@ -1189,17 +1231,8 @@ namespace ContextStage
             SetPhase(Phase.SpecialExplain);
             overlay.SetDim(false);
             overlay.Spotlight(null);
-            var lesson = SpecialLessons[_specialLessonIndex];
-            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Caption,
-                $"*{L(lesson.cardName, EnglishSpecialName(lesson.stage))}* · {L(lesson.effect, EnglishSpecialEffect(lesson.stage))}");
+            _dragGuide.ShowCue(overlay, TutorialDragGuideUI.Cue.Caption, Caption());
         }
-
-        static string EnglishSpecialName(HeatStage type) => type switch
-        {
-            HeatStage.Chill => "Get a Response",
-            HeatStage.Singalong => "Pass the Mic",
-            _ => "Open the Mosh Pit!"
-        };
 
         static string EnglishSpecialEffect(HeatStage type) => type switch
         {

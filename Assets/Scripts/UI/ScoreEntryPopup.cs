@@ -45,9 +45,24 @@ namespace ContextStage
 
         protected override void OnOpen()
         {
-            if (scoreLabel != null) scoreLabel.text = $"SCORE {GameManager.Instance.Score}";
+            if (scoreLabel != null)
+            {
+                // Leave room for the score beside the crown, including a full ten-digit total.
+                scoreLabel.resizeTextMinSize = 24;
+                scoreLabel.resizeTextMaxSize = 70;
+                scoreLabel.resizeTextForBestFit = true;
+                scoreLabel.alignment = TextAnchor.MiddleLeft;
+                scoreLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
+                var scoreRect = scoreLabel.rectTransform;
+                float grow = 430 - scoreRect.rect.width;
+                scoreRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 430);
+                scoreRect.anchoredPosition += Vector2.right * grow * scoreRect.pivot.x;
+                scoreLabel.text = $"SCORE {GameManager.Instance.Score}";
+            }
             if (nameInput != null)
             {
+                if (nameInput.placeholder is Text hint)
+                    hint.text = GameLanguage.Pick("닉네임 입력 |", "Nickname |");
                 nameInput.text = string.Empty;
                 nameInput.interactable = true;
             }

@@ -36,6 +36,7 @@ namespace ContextStage
         float _visibleUntil;
         float _hiddenAt;
         bool _animating;
+        Image _tape;
 
         void Awake()
         {
@@ -111,6 +112,11 @@ namespace ContextStage
             var c = tipText.color;
             c.a = alpha;
             tipText.color = c;
+            if (_tape)
+            {
+                _tape.color = new Color(1f,1f,1f,alpha);
+                _tape.enabled = alpha > 0;
+            }
         }
 
         void ConfigureTipLayout()
@@ -118,7 +124,15 @@ namespace ContextStage
             if (tipText == null) return;
 
             RectTransform rect = tipText.rectTransform;
-            rect.sizeDelta = new Vector2(1100f, 90f);
+            rect.sizeDelta = new Vector2(1020f, 78f);
+            _tape = RoadKit.Add(rect.parent, "T07", 1100, 102);
+            var paper = _tape.rectTransform;
+            paper.anchorMin = rect.anchorMin;
+            paper.anchorMax = rect.anchorMax;
+            paper.pivot = rect.pivot;
+            paper.anchoredPosition = rect.anchoredPosition + Vector2.Scale(
+                rect.pivot - Vector2.one * 0.5f, paper.sizeDelta - rect.sizeDelta);
+            paper.SetSiblingIndex(rect.GetSiblingIndex());
 
             tipText.fontSize = 26;
             tipText.resizeTextForBestFit = true;
@@ -127,7 +141,7 @@ namespace ContextStage
             tipText.alignment = TextAnchor.MiddleCenter;
             tipText.horizontalOverflow = HorizontalWrapMode.Wrap;
             tipText.verticalOverflow = VerticalWrapMode.Overflow;
-            tipText.lineSpacing = 0.9f;
+            tipText.lineSpacing = 1.1f;
         }
 
         [ContextMenu("Debug/Reset All Tip Flags")]

@@ -258,17 +258,17 @@ namespace ContextStage
 
             if (joinedCount > 0 && !string.IsNullOrEmpty(joinedFormat))
             {
-                string joined = string.Format(joinedFormat, joinedCount);
+                string joined = string.Format(GameLanguage.Pick(joinedFormat, "Fans +{0}"), joinedCount);
                 if (hasRequest && TryGetJoinedColor(request, out Color color))
                     joined = $"<color=#{ColorUtility.ToHtmlStringRGB(color)}>{joined}</color>";
                 _segments.Add(joined);
             }
 
             if (boostedCount > 0 && !string.IsNullOrEmpty(boostedFormat))
-                _segments.Add(string.Format(boostedFormat, boostedCount));
+                _segments.Add(string.Format(GameLanguage.Pick(boostedFormat, "Boosted: {0}"), boostedCount));
 
             if (calmedCount > 0 && !string.IsNullOrEmpty(calmedFormat))
-                _segments.Add(string.Format(calmedFormat, calmedCount));
+                _segments.Add(string.Format(GameLanguage.Pick(calmedFormat, "Calmed: {0}"), calmedCount));
 
             _builder.Clear();
             for (int i = 0; i < _segments.Count; i++)

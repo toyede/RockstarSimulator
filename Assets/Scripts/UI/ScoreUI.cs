@@ -88,6 +88,7 @@ namespace ContextStage
         {
             if (GetComponent<ScoreLossPresentation>() == null)
                 gameObject.AddComponent<ScoreLossPresentation>();
+            GameLanguage.Changed += RefreshOpeningGoal;
             EventBus.Subscribe<ScoreChanged>(OnScoreChanged);
             EventBus.Subscribe<CardScoreApplied>(OnCardScore);
             EventBus.Subscribe<PerformanceTimeChanged>(OnPerformanceTime);
@@ -123,6 +124,7 @@ namespace ContextStage
         void OnDisable()
         {
             if (_flights) _flights.Clear();
+            GameLanguage.Changed -= RefreshOpeningGoal;
             EventBus.Unsubscribe<ScoreChanged>(OnScoreChanged);
             EventBus.Unsubscribe<CardScoreApplied>(OnCardScore);
             EventBus.Unsubscribe<PerformanceTimeChanged>(OnPerformanceTime);
@@ -150,10 +152,10 @@ namespace ContextStage
             string Signed(int n) => n.ToString("+#,0;-#,0;0");
             string boost = Mathf.Approximately(result.AugmentMultiplier, 1f) ? "" : $" ×{result.AugmentMultiplier:0.##}";
             string label;
-            if (card.PlayedDuringFever)
-                label = $"FEVER {Signed(card.FeverBonusScore)}";
-            else if (card.Role == CardRole.Utility && card.RawScore == 0)
+            if (card.Role == CardRole.Utility && card.RawScore == 0)
                 return ""; // This play has no audience judgement. Do not keep the preceding receipt.
+            if (card.PlayedDuringFever && card.Role != CardRole.Utility)
+                label = $"FEVER {Signed(card.FeverBonusScore)}";
             else
                 label = (card.IsSpecialHit ? GameLanguage.Pick("저격 ", "Hit ") : GameLanguage.Pick("관객 ", "Crowd ")) +
                     $"{Signed(card.RawScore)} ×{card.ComboMultiplier:0.##}";
@@ -332,7 +334,7 @@ namespace ContextStage
                 r.anchorMin = r.anchorMax = new Vector2(1f, 0f); r.pivot = new Vector2(1f, 1f);
                 r.sizeDelta = new Vector2(480f, 44f);
             }
-            _drainText.text = $"−{e.Amount:N0}점";
+            _drainText.text = GameLanguage.Pick($"−{e.Amount:N0}점", $"-{e.Amount:N0} pts");
             _drainText.gameObject.SetActive(true); _drainAge = 0f;
         }
 

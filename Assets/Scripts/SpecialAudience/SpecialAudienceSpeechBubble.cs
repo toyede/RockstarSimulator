@@ -166,7 +166,7 @@ namespace ContextStage
             Color32 dark = new Color32(25, 17, 31, 255);
             Color32 cream = new Color32(255, 243, 213, 255);
             _popup = Child(_screen, "Request", 78, 84);
-            _popup.gameObject.AddComponent<MissionAssistPixel>().Set(MissionAssistPixel.Shape.Plate, dark, cream);
+            RoadKit.Behind(_popup,"H05",0,0,2);
             _arrow = Child(_popup, "Pointer", 24, 24).gameObject.AddComponent<MissionAssistPixel>();
             _arrow.Set(MissionAssistPixel.Shape.Down, cream, dark);
             var clip = Child(_popup, "Crop", 66, 63);
@@ -317,10 +317,10 @@ namespace ContextStage
             {
                 _hit = e.Reason == SpecialAudienceEndReason.SpecialHit;
                 _out = _hit ? .38f : .14f;
-                _clock.enabled = false;
-                _picture.enabled = !_hit;
-                _reticle.enabled = false;
-                _check.enabled = _hit;
+                if(_clock)_clock.enabled = false;
+                if(_picture)_picture.enabled = !_hit;
+                if(_reticle)_reticle.enabled = false;
+                if(_check)_check.enabled = _hit;
             }
             _requestActive = false;
             Hide();

@@ -14,17 +14,23 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ContextStage.PerformanceFieldGuideArt
   outfits:
   - preference: 0
-    firstAnimal: {fileID: 21300000, guid: af886285f84a527428fe0bf2a991e417, type: 3}
-    secondAnimal: {fileID: 21300000, guid: 196415af16dfaa245829086bd2b8dd40, type: 3}
-    excited: {fileID: 21300000, guid: 70f763fb547a4f542baf110cc12fccfb, type: 3}
+    firstAnimal: {fileID: 2309113859302150273, guid: 04246f081cfda7b4f806bb5383c212cb, type: 3}
+    secondAnimal: {fileID: -8629702730874001543, guid: 04246f081cfda7b4f806bb5383c212cb, type: 3}
+    excited: {fileID: -8639829853184955565, guid: 728c7ab404eb20b44b4e7007e6450f20, type: 3}
   - preference: 1
-    firstAnimal: {fileID: 21300000, guid: c6030d5d92427d245a01f502243c317a, type: 3}
-    secondAnimal: {fileID: 21300000, guid: 279e708884205454f8aef22444378d0d, type: 3}
-    excited: {fileID: 21300000, guid: 86c36e9d4d9ec264cb58d810911809ac, type: 3}
+    firstAnimal: {fileID: -5777026620197060292, guid: 6c4c3dbd934ac964dab74220ce39183e, type: 3}
+    secondAnimal: {fileID: 4642120117656625750, guid: 6c4c3dbd934ac964dab74220ce39183e, type: 3}
+    excited: {fileID: -726946101472112622, guid: ca73624d4d442e64aa89947071184962, type: 3}
   - preference: 2
-    firstAnimal: {fileID: 21300000, guid: 69abe109a051a12448e44fffacaf2bc4, type: 3}
-    secondAnimal: {fileID: 21300000, guid: 6cd148107431df945b7661c909a582c6, type: 3}
-    excited: {fileID: 21300000, guid: cab5f7f2cff505c4caa8ff51eb9d2b0e, type: 3}
+    firstAnimal: {fileID: -6063274344581603698, guid: e9ff8a31f27f864418af6d6472344d8a, type: 3}
+    secondAnimal: {fileID: -7294206491328013220, guid: e9ff8a31f27f864418af6d6472344d8a, type: 3}
+    excited: {fileID: 665482933772054235, guid: 6fcfc897bd41eaa438afeaf0926272f7, type: 3}
   preferenceColors: {fileID: 11400000, guid: a696a3a0df333c341ae56dd83cd9974d, type: 2}
   calmMoodIcon: {fileID: 21300000, guid: dc2124ee85245f4499f41e76436b6d36, type: 3}
   excitedMoodIcon: {fileID: 21300000, guid: 5edbb9fda3253b14dbdc552dd2e6a71f, type: 3}
+  requestingFan: {fileID: 21300000, guid: 519d2219c3f64ff44ad55c2d7112494b, type: 3}
+  sight: {fileID: 21300000, guid: 5cd7f0906b3d1834797b210952e7cb03, type: 3}
+  feverLogo: {fileID: -7700802899898469551, guid: c1c27fe1ccd2d4f4bbe9638abf4b7eda, type: 3}
+  deck: {fileID: 11400000, guid: 87cc67db836168d4daef0bab52eeb4b8, type: 2}
+  fever: {fileID: 11400000, guid: 84d715220e53f6440a757b31f18c6269, type: 2}
+  battle: {fileID: 11400000, guid: 653a1d0a621210549963029493086407, type: 2}

@@ -15,6 +15,17 @@ namespace ContextStage
     /// </summary>
     public class OptionsPopup : UIPopup
     {
+        Dropdown _modeMenu;
+        RectTransform _modeArrow;
+        bool _wasOpen;
+        void LateUpdate()
+        {
+            if (!_modeMenu || !_modeArrow || !_modeMenu.gameObject.activeInHierarchy) return;
+            bool expanded = _modeMenu.transform.Find("Dropdown List") != null;
+            if (_wasOpen == expanded) return;
+            _wasOpen = expanded;
+            _modeArrow.localEulerAngles = new Vector3(0, 0, _wasOpen ? 90 : -90);
+        }
         PausePopup _coveredPause;
         Text _language, _metrics, _metricsNote;
 
@@ -51,6 +62,91 @@ namespace ContextStage
                 RefreshExtras();
             });
             _metricsNote = CreateLabel(parent, "PlaytestMetricsNotice", -490f, 50f, font, 15);
+            Dress(parent);
+        }
+
+        Image _lever;
+
+        void Dress(RectTransform p)
+        {
+            p.sizeDelta = new Vector2(640,680);
+            RoadKit.Skin(p,"O01",4);
+            void Position(string name,float x,float y,float w,float h) =>
+                RoadKit.Place(p.Find(name),x,340-y,w,h);
+            Position("Title",0,63,544,56);
+            Position("MasterVolumeLabel",0,126,544,40);
+            Position("MasterVolumeSlider",-56,177,432,60);
+            Position("MasterVolumeValueLabel",224,177,86,38);
+            Position("DisplayModeLabel",0,244,544,42);
+            Position("CurrentModeLabel",-175,301,188,52);
+            Position("DisplayModeDropdown",106,301,332,60);
+            Position("GameLanguage",0,383,544,60);
+            Position("PlaytestMetrics",0,458,544,60);
+            Position("PlaytestMetricsNotice",0,527,520,58);
+            var close=p.GetComponentInChildren<Button>(true);
+            foreach(var b in p.GetComponentsInChildren<Button>(true))
+                if(b.name!="GameLanguage" && b.name!="PlaytestMetrics")close=b;
+            if(close && close.transform.parent==p)
+                {var r=(RectTransform)close.transform; r.anchorMin=r.anchorMax=r.pivot=Vector2.one*.5f;r.anchoredPosition=new Vector2(0,-270);}
+            RoadKit.Key(_language.transform.parent.GetComponent<Button>(),"O08");
+            RoadKit.Key(_metrics.transform.parent.GetComponent<Button>(),"O08");
+            _metrics.rectTransform.sizeDelta=new Vector2(-120,0);
+            _metrics.rectTransform.anchoredPosition=new Vector2(-36,0);
+            _lever=RoadKit.Add(_metrics.transform.parent,"O091",72,36,200,2);
+            _metricsNote.color=new Color32(201,192,218,255);
+            _metricsNote.fontSize=18;
+            var slider=p.GetComponentInChildren<Slider>(true);
+            RoadKit.Place(RoadKit.Skin(slider.transform.Find("Background"),"O02"),0,0,432,48);
+            var fill=slider.fillRect;
+            RoadKit.Place(fill.parent,0,0,400,12);
+            RoadKit.Skin(fill,"O03");
+            fill.sizeDelta=Vector2.zero;fill.anchoredPosition=Vector2.zero;
+            RoadKit.Place(slider.handleRect.parent,0,0,400,48);
+            slider.handleRect.sizeDelta=new Vector2(32,0);
+            slider.handleRect.anchoredPosition=Vector2.zero;
+            var cap=RoadKit.Skin(slider.handleRect,"O04");
+            slider.targetGraphic=cap;slider.transition=Selectable.Transition.SpriteSwap;
+            slider.spriteState=new SpriteState {highlightedSprite=RoadKit.Art("O04h"),pressedSprite=RoadKit.Art("O04p")};
+            RoadKit.Add(p,"O05",96,48,224,163).transform.SetSiblingIndex(p.Find("MasterVolumeValueLabel").GetSiblingIndex());
+            var d=p.GetComponentInChildren<Dropdown>(true);
+            RoadKit.Key(d,"O06");
+            var arrow=RoadKit.Skin(d.transform.Find("Arrow"),"next");
+            RoadKit.Place(arrow,132,0,26,26);
+            _modeMenu=d;
+            _modeArrow=arrow.rectTransform;
+            _wasOpen=false;
+            arrow.rectTransform.localEulerAngles=new Vector3(0,0,-90);
+            d.captionText.color=RoadKit.Cream;
+            RoadKit.Place(d.captionText,-10,2,238,44);
+            var t=d.template;
+            RoadKit.Skin(t,"O07",3);
+            t.sizeDelta=new Vector2(0,128);
+            t.anchoredPosition=Vector2.zero;
+            var row=d.itemText.transform.parent as RectTransform;
+            var body=(RectTransform)row.parent;
+            body.sizeDelta=new Vector2(0,72);
+            body.pivot=new Vector2(.5f,1);
+            row.anchorMin=new Vector2(0,1);row.anchorMax=Vector2.one;
+            row.pivot=new Vector2(.5f,.5f);
+            row.sizeDelta=new Vector2(-16,56);row.anchoredPosition=new Vector2(0,-36);
+            var toggle=row.GetComponent<Toggle>();
+            var check=RoadKit.Skin(toggle.graphic,"tick");
+            RoadKit.Place(check,-126,0,28,28);
+            check.color=RoadKit.Gold;
+            d.itemText.color=RoadKit.Cream;
+            d.itemText.alignment=TextAnchor.MiddleCenter;
+            RoadKit.Place(d.itemText,0,0,212,50);
+            var bg=RoadKit.Skin(toggle.targetGraphic,"O08",2);
+            toggle.colors=new ColorBlock{normalColor=Color.white,highlightedColor=new Color(1.5f,1.5f,2),selectedColor=Color.white,pressedColor=Color.gray,disabledColor=Color.gray,colorMultiplier=1,fadeDuration=.08f};
+            var bar=t.GetComponent<ScrollRect>().verticalScrollbar;
+            if(bar)
+            {
+                // Add the extra hit width on the outside, never over the option labels.
+                var track=RoadKit.Skin(bar,"X03");
+                var thumb=RoadKit.Skin(bar.handleRect,"X04");
+                if(track)track.raycastPadding=new Vector4(0,0,-24,0);
+                if(thumb)thumb.raycastPadding=new Vector4(0,0,-24,0);
+            }
         }
 
         void RefreshExtras()
@@ -59,6 +155,7 @@ namespace ContextStage
             _language.text = GameLanguage.Pick("언어: 한국어  /  English (Preview)", "Language: English (Preview)  /  한국어");
             bool remote = PlaytestMetrics.RemoteConfigured;
             bool enabled = PlaytestMetrics.Enabled;
+            if(_lever) _lever.sprite=RoadKit.Art(enabled?"O091":"O090");
             string state = enabled ? GameLanguage.Pick("켜짐", "ON") : GameLanguage.Pick("꺼짐", "OFF");
             _metrics.text = (remote ? GameLanguage.Pick("플레이테스트 지표 공유", "Share playtest metrics")
                 : GameLanguage.Pick("플레이테스트 지표 기록", "Record playtest metrics")) + ": " + state;

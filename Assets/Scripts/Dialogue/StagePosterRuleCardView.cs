@@ -157,8 +157,12 @@ namespace ContextStage
                 Place(_stampBottom.rectTransform,new Rect(.03f,.05f,.94f,.03f));
                 _stampTop.gameObject.SetActive(true); _stampBottom.gameObject.SetActive(true);
                 if (_entryFeedback == null) _entryFeedback=confirm.gameObject.AddComponent<StagePosterEntryFeedback>();
-                _entryFeedback.enabled=true;
-                _entryFeedback.Configure(confirm,confirmLabel,_stampTop,_stampBottom,_arrowUpper,_arrowLower,presentation.inkColor,presentation.accentColor);
+                _entryFeedback.enabled=false;
+            _stampTop.gameObject.SetActive(false); _stampBottom.gameObject.SetActive(false);
+            _entryArrow.gameObject.SetActive(false);
+            RoadKit.Key(confirm,presentation.entryText?.Contains("\n")==true?"P02":"P01",2.5f);
+            if(confirmLabel)confirmLabel.color=RoadKit.Cream;
+            confirm.image.canvasRenderer.SetColor(Color.white);
             }
         }
         void Remember(RectTransform rect)

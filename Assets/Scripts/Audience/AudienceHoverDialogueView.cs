@@ -231,8 +231,12 @@ namespace ContextStage
             if (_config == null || _bubble == null) return;
 
             _bubble.sizeDelta = _config.DialogueSize;
-            _background.color = _config.DialogueBackground;
+            RoadKit.Skin(_background,"H03");
+            if(!_bubble.Find("H04")) RoadKit.Add(_bubble,"H04",24,20,0,-_bubble.sizeDelta.y/2-7);
             _dialogueText.fontSize = _config.DialogueFontSize;
+            _dialogueText.enableAutoSizing = true;
+            _dialogueText.fontSizeMax = _config.DialogueFontSize;
+            _dialogueText.fontSizeMin = Mathf.Min(18f, _config.DialogueFontSize);
             if (_config.DialogueFont != null)
                 _dialogueText.font = _config.DialogueFont;
         }

@@ -63,7 +63,7 @@ namespace ContextStage
                 _toast.anchorMin = _toast.anchorMax = new Vector2(0.5f, 0);
                 _toast.pivot = new Vector2(0.5f, 0);
                 _toast.anchoredPosition = new Vector2(0, 80); _toast.sizeDelta = new Vector2(650, 110);
-                var bg = go.GetComponent<Image>(); bg.color = new Color32(0x2e, 0x22, 0x2f, 235); bg.raycastTarget = false;
+                RoadKit.Skin(go.transform,"X01").raycastTarget=false;
                 _group = go.GetComponent<CanvasGroup>(); _group.blocksRaycasts = false; _group.interactable = false;
                 var art = new GameObject("CardArt", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
                 art.transform.SetParent(_toast, false); _art = art.GetComponent<Image>(); _art.raycastTarget = false; _art.preserveAspect = true;

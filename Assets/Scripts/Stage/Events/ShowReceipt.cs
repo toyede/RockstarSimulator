@@ -17,7 +17,7 @@ namespace ContextStage
         UIPixelBurstEmitter _burst;
         RectTransform _ticket;
         CanvasGroup _fade;
-        MissionAssistPixel _plate;
+        Image _plate;
         TMP_Text _title, _detail, _extra;
         float _age, _hold, _flashDuration;
         bool _mission, _won;
@@ -45,7 +45,7 @@ namespace ContextStage
             _ticket.anchorMin = _ticket.anchorMax = new Vector2(.5f, .836f);
             _fade = _ticket.gameObject.AddComponent<CanvasGroup>();
             _fade.blocksRaycasts = false;
-            _plate = _ticket.gameObject.AddComponent<MissionAssistPixel>();
+            _plate=RoadKit.Behind(_ticket,"U03",0,0,2);
             _plate.raycastTarget = false;
             TMP_Text Line(string name, int y, int size)
             {
@@ -94,7 +94,7 @@ namespace ContextStage
             _detail.rectTransform.anchoredPosition = Vector2.down * 23;
             _ticket.sizeDelta = new Vector2(616,118);
             _extra.gameObject.SetActive(false);
-            _plate.Set(MissionAssistPixel.Shape.Plate, Ink, won ? Gold : Red);
+            _plate.color=won ? Color.white : new Color(1,.52f,.55f);
             _ticket.gameObject.SetActive(true);
             if (together) Combine(prior, reward);
             if (_material) _material.SetFloat("_Win", won ? 1 : 0);

@@ -219,8 +219,7 @@ namespace ContextStage
                 background.sprite = presentation.Artwork;
                 background.preserveAspect = presentation.Artwork != null;
             }
-            if (titleText != null) titleText.text = presentation.DisplayName;
-            if (descriptionText != null) descriptionText.text = presentation.Description;
+            ApplyLanguage(presentation);
             bool usesUpgradeFrame = card.Role == CardRole.Utility &&
                 (card.UtilityEffect == UtilityCardEffect.Draw || card.UtilityEffect == UtilityCardEffect.Reroll);
             bool upgraded = usesUpgradeFrame && !string.IsNullOrEmpty(upgrade.TargetCardId);
@@ -245,6 +244,21 @@ namespace ContextStage
             RefreshSniperMarks(card);
             ApplyFeverVisual();
             RefreshSeal();
+        }
+
+        internal void RefreshLanguage()
+        {
+            if (_boundCard != null) ApplyLanguage(CardRuntimePresentation.Resolve(_boundCard));
+        }
+
+        void ApplyLanguage(CardRuntimePresentation presentation)
+        {
+            if (titleText != null)
+            {
+                titleText.resizeTextMinSize = GameLanguage.English ? 13 : 18;
+                titleText.text = presentation.DisplayName;
+            }
+            if (descriptionText != null) descriptionText.text = presentation.Description;
         }
 
         /// <summary>표 거리 카드만 노리는 기분이 있다. 유틸리티·고정 반응 카드는 아이콘이 없다.</summary>
@@ -388,7 +402,7 @@ namespace ContextStage
             }
             if (cue == null)
             {
-                if (_inputCue != null) _inputCue.enabled = false;
+                if(_inputCue)_inputCue.transform.parent.gameObject.SetActive(false);
                 return;
             }
             if (_inputCue == null)
@@ -396,9 +410,10 @@ namespace ContextStage
                 var go = new GameObject("Input cue", typeof(RectTransform), typeof(Text), typeof(Outline));
                 _inputCue = go.GetComponent<Text>();
                 var r = _inputCue.rectTransform;
-                r.SetParent(transform, false);
-                r.anchorMin = r.anchorMax = new Vector2(.5f, .44f);
-                r.sizeDelta = new Vector2(158, 35);
+                var flag=RoadKit.Add(transform,"H06",158,36,0,0,2);
+                flag.rectTransform.anchorMin=flag.rectTransform.anchorMax=new Vector2(.5f,.44f);
+                r.SetParent(flag.transform,false);
+                r.sizeDelta=new Vector2(144,32);
                 var overlay = FindFirstObjectByType<TutorialOverlayUI>(FindObjectsInactive.Include);
                 _inputCue.font = overlay != null && overlay.GuideFont != null ? overlay.GuideFont
                     : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -412,7 +427,8 @@ namespace ContextStage
                 go.GetComponent<Outline>().effectDistance = new Vector2(2, -2);
                 go.GetComponent<Outline>().useGraphicAlpha = false;
             }
-            _inputCue.enabled = true;
+            _inputCue.transform.parent.gameObject.SetActive(true);
+            _inputCue.enabled=true;
             _inputCue.text = cue;
         }
 
@@ -471,7 +487,7 @@ namespace ContextStage
             _feverVisual = false;
             _boundCard = null;
             _blockedUntil = 0;
-            if (_inputCue != null) _inputCue.enabled = false;
+            if (_inputCue != null) _inputCue.transform.parent.gameObject.SetActive(false);
             _canShowSpecialIdleVfx = false;
             _specialIdleActive = false;
             if (_specialIdleVfx != null) _specialIdleVfx.SetActive(false);
@@ -483,24 +499,25 @@ namespace ContextStage
         {
             if (_boundCard == null) return;
             CaptureBaseTextColors();
+            bool hot = _feverVisual && _boundCard.Role != CardRole.Utility;
 
             if (background != null)
-                background.color = _feverVisual
+                background.color = hot
                     ? feverBackgroundColor
                     : _boundCard.CardColor;
             if (artwork != null)
-                artwork.color = _feverVisual
+                artwork.color = hot
                     ? feverArtworkTint
                     : Color.white;
 
             if (titleText != null)
-                titleText.color = _feverVisual ? feverTextColor : _titleBaseColor;
+                titleText.color = hot ? feverTextColor : _titleBaseColor;
             if (descriptionText != null)
-                descriptionText.color = _feverVisual ? feverTextColor : _descriptionBaseColor;
+                descriptionText.color = hot ? feverTextColor : _descriptionBaseColor;
             if (roleText != null)
             {
-                roleText.color = _feverVisual ? feverTextColor : _roleBaseColor;
-                roleText.text = _feverVisual
+                roleText.color = hot ? feverTextColor : _roleBaseColor;
+                roleText.text = hot
                     ? $"FEVER | {GetRoleLabel(_boundCard)}"
                     : GetRoleLabel(_boundCard);
             }

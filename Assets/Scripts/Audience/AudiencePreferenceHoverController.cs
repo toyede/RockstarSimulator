@@ -28,8 +28,7 @@ namespace ContextStage
         bool _revealed;
         bool _dialogueShown;
         bool _revealAllPreferences;
-        AudienceId _lastDialogueActor;
-        int _lastDialogueIndex = -1;
+        readonly FanVoices _voices = new();
         AudienceThoughtFocus _thoughtFocus;
         AudienceReactionPreview _reactionPreview;
         SpriteRenderer _moodIcon;
@@ -86,11 +85,16 @@ namespace ContextStage
         void OnEnable()
         {
             EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
+            EventBus.Subscribe<AudienceDeparted>(_voices.Forget);
             EventBus.Subscribe<StageRuntimeApplied>(OnStageApplied);
             RefreshPersistentReveal();
         }
 
-        void OnStageApplied(StageRuntimeApplied _) => RefreshPersistentReveal();
+        void OnStageApplied(StageRuntimeApplied _)
+        {
+            _voices.Clear();
+            RefreshPersistentReveal();
+        }
 
         void RefreshPersistentReveal() => SetAllPreferencesRevealed(
             AugmentRuntime.Current.RevealAudiencePreferences && !PerformanceIntroDirector.DefersPreferenceReveal);
@@ -98,6 +102,8 @@ namespace ContextStage
         void OnDisable()
         {
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
+            EventBus.Unsubscribe<AudienceDeparted>(_voices.Forget);
+            _voices.Clear();
             EventBus.Unsubscribe<StageRuntimeApplied>(OnStageApplied);
             if (presenter != null)
                 presenter.SetAllPreferencesRevealed(false, config);
@@ -180,19 +186,13 @@ namespace ContextStage
 
             if (_dialogueShown || _hoverElapsed < config.DialogueDelay) return;
 
-            int previousIndex = _lastDialogueActor == _hoveredActor.BoundId
-                ? _lastDialogueIndex
-                : -1;
-            string dialogue = config.GetRandomDialogue(
-                _hoveredActor.Snapshot.Preference,
-                _hoveredActor.Snapshot.Stage,
-                previousIndex,
-                out int selectedIndex);
+            string dialogue = _voices.Read(_hoveredActor.Snapshot);
             _dialogueShown = true;
-            _lastDialogueActor = _hoveredActor.BoundId;
-            _lastDialogueIndex = selectedIndex;
             if (!string.IsNullOrWhiteSpace(dialogue))
+            {
                 _thoughtFocus.Begin(worldCamera, _hoveredActor);
+                AudienceCues.Reveal();
+            }
             dialogueView.Show(
                 _hoveredActor,
                 dialogue,

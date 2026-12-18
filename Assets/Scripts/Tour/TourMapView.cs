@@ -183,6 +183,15 @@ namespace ContextStage
             if (busImage != null) _busImageBase = busImage.anchoredPosition;
             if (raccoonImage != null) _raccoonBase = raccoonImage.anchoredPosition;
             UIInteractionSfx.Ensure(titleButton);
+            if(titleButton)
+            {
+                RoadKit.Key(titleButton);
+                ((RectTransform)titleButton.transform).sizeDelta=new Vector2(200,64);
+                ((RectTransform)titleButton.transform).anchoredPosition = new Vector2(28, 28);
+            }
+            var label = titleButton ? titleButton.GetComponentInChildren<TMP_Text>() : null;
+            if (mapBackground && !mapBackground.GetComponent<TourNight>())
+                mapBackground.gameObject.AddComponent<TourNight>().Build(mapBackground, label ? label.font : null);
             if (titleButton != null) titleButton.onClick.AddListener(() => ReturnToTitleRequested?.Invoke());
 
             ApplyFrame();
@@ -295,6 +304,8 @@ namespace ContextStage
         {
             gameObject.SetActive(true);
             if (!_bound) BindSceneObjects();
+            var title = titleButton ? titleButton.GetComponentInChildren<TMP_Text>() : null;
+            if (title) title.text = GameLanguage.Pick("< 타이틀로", "< Back to Title");
             Trace($"show: phase {(run == null ? "null" : run.phase.ToString())}");
             StopRoutines();
             if (run == null || run.map == null || config == null) return;
@@ -413,6 +424,11 @@ namespace ContextStage
                         SetRank(node, null);
                         SetInteractable(node, false);
                         break;
+                }
+                if(node.dot)
+                {
+                    node.dot.sprite=RoadKit.Art(state.status==RunNodeStatus.Locked?"M032":state.status==RunNodeStatus.Available?"M031":"M030");
+                    node.dot.color=Color.white;
                 }
                 if (state.status == RunNodeStatus.Cleared || state.status == RunNodeStatus.Failed || state.status == RunNodeStatus.Current)
                     node.Revealed = false;

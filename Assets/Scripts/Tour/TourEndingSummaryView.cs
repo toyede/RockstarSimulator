@@ -189,6 +189,7 @@ namespace ContextStage
         {
             var field = Rect(parent,"RankingName",124,130,742,82);
             var bg = field.gameObject.AddComponent<Image>();
+            RoadKit.Skin(bg,"O12");
             var viewport = Rect(field,"NameViewport",22,5,698,72);
             viewport.gameObject.AddComponent<RectMask2D>();
             // Preserve the current InputField's Korean IME and character limit.
@@ -204,8 +205,8 @@ namespace ContextStage
             }
             var input = field.gameObject.AddComponent<InputField>();
             input.targetGraphic = bg;
-            input.textComponent = EntryText("Value","",Ink);
-            input.placeholder = EntryText("Placeholder",Pick("닉네임 입력","Enter nickname"),Shadow);
+            input.textComponent = EntryText("Value","",Cream);
+            input.placeholder = EntryText("Placeholder",Pick("닉네임 입력","Enter nickname"),Muted);
             input.characterLimit = 12;
             input.lineType = InputField.LineType.SingleLine;
             return input;
@@ -268,6 +269,8 @@ namespace ContextStage
             UIInteractionSfx.Ensure(b);
             label = TextAt(top.transform,"Label",value,24,0,w-82,h,h>90 ? 52 : 40,primary ? Ink : Color.white);
             Strip(top.transform,"Arrow",w-59,h/2-15,18,30,primary ? Ink : Gold).Arrow = true;
+            b.gameObject.AddComponent<TitleMenuButtonMotion>();
+            b.gameObject.AddComponent<RoadFocus>();
             return b;
         }
 

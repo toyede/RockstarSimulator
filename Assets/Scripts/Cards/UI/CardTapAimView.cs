@@ -38,9 +38,9 @@ namespace ContextStage
             view._rect.anchorMin = view._rect.anchorMax = parent.pivot;
             var hit = go.GetComponent<Image>(); hit.color = Color.clear; hit.raycastTarget = true;
             var tip = new GameObject("TapHint", typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
-            tip.transform.SetParent(go.transform,false);
-            tip.rectTransform.anchorMin = tip.rectTransform.anchorMax = new Vector2(.5f,0);
-            tip.rectTransform.sizeDelta = new Vector2(218,30); tip.rectTransform.anchoredPosition = new Vector2(0,-10);
+            var flag=RoadKit.Add(go.transform,"H06",218,36,0,-10,2);
+            flag.rectTransform.anchorMin=flag.rectTransform.anchorMax=new Vector2(.5f,0);
+            tip.transform.SetParent(flag.transform,false);tip.rectTransform.sizeDelta=new Vector2(200,30);
             var overlay = FindFirstObjectByType<TutorialOverlayUI>(FindObjectsInactive.Include);
             tip.font = overlay != null && overlay.GuideFont != null ? overlay.GuideFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             tip.fontSize = 19; tip.alignment = TextAnchor.MiddleCenter; tip.color = new Color32(255,221,96,255);

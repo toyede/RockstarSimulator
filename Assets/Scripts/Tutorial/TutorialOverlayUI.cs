@@ -128,6 +128,15 @@ namespace ContextStage
             if (_fullScreenContinueButton != null)
                 _fullScreenContinueButton.onClick.AddListener(RequestContinue);
             if (skipButton != null) skipButton.onClick.AddListener(() => SkipClicked?.Invoke());
+            if(skipButton)
+            {
+                RoadKit.Key(skipButton,"T03");
+                var label=skipButton.GetComponentInChildren<Text>(true);
+                if(label){
+                    RoadKit.Place(label,-16,2,256,62);
+                    label.resizeTextForBestFit=true;label.resizeTextMinSize=18;label.resizeTextMaxSize=27;
+                }
+            }
             HideAll();
             // 씬에 저장된 버튼이 켜져 있어도 튜토리얼이 시작되기 전에는 보이면 안 된다 (다른 스테이지에서 버튼만 남던 버그)
             SetSkipVisible(false);
@@ -202,9 +211,8 @@ namespace ContextStage
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
             rect.pivot = new Vector2(0.5f, 1f);
             rect.anchoredPosition = new Vector2(0f, -10f);
-            rect.sizeDelta = new Vector2(230f, 40f);
-            var plate = tag.GetComponent<Image>();
-            plate.color = new Color32(176, 32, 52, 230);
+            rect.sizeDelta=new Vector2(232,44);
+            var plate=RoadKit.Skin(rect,"T02");
             plate.raycastTarget = false;
             var label = new GameObject("Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
             label.transform.SetParent(rect, false);
@@ -216,7 +224,7 @@ namespace ContextStage
             label.alignment = TextAnchor.MiddleCenter;
             label.color = Color.white;
             label.raycastTarget = false;
-            label.text = "● REHEARSAL";
+            label.text = "REHEARSAL";label.rectTransform.anchoredPosition=new Vector2(11,1);
             return tag;
         }
 
@@ -386,10 +394,10 @@ namespace ContextStage
         void ConfigureMessageLayout()
         {
             Image paper = PanelImage;
-            Sprite sprite = Resources.Load<Sprite>("UI/CueSheets/TutorialPaper");
+            Sprite sprite=RoadKit.Art("T06");
             if (paper != null && sprite != null)
             {
-                paper.sprite = sprite; paper.type = Image.Type.Simple; paper.color = Color.white;
+                RoadKit.Skin(paper,"T06",4); paper.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,704);
                 foreach (Shadow effect in paper.GetComponents<Shadow>()) effect.enabled = false;
                 if (_cueSheetLabel == null)
                 {
@@ -411,7 +419,7 @@ namespace ContextStage
                 rect.anchorMin = new Vector2(.10f, .49f);
                 rect.anchorMax = new Vector2(.90f, .70f);
                 rect.offsetMin = rect.offsetMax = Vector2.zero;
-                mainText.color = Color.black;
+                mainText.color=RoadKit.Cream;
                 mainText.supportRichText = true;
                 foreach (Shadow effect in mainText.GetComponents<Shadow>()) effect.enabled = false;
 
@@ -432,7 +440,7 @@ namespace ContextStage
                 rect.anchorMax = new Vector2(.90f, .43f);
                 rect.offsetMin = rect.offsetMax = Vector2.zero;
                 // 검은 미션 슬레이트의 흰 잉크를 밝은 튜토리얼 종이에 재사용하지 않는다.
-                subText.color = Color.black;
+                subText.color=RoadKit.Cream;
                 subText.supportRichText = true;
                 foreach (Shadow effect in subText.GetComponents<Shadow>()) effect.enabled = false;
 
@@ -462,7 +470,7 @@ namespace ContextStage
                 var hintText = continueHint.GetComponent<Text>();
                 if (hintText != null)
                 {
-                    hintText.color = Color.black;
+                    hintText.color = RoadKit.Gold;
                     foreach (Shadow effect in hintText.GetComponents<Shadow>()) effect.enabled = false;
                     hintText.fontSize = continueFontSize;
                     hintText.resizeTextForBestFit = true;
@@ -564,11 +572,11 @@ namespace ContextStage
             if (text.IndexOf('<') >= 0) return text;
             string[] words = { "CHILL", "Chill", "SINGALONG", "Singalong", "MOSH", "Mosh", "FEVER", "Fever",
                 "피버", "특별 관객", "총 반응", "2초", "10초", "카드를", "콤보" };
-            string[] colors = { "087B86", "087B86", "6632A6", "6632A6", "B72835", "B72835", "986000", "986000",
-                "986000", "A52B6C", "176EB2", "176EB2", "176EB2", "176EB2", "986000" };
+            string[] colors = { "55EEFA", "55EEFA", "CBA3FF", "CBA3FF", "FF827B", "FF827B", "FFCF55", "FFCF55",
+                "FFCF55", "FF91BC", "85DFFF", "85DFFF", "85DFFF", "85DFFF", "FFCF55" };
             for (int i = 0; i < words.Length; i++)
                 text = text.Replace(words[i], $"<color=#{colors[i]}>{words[i]}</color>");
-            return System.Text.RegularExpressions.Regex.Replace(text, @"\d[\d,]*점", "<color=#176EB2>$&</color>");
+            return System.Text.RegularExpressions.Regex.Replace(text, @"\d[\d,]*점", "<color=#85DFFF>$&</color>");
         }
 
         public void SetDim(bool on, bool outfitFocus = false) =>
@@ -673,7 +681,7 @@ namespace ContextStage
             chart.anchoredPosition = new Vector2(0f, -8f);
             chart.sizeDelta = new Vector2(count * 204f + 16f, 150f);
             var background = chart.GetComponent<Image>();
-            background.color = new Color32(39, 29, 45, 235);
+            RoadKit.Skin(background,"X11",2);
             background.raycastTarget = false;
             for (int i = 0; i < count; i++)
             {

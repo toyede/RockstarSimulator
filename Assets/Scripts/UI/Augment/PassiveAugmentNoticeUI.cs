@@ -176,12 +176,13 @@ namespace ContextStage
                     _views[i].TargetShift += stackSpacing;
             view.Shift = view.TargetShift = 0f;
 
-            view.Title.text = entry.title;
+            var caption = GameLanguage.English ? English(entry) : (entry.title, entry.detailFormat);
+            view.Title.text = caption.Item1;
             view.Title.color = entry.color;
-            bool hasDetail = !string.IsNullOrEmpty(entry.detailFormat);
+            bool hasDetail = !string.IsNullOrEmpty(caption.Item2);
             view.Detail.gameObject.SetActive(hasDetail);
             if (hasDetail)
-                view.Detail.text = string.Format(entry.detailFormat, request.Value.ToString("0.#"));
+                view.Detail.text = string.Format(caption.Item2, request.Value.ToString("0.#"));
             view.Root.SetAsLastSibling();
             view.Root.gameObject.SetActive(true);
             view.Age = 0f;
@@ -215,6 +216,20 @@ namespace ContextStage
 
             if (age >= NoticeDuration) Release(view);
         }
+
+        static (string, string) English(NoticeEntry entry) => entry.kind switch
+        {
+            AugmentNoticeKind.BandmateCover => ("Bandmate Cover!", "{0} left"),
+            AugmentNoticeKind.FeverExtension => ("Extended Fever", "+{0}s"),
+            AugmentNoticeKind.BreathingRoom => ("Breathing Room", ""),
+            AugmentNoticeKind.PreAdvertising => ("Early Promotion!", ""),
+            AugmentNoticeKind.PreferenceInsight => ("Read the Room!", ""),
+            AugmentNoticeKind.ExtraHand => ("One More Card!", ""),
+            AugmentNoticeKind.HighRiskTempo => ("Reckless Tempo!", ""),
+            AugmentNoticeKind.ShortSet => ("All-Out Sprint!", ""),
+            AugmentNoticeKind.PerfectClear => ("Perfect clear!", "Score x{0}"),
+            _ => (entry.title, entry.detailFormat)
+        };
 
         NoticeEntry FindEntry(AugmentNoticeKind kind)
         {

@@ -41,7 +41,7 @@ namespace ContextStage
         [SerializeField, Tooltip("관객 머리 위 옷 이름 (SINGALONG)")]
         LocalizedLabel singalongOutfit = new LocalizedLabel("트레이닝복", "Tracksuit");
         [SerializeField, Tooltip("관객 머리 위 옷 이름 (MOSH)")]
-        LocalizedLabel moshOutfit = new LocalizedLabel("검은색 옷", "Black outfit");
+        LocalizedLabel moshOutfit = new LocalizedLabel("펑크룩", "Punk");
 
         [Header("3. 몰입 상태 (잔잔한 관객 → 신난 관객 → 모두)")]
         [SerializeField, Tooltip("물결 카드 둘 + 불꽃 카드 하나")]

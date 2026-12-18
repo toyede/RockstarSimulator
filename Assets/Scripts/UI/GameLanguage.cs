@@ -10,6 +10,7 @@ namespace ContextStage
     internal static class GameLanguage
     {
         const string LanguageKey = "ui_language_en";
+        public static event System.Action Changed;
         public static bool English => Save.GetBool(LanguageKey, false);
         public static string Pick(string korean, string english) => English ? english : korean;
 
@@ -21,10 +22,17 @@ namespace ContextStage
             ("종료", "Quit"), ("게임 종료", "Quit Game"), ("닫기", "Close"), ("뒤로", "Back"),
             ("일시정지", "Paused"), ("일시 정지", "Paused"), ("게임 재개", "Resume Game"),
             ("다시 시작", "Restart"), ("타이틀로 돌아가기", "Return to Title"),
-            ("타이틀로", "Back to Title"), ("마스터 볼륨", "Master Volume"),
+            ("등록", "Submit"), ("타이틀로", "Back to Title"), ("마스터 볼륨", "Master Volume"),
             ("화면 모드", "Display Mode"), ("현재 모드", "Current Mode"), ("전체 화면", "Fullscreen"),
             ("전체화면", "Fullscreen"), ("창 모드", "Windowed"), ("창모드", "Windowed"),
-            ("튜토리얼 건너뛰기", "Skip Tutorial"), ("공연 도감", "Gig guide"),
+            ("튜토리얼 건너뛰기", "Skip Tutorial"), ("튜토리얼 건너뛰기 ▶", "Skip Tutorial ▶"),
+            ("보유 증강 확인하기", "Owned Augments"),
+            ("공연 도감", "Gig guide"), ("튜토리얼 다시 보기", "Replay tutorial"),
+            ("스킵하기", "Skip"), ("< 타이틀로", "< Back to Title"),
+            ("▼ 클릭해서 계속", "▼ Click to continue"), ("튜토리얼", "Tutorial"),
+            ("공연 가이드 · CUE SHEET", "PERFORMANCE GUIDE · CUE SHEET"),
+            ("일시정지\n(ESC 로 재개)", "Paused\n(ESC to resume)"),
+            ("열기", "Hype"), ("배율", "Multiplier"), ("특별 관객", "Special fan"),
         };
         static readonly Dictionary<Component, (string ko, string en)> Bound = new();
 
@@ -33,12 +41,14 @@ namespace ContextStage
             Save.SetBool(LanguageKey, english);
             Save.Flush();
             RefreshMenus();
+            Changed?.Invoke();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Initialize()
         {
             Bound.Clear();
+            Changed = null;
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
         }
@@ -53,36 +63,56 @@ namespace ContextStage
             foreach (var component in dead) Bound.Remove(component);
             foreach (var canvas in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
-                // Only menu canvases / settings and pause descendants. No dialogue or runtime game text.
-                bool title = canvas.gameObject.scene.name == "Title";
+                // Only fixed controls. Dynamic display-mode options are owned by their dropdown.
                 foreach (var label in canvas.GetComponentsInChildren<Text>(true))
                 {
                     if (label.GetComponentInParent<InputField>(true) != null) continue;
-                    if (title || InMenu(label)) label.text = MenuText(label, label.text);
+                    if (label.GetComponentInParent<Dropdown>(true) == null &&
+                        (IsControl(label) || (label.gameObject.scene.name == "Title" &&
+                            label.text?.StartsWith("[Raccoon Roll]") == true)))
+                        label.text = MenuText(label, label.text);
                 }
                 foreach (var label in canvas.GetComponentsInChildren<TMP_Text>(true))
                 {
                     if (label.GetComponentInParent<TMP_InputField>(true) != null) continue;
-                    if (title || InMenu(label)) label.text = MenuText(label, label.text);
+                    if (IsControl(label)) label.text = MenuText(label, label.text);
                 }
             }
         }
 
-        static bool InMenu(Component c) =>
+        static bool IsControl(Component c) =>
+            c.GetComponentInParent<Button>(true) != null ||
+            c.GetComponentInParent<TutorialOverlayUI>(true) != null && c.name != "MainText" && c.name != "SubText" ||
+            c.transform.parent != null && (c.transform.parent.name == "HypeGauge" ||
+                c.transform.parent.name == "SpecialAudiencePanel") ||
             c.GetComponentInParent<OptionsPopup>(true) != null || c.GetComponentInParent<PausePopup>(true) != null;
 
         static string MenuText(Component label, string original)
         {
-            if (label.gameObject.scene.name == "Title" &&
-                (original?.Trim() == "옵션" || original?.Trim() == "옵 션") &&
-                IsTitleOptionButton(label))
-                return "Option";
-            if (Bound.TryGetValue(label, out var existing)) return Pick(existing.ko, existing.en);
+            var value = original?.Trim();
+            if (string.IsNullOrEmpty(value)) return original;
+            if ((value is "Option" or "옵션" or "옵 션" or "Options") && IsTitleOptionButton(label))
+                return Pick("옵션", "Options");
+            if (Bound.TryGetValue(label, out var existing))
+            {
+                // A pooled button or tutorial caption can be rebound since the previous refresh.
+                if (original == existing.ko || original == existing.en) return Pick(existing.ko, existing.en);
+                Bound.Remove(label);
+            }
+            if (original?.StartsWith("[Raccoon Roll]") == true && original.Contains("개발기간"))
+            {
+                // Keep contributor names and music attribution exactly as credited.
+                string translated = original.Replace("2026 넥슨 재밌넥 13팀", "2026 Nexon Game Jam - Team 13")
+                    .Replace("개발기간", "Development dates");
+                Bound[label] = (original, translated);
+                return Pick(original, translated);
+            }
             foreach (var pair in MenuLabels)
             {
-                if (original?.Trim() != pair.ko) continue;
-                Bound[label] = (original, pair.en);
-                return Pick(original, pair.en);
+                if (value != pair.ko && value != pair.en) continue;
+                string ko = value == pair.ko ? original : pair.ko;
+                Bound[label] = (ko, pair.en);
+                return Pick(ko, pair.en);
             }
             return original;
         }

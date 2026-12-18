@@ -3,8 +3,7 @@ using UnityEngine;
 namespace ContextStage
 {
     /// <summary>
-    /// 공연 수첩 '관객 읽기' 쪽(B4)의 그림 묶음. 수첩은 타이틀·투어맵에서도 열리므로 Resources 에서 읽는다.
-    /// 그림은 임시 아트(ART-04 초상, ART-01 기분 아이콘)이며 완성본이 오면 이 에셋의 참조만 바꾼다.
+    /// 도감과 리허설이 공유하는 실제 공연 스프라이트. 무대가 없는 맵에서도 같은 판정표로 예시를 계산한다.
     /// </summary>
     [CreateAssetMenu(menuName = "ContextStage/UI/Performance Field Guide Art", fileName = "ReadTheRoomArt")]
     public sealed class PerformanceFieldGuideArt : ScriptableObject
@@ -18,7 +17,7 @@ namespace ContextStage
             [Tooltip("같은 옷의 다른 동물 두 장. '동물이 달라도 옷이 같으면 취향이 같다'를 보여준다.")]
             public Sprite firstAnimal;
             public Sprite secondAnimal;
-            [Tooltip("같은 옷의 신난 자세.")]
+            [Tooltip("두 번째 동물이 같은 옷으로 신난 자세.")]
             public Sprite excited;
         }
 
@@ -28,11 +27,32 @@ namespace ContextStage
         [SerializeField] AudiencePreferenceHoverConfig preferenceColors;
         [SerializeField] Sprite calmMoodIcon;
         [SerializeField] Sprite excitedMoodIcon;
+        [SerializeField] Sprite requestingFan;
+        [SerializeField] Sprite sight;
+        [SerializeField] Sprite feverLogo;
+        [SerializeField] CardDeckConfig deck;
+        [SerializeField] ComboFeverConfig fever;
+        [SerializeField] BossBattleConfig battle;
 
         public int OutfitCount => outfits != null ? outfits.Length : 0;
         public Outfit GetOutfit(int index) => outfits[index];
         public Sprite CalmMoodIcon => calmMoodIcon;
         public Sprite ExcitedMoodIcon => excitedMoodIcon;
+        public Sprite RequestingFan => requestingFan;
+        public Sprite Sight => sight;
+        public Sprite FeverLogo => feverLogo;
+        public int ComboGoal => fever != null ? fever.FeverComboInterval : 5;
+        public int UnsealedGoal => battle != null ? battle.KillSwitchPositives : 2;
+
+        public int BaseReaction(CardDefinition card, CrowdPreference preference, bool excited)
+        {
+            if (!deck || !card || card.AudienceReaction == null) return 0;
+            var mood = excited ? AudienceEngagementStage.Excited : AudienceEngagementStage.Calm;
+            var fan = new AudienceSnapshot(default, preference, 0, mood, 0);
+            var reaction = AudienceReactionResolver.Resolve(card.AudienceReaction, fan, card.TargetPreference,
+                deck.AudienceDistanceMultipliers);
+            return deck.ApplyAudienceReactionFloor(preference, reaction.Value);
+        }
 
         public Color CardColor(CrowdPreference preference) =>
             preferenceColors != null ? preferenceColors.GetColor(preference) : Color.white;

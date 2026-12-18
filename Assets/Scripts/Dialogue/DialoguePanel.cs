@@ -762,8 +762,7 @@ namespace ContextStage
 
             if (skipKeyIcon != null)
             {
-                skipKeyIcon.sprite = style.SkipKeySprite;
-                skipKeyIcon.enabled = style.SkipKeySprite != null;
+                RoadKit.Skin(skipKeyIcon,"D03"); skipKeyIcon.enabled=true;
             }
             if (skipLabel != null)
                 skipLabel.text = GameLanguage.Pick(
@@ -805,7 +804,7 @@ namespace ContextStage
                 _arrowRect.anchoredPosition = style.ArrowOffset;
                 _arrowBasePosition = style.ArrowOffset;
             }
-            if (skipKeyIcon != null) skipKeyIcon.rectTransform.sizeDelta = style.SkipKeySize;
+            if(skipKeyIcon)skipKeyIcon.rectTransform.sizeDelta=Vector2.one*48;
         }
 
         static void ApplyText(TMP_Text text, TMP_FontAsset font, float size, Color color)

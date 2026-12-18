@@ -37,6 +37,8 @@ namespace ContextStage
 
         void OnEnable()
         {
+            GameLanguage.Changed += RefreshLabels;
+            RefreshLabels();
             if (!_initialized)
             {
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -67,6 +69,7 @@ namespace ContextStage
 
         void OnDisable()
         {
+            GameLanguage.Changed -= RefreshLabels;
             if (dropdown != null)
                 dropdown.onValueChanged.RemoveListener(OnDropdownValueChanged);
         }
@@ -82,6 +85,14 @@ namespace ContextStage
             dropdown.ClearOptions();
             dropdown.options.Add(new Dropdown.OptionData(fullscreenLabel));
             dropdown.options.Add(new Dropdown.OptionData(windowedLabel));
+            dropdown.RefreshShownValue();
+        }
+
+        void RefreshLabels()
+        {
+            if (dropdown == null || dropdown.options.Count < 2) return;
+            dropdown.options[FullscreenOptionIndex].text = GameLanguage.Pick(fullscreenLabel, "Fullscreen");
+            dropdown.options[WindowedOptionIndex].text = GameLanguage.Pick(windowedLabel, "Windowed");
             dropdown.RefreshShownValue();
         }
 

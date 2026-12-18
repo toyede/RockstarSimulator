@@ -290,6 +290,7 @@ namespace ContextStage
                 bool isFeverActive =
                     FeverSystem.HasInstance &&
                     FeverSystem.Instance.IsActive;
+                bool earnsFever = isFeverActive && card.Role != CardRole.Utility;
 
                 bool requestWasActive = SpecialAudience.HasActiveRequest;
                 bool matchesTargetedRequest =
@@ -365,7 +366,7 @@ namespace ContextStage
                         positive = positiveReactionCount, audience = reactionAudienceCount
                     });
 
-                if (isFeverActive)
+                if (earnsFever)
                 {
                     float engagementGain =
                         FeverSystem.Instance.Config != null
@@ -399,14 +400,13 @@ namespace ContextStage
                 int comboScore = card.Role == CardRole.Utility && !countsAsPerformance
                     ? 0
                     : Mathf.RoundToInt(rawScore * combo.Multiplier);
-                int feverAudienceCount = audienceRoster.Members.Count;
-                int feverBonusScore = isFeverActive
+                int feverAudienceCount = earnsFever ? audienceRoster.Members.Count : 0;
+                int feverBonusScore = earnsFever
                     ? FeverSystem.Instance.CalculateCardBonus(feverAudienceCount)
                     : 0;
-                // Fever replaces the card's normal score. Reactions and targeted
-                // effects still change the audience, but only the per-audience
-                // Fever reward is added to the run score.
-                int finalScore = isFeverActive
+                // Utility effects still resolve, including explicit reaction upgrades.
+                // They neither earn a Fever payout nor spend a full-value music play.
+                int finalScore = earnsFever
                     ? feverBonusScore
                     : comboScore;
                 HypeJudgement feedback = isSpecialHit
@@ -446,7 +446,7 @@ namespace ContextStage
                     HypeMultiplier = combo.Multiplier,
                     CrowdMultiplier = 1f,
                     GainedScore = finalScore,
-                    UpgradeScoreDelta = isFeverActive || isSpecialHit || upgradeReaction == 0 ? 0 :
+                    UpgradeScoreDelta = earnsFever || isSpecialHit || upgradeReaction == 0 ? 0 :
                         comboScore - (card.Role == CardRole.Utility ? 0 :
                             Mathf.RoundToInt((rawScore - upgradeReaction) * combo.Multiplier)),
                     HypeDelta = 0f,

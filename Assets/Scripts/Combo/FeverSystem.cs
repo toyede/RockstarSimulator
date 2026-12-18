@@ -16,6 +16,7 @@ namespace ContextStage
         float _remaining;
         float _activeDuration;
         int _triggerCombo;
+        int _paidCards;
         float _pendingDurationOverride = -1f; // 앙코르 피버 예약 시간. 음수면 config 기본값
 
         protected override bool Persistent => false;
@@ -78,8 +79,7 @@ namespace ContextStage
             float comboMultiplier = ComboSystem.HasInstance
                 ? ComboSystem.Instance.CurrentMultiplier
                 : 1f;
-            return Mathf.RoundToInt(
-                Mathf.Max(0, audienceCount) * config.FeverScorePerAudience * comboMultiplier);
+            return config.FeverPayout(audienceCount, comboMultiplier, _paidCards);
         }
 
         /// <summary>
@@ -147,8 +147,10 @@ namespace ContextStage
                 return;
             }
 
-            if (_isActive && e.FeverBonusScore > 0)
+            if (_isActive && e.PlayedDuringFever && e.Role != CardRole.Utility && e.FeverBonusScore > 0)
             {
+                // Advance only on a settled performance. Reading a preview never spends a full-value play.
+                _paidCards++;
                 EventBus.Raise(new FeverBonusAwarded(
                     e.CardId,
                     e.FeverAudienceCount,
@@ -166,6 +168,7 @@ namespace ContextStage
             _pendingDurationOverride = -1f;
             float duration = baseDuration + AugmentRuntime.Current.FeverDurationBonus;
             _isActive = true;
+            _paidCards = 0;
             _remaining = duration;
             _activeDuration = duration;
             _triggerCombo = triggerCombo;

@@ -18,7 +18,7 @@ namespace ContextStage
         {
             if (rankText != null) rankText.text = rank.ToString();
             if (nameText != null) nameText.text = playerName;
-            if (scoreText != null) scoreText.text = $"{score}점";
+            if (scoreText != null) scoreText.text = GameLanguage.Pick($"{score}점", score.ToString());
             if (crownIcon != null) crownIcon.SetActive(rank == 1);
         }
     }

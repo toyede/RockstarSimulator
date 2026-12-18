@@ -2,6 +2,7 @@ using System;
 using GameJamKit;
 using UnityEngine;
 using UnityEngine.UI;
+using Image = UnityEngine.UI.Image;
 using Object = UnityEngine.Object;
 
 namespace ContextStage
@@ -12,6 +13,7 @@ namespace ContextStage
         public DialogueArt Art { get; } = new DialogueArt();
         const float Fade = .18f;
         readonly Image left, right, insert;
+        ArchivePlayer phone;
         TourBillboard billboard;
         bool shutter, otherAd;
         readonly Bubble[] bubbles = new Bubble[2];
@@ -95,6 +97,7 @@ namespace ContextStage
                 bubble.FadeStart = Mathf.Min(bubble.Time, bubble.FadeStart);
             foreach (var image in motes) image.enabled = false;
             insert.enabled = false;
+            phone?.Hide();
             if (billboard != null) billboard.Root.gameObject.SetActive(false);
             prop = null;
         }
@@ -161,7 +164,9 @@ namespace ContextStage
             else origin = Midpoint();
             if (prop.Length > 0)
             {
-                insert.sprite = Art.Insert(prop);
+                if (prop is "phone" or "phoneStill")
+                    phone ??= new ArchivePlayer(insert.rectTransform);
+                else insert.sprite = Art.Insert(prop);
                 if (prop == "tv") PlayStatic();
             }
             // On a rapid advance, a fading mark must never point at the next speaker.
@@ -309,7 +314,10 @@ namespace ContextStage
                 case "tv":
                     if (age < .23f) frame = (int)(age * 24) % 2 == 0 ? "noiseA" : "noiseB";
                     break;
-                case "phone": if ((int)(age * 3) % 2 == 1) frame = "phoneStill"; break;
+                case "phone":
+                case "phoneStill":
+                    if (phone.Show(age, prop == "phoneStill")) return;
+                    break;
                 case "bass": if (age > .31f) frame = "rest"; break;
             }
 
@@ -320,6 +328,78 @@ namespace ContextStage
             float t = Mathf.SmoothStep(0, 1, age / .14f);
             float jump = prop == "amp" || prop == "bass" ? Mathf.Sin(age * 84) * Mathf.Max(0, 1 - age * 4) * 8 : 0;
             Place(insert, Midpoint() + new Vector2(jump, -18 * (1 - t)), w * (.94f + .06f * t), t);
+        }
+
+        // Shares the normal insert's layer, but the still is a stopped player, not a second drawing.
+        sealed class ArchivePlayer
+        {
+            readonly Sprite[] frames = new Sprite[4];
+            readonly RectTransform host, box, shell, fill, thumb;
+            readonly Image screen, state;
+            readonly CanvasGroup fade;
+            readonly Sprite play, pause;
+
+            public ArchivePlayer(RectTransform anchor)
+            {
+                for (int i = 0; i < frames.Length; i++)
+                {
+                    frames[i] = Resources.Load<Sprite>("Show/Night/Archive" + i);
+                    if (!frames[i]) return; // Original insert remains the fallback in stripped content.
+                }
+                host = (RectTransform)anchor.parent;
+                box = host.Find("DialogueBox") as RectTransform;
+                shell = RoadKit.Add(host,"O12",1056,602,0,0,8).rectTransform;
+                shell.name = "ArchivePhone";
+                shell.SetSiblingIndex(anchor.GetSiblingIndex());
+                fade = shell.gameObject.AddComponent<CanvasGroup>();
+                fade.interactable = fade.blocksRaycasts = false;
+                var speaker = RoadKit.Add(shell,"O06",95,12,-506,0,1);
+                speaker.rectTransform.localRotation = Quaternion.Euler(0,0,90);
+                RoadKit.Add(shell,"M031",24,24,501);
+
+                screen = new GameObject("ArchiveFootage", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                screen.transform.SetParent(shell, false);
+                RoadKit.Place(screen,0,10,960,540);
+                screen.preserveAspect = true;
+                screen.raycastTarget = false;
+                play = RoadKit.Art("play");
+                pause = RoadKit.Art("pause");
+                state = RoadKit.Add(shell,"play",20,20,-466,-272);
+                state.name = "ArchiveState";
+                var rail = RoadKit.Add(shell,"O03",906,5,25,-272);
+                rail.color = new Color32(114,107,143,255);
+                fill = RoadKit.Add(rail.transform,"O03",906,5).rectTransform;
+                fill.anchorMin = fill.anchorMax = fill.pivot = new Vector2(0,.5f);
+                thumb = RoadKit.Add(rail.transform,"M030",18,18).rectTransform;
+                thumb.anchorMin = thumb.anchorMax = fill.pivot;
+            }
+
+            public void Hide()
+            {
+                if (shell) shell.gameObject.SetActive(false);
+            }
+
+            public bool Show(float time, bool still)
+            {
+                if (!shell) return false;
+                shell.gameObject.SetActive(true);
+                float t = Mathf.SmoothStep(0,1,time/.14f);
+                fade.alpha = t;
+                // Center above the real dialogue box even on a wider-than-16:9 canvas.
+                float bottom = (box ? box.localPosition.y + box.rect.yMax : host.rect.yMin + 390) + 28;
+                float top = host.rect.yMax - 28;
+                float fit = Mathf.Min(1f, Mathf.Min((host.rect.width-56)/1056, (top-bottom)/602));
+                shell.localScale = Vector3.one * Mathf.Max(.01f,fit);
+                shell.localPosition = new Vector3(0, Mathf.Round((top+bottom)*.5f-12*(1-t)),0);
+                int frame = still ? 2 : (int)(time * 5f) % frames.Length;
+                screen.sprite = frames[frame];
+                state.sprite = still ? pause : play;
+                float progress = still ? .69f : Mathf.Repeat(.21f+time/12f,1f);
+                float x = Mathf.Round(progress*453f)*2;
+                fill.sizeDelta = new Vector2(x,5);
+                thumb.anchoredPosition = new Vector2(x,0);
+                return true;
+            }
         }
 
         void PlayStatic()

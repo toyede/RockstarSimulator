@@ -123,7 +123,7 @@ namespace ContextStage
 
         /// <summary>알아낸 관객 몸통에 붙는 표시 그림. 튜토리얼 자막 아이콘으로도 쓴다.</summary>
         public Sprite KnownMarkSprite =>
-            _config != null && _config.KnownMarkSprite != null ? _config.KnownMarkSprite : MarkSprite();
+            _config != null && _config.KnownMarkSprite != null ? _config.KnownMarkSprite : RoadKit.Art("eye");
 
         public void Configure(
             AudienceReactionPreviewConfig config,
@@ -475,6 +475,7 @@ namespace ContextStage
             LayoutStamp(view, GameLanguage.Pick("알아냄!", "GOT IT!"), withFace);
             PlayStampSound(pitch);
 
+            var stageCamera = Camera.main;
             float total = _config.StampSeconds;
             float land = _config.StampLandAt;
             float faceAt = _config.StampFaceAt;
@@ -491,6 +492,18 @@ namespace ContextStage
                 float landK = t < land ? 0f : Mathf.Clamp01((t - land) / Mathf.Max(0.01f, total - land));
                 float ease = landK * landK * (3f - 2f * landK);
                 Vector3 head = StampAnchor(actor) + new Vector3(shake * 0.04f, lift, 0f);
+                // Keep the pop above the crowd and away from the clock and combo HUD.
+                if (stageCamera)
+                {
+                    var vp = stageCamera.WorldToViewportPoint(head);
+                    float halfWidth = Mathf.Abs(stageCamera.WorldToViewportPoint(
+                        head + stageCamera.transform.right * (view.Width * worldScale * .62f)).x - vp.x);
+                    float inset = Mathf.Min(.17f, halfWidth + .012f);
+                    vp.x = Mathf.Clamp(vp.x, (vp.y > .71f ? .15f : 0f) + inset,
+                        (vp.y > .595f ? .72f : 1f) - inset);
+                    vp.y = Mathf.Min(.94f, vp.y);
+                    head = stageCamera.ViewportToWorldPoint(vp);
+                }
                 view.Root.position = Vector3.Lerp(head, BodyCenter(actor), ease);
                 view.Root.localScale = Vector3.one * (worldScale * scale * Mathf.Lerp(1f, 0.25f, ease));
                 view.Root.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(angle, 0f, ease));
@@ -546,7 +559,7 @@ namespace ContextStage
             view.Root.SetParent(IconRoot, false);
 
             view.Plate = NewRenderer("Plate", view.Root);
-            view.Plate.sprite = _config.StampPlateSprite != null ? _config.StampPlateSprite : PlateSprite();
+            view.Plate.sprite=RoadKit.Art("H01");
             view.Plate.drawMode = SpriteDrawMode.Sliced;
             view.Plate.gameObject.SetActive(true);
 
@@ -561,7 +574,7 @@ namespace ContextStage
 
             view.Face = NewRenderer("Like Face", view.Root);
             view.Face.gameObject.SetActive(true);
-            Sprite spark = _config.SparkleSprite != null ? _config.SparkleSprite : SparkSprite();
+            Sprite spark=RoadKit.Art("H02");
             for (int i = 0; i < SparkCount; i++)
             {
                 view.Sparks[i] = NewRenderer("Sparkle", view.Root);
@@ -686,6 +699,7 @@ namespace ContextStage
 
         void PlayStampSound(float pitch)
         {
+            if (AudienceCues.Stamp(pitch)) return;
             string id = _config.StampSfx;
             if (string.IsNullOrEmpty(id) || !AudioManager.HasInstance) return;
             SoundLibrary library = AudioManager.Instance.Library;
@@ -787,16 +801,13 @@ namespace ContextStage
 
                 var plate = new GameObject("Plate", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
                 plate.transform.SetParent(_hintCanvas.transform, false);
-                plate.color = new Color32(28, 20, 36, 236);
+            RoadKit.Skin(plate,"T07");
                 plate.raycastTarget = false;
                 _hintPlate = plate.rectTransform;
                 _hintPlate.anchorMin = _hintPlate.anchorMax = new Vector2(0.5f, 0f);
                 _hintPlate.pivot = new Vector2(0.5f, 0f);
                 _hintPlate.anchoredPosition = new Vector2(0f, 300f); // 손패 바로 위
 
-                var outline = plate.gameObject.AddComponent<Outline>();
-                outline.effectColor = new Color32(0xFF, 0xD2, 0x4A, 0xFF);
-                outline.effectDistance = new Vector2(3f, -3f);
 
                 _hintText = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI))
                     .GetComponent<TextMeshProUGUI>();

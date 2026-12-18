@@ -19,15 +19,16 @@ namespace ContextStage
             var root = frame.rectTransform;
             root.SetParent(parent, false);
             root.anchoredPosition = new Vector2(-125, -6);
-            root.sizeDelta = Vector2.one * 78;
+            root.sizeDelta=Vector2.one*80; RoadKit.Skin(frame,"D01");
             Image mat = new GameObject("Ink", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             mat.rectTransform.SetParent(root, false);
-            mat.rectTransform.sizeDelta = Vector2.one * 72;
+            mat.rectTransform.sizeDelta=Vector2.one*68; RoadKit.Skin(mat,"D02");
+            mat.gameObject.AddComponent<Mask>().showMaskGraphic=true;
             mat.color = new Color32(22, 18, 33, 255);
             mat.raycastTarget = false;
             face = new GameObject("Expression", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-            face.rectTransform.SetParent(root, false);
-            face.rectTransform.sizeDelta = Vector2.one * 70;
+            face.rectTransform.SetParent(mat.transform,false);
+            face.rectTransform.sizeDelta=Vector2.one*68;
             face.raycastTarget = false;
             Clear();
         }

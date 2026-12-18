@@ -66,6 +66,7 @@ namespace ContextStage
         Canvas _canvas;
         Image _arrow, _paw, _ghost, _gaugeBack, _gaugeFill, _reticle, _badgeEcho;
         Text _prompt;
+        Image _promptPlate;
         Font _font;
         Sprite _point, _tap;
         CardHandUI _hand;
@@ -182,6 +183,14 @@ namespace ContextStage
             if (_visible) Render();
         }
 
+        public void RefreshPrompt()
+        {
+            if (!_prompt || !_promptPlate) return;
+            _prompt.text = GameLanguage.Pick("클릭해서 계속", "Click to continue");
+            _prompt.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, _prompt.preferredWidth + 20f);
+            _promptPlate.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, _prompt.preferredWidth + 50f);
+        }
+
         /// <summary>옷 읽기 단계에서 관객 머리 위에 붙일 옷 이름(성향 순서: Chill, Singalong, Mosh).</summary>
         public void SetOutfitLabels(string chill, string singalong, string mosh)
         {
@@ -273,10 +282,7 @@ namespace ContextStage
             _paw.preserveAspect = true;
             _paw.rectTransform.pivot = new Vector2(0, .54f);
             var plate = Graphic("HintPlate", new Vector2(360, 60));
-            plate.color = new Color32(28, 20, 36, 240);
-            var frame = plate.gameObject.AddComponent<Outline>();
-            frame.effectColor = new Color32(0xFF, 0xD2, 0x4A, 0x88);
-            frame.effectDistance = new Vector2(3f, -3f);
+            RoadKit.Skin(plate,"T01",2);
             _plate = plate.rectTransform;
             _prompt = NewText("ContinuePrompt", _root, PromptFontSize);
             _prompt.alignment = TextAnchor.MiddleCenter;
@@ -284,6 +290,8 @@ namespace ContextStage
             _prompt.text = GameLanguage.Pick("클릭해서 계속", "Click to continue");
             _prompt.rectTransform.sizeDelta = new Vector2(_prompt.preferredWidth + 20f, PromptFontSize * 1.6f);
             _prompt.enabled = false;
+            _promptPlate=RoadKit.Add(_root,"T04",_prompt.preferredWidth+50,48,0,0,2);
+            _promptPlate.enabled=false;
             _hand = FindFirstObjectByType<CardHandUI>();
             _combo = FindFirstObjectByType<ComboTextUI>();
             _presenter = FindFirstObjectByType<AudienceRosterPresenter>();
@@ -360,7 +368,7 @@ namespace ContextStage
         }
 
         // 저격 배지와 같은 그림말(흰 고리 + 십자 + 검은 테두리)이지만 속이 비어 관객이 그대로 보인다.
-        static Sprite Reticle()
+        internal static Sprite Reticle()
         {
             if (s_reticle != null) return s_reticle;
             const int size = 48;
@@ -436,10 +444,39 @@ namespace ContextStage
         }
 
         // 줄마다 글 조각과 아이콘을 가운데 정렬로 늘어놓는다. 판 크기는 가장 긴 줄에 맞춘다.
+        string[] WrappedLines()
+        {
+            var result=new List<string>();
+            var probe=CaptionText(0);
+            float limit=Mathf.Min(1120,_root.rect.width-64)-56;
+            if(limit<264)limit=1064;
+            foreach(var source in _caption.Split('\n'))
+            {
+                string line="";
+                // Keep each emphasis span and inline pictogram with its adjacent word.
+                foreach(System.Text.RegularExpressions.Match part in System.Text.RegularExpressions.Regex.Matches(source,
+                    @"(?:\{[^}]+\}\s*)*(?:\*[^*]+\*|[^\s*{]+|\S)\s*"))
+                {
+                    string candidate=line+part.Value;
+                    ParseLine(candidate);
+                    float width=0;
+                    foreach(var seg in _segments)
+                    {
+                        if(seg.Icon)width+=CaptionFontSize*1.3f+12;
+                        else {probe.text=Emphasis.Replace(seg.Text??"","$1");width+=probe.preferredWidth;}
+                    }
+                    if(width>limit && line.Length!=0) {result.Add(line.Trim());line=part.Value;}
+                    else line=candidate;
+                }
+                result.Add(line.Trim());
+            }
+            return result.ToArray();
+        }
+
         void LayoutCaption()
         {
             int usedTexts = 0, usedIcons = 0;
-            string[] lines = _caption.Split('\n');
+            string[] lines=WrappedLines();
             float lineHeight = CaptionFontSize * 1.5f;
             float iconSize = CaptionFontSize * 1.3f;
             float iconGap = 6f;
@@ -493,8 +530,8 @@ namespace ContextStage
             _plate.gameObject.SetActive(any);
             if (any)
             {
-                float maxWidth = _root.rect.width - 12f;
-                _plate.sizeDelta = new Vector2(Mathf.Min(widest + 56f, maxWidth), lines.Length * lineHeight + 22f);
+                float maxWidth=Mathf.Max(320,Mathf.Min(1120,_root.rect.width-64));
+                _plate.sizeDelta=new Vector2(Mathf.Clamp(widest+56,320,maxWidth),lines.Length*lineHeight+22);
             }
         }
 
@@ -736,8 +773,8 @@ namespace ContextStage
             while (_tags.Count <= _usedTags)
             {
                 var plate = Graphic("OutfitTag", Vector2.zero);
-                plate.color = new Color32(28, 20, 36, 235);
-                plate.gameObject.AddComponent<Outline>().effectDistance = new Vector2(3f, -3f);
+                RoadKit.Skin(plate,"T05",2);
+                plate.gameObject.AddComponent<Outline>().effectDistance=new Vector2(1,-1);
                 plate.transform.SetSiblingIndex(_plate.GetSiblingIndex());
                 Text text = NewText("Label", plate.transform, TagFontSize);
                 text.alignment = TextAnchor.MiddleCenter;
@@ -862,6 +899,7 @@ namespace ContextStage
                 _plate.SetAsLastSibling();
             }
             _prompt.enabled = _continuePrompt;
+            _promptPlate.enabled=_continuePrompt;
             if (_continuePrompt)
             {
                 Vector2 under = _plate.gameObject.activeSelf
@@ -871,6 +909,8 @@ namespace ContextStage
                 Color c = HighlightColor;
                 c.a = .55f + .45f * Mathf.Abs(Mathf.Sin(_clock * 2.6f));
                 _prompt.color = c;
+                _promptPlate.rectTransform.anchoredPosition=_prompt.rectTransform.anchoredPosition;
+                _promptPlate.transform.SetAsLastSibling();
                 _prompt.transform.SetAsLastSibling();
             }
         }

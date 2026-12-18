@@ -6,7 +6,7 @@ namespace ContextStage
 {
     /// <summary>
     /// 신문 결과창의 스킨과 문구. 문구·아트를 코드와 독립적으로 고칠 수 있게 전부 여기 둔다.
-    /// Resources/Tour/ResultNewspaperCatalog.asset — Tools/Tour/Setup Result Newspaper 가 만든다.
+    /// Resources/Augments/Tour/ResultNewspaperCatalog.asset — Tools/Tour/Setup Result Newspaper 가 만든다.
     /// </summary>
     [CreateAssetMenu(fileName = "ResultNewspaperCatalog", menuName = "ContextStage/Tour/Result Newspaper Catalog")]
     public sealed class ResultNewspaperCatalog : ScriptableObject
@@ -40,29 +40,57 @@ namespace ContextStage
         }
 
         [Serializable]
-        public sealed class StageHeadline
+        public class RankCopy
         {
-            public string stageId;
             public string s;
             public string a;
             public string b;
             public string c;
             public string d;
             public string fail;
+
+            // The actual verdict overrides the rank, including for older boss runs.
+            public string For(string rank, bool success) => !success ? fail : rank switch
+            {
+                "S" => s, "A" => a, "B" => b, "C" => c, _ => d
+            };
+        }
+
+        [Serializable]
+        public sealed class RecordLeads
+        {
+            [Tooltip("공연 순서대로 유입 / 특별 요청 / 깃발 성공 / 미션 / 팬 영입. {0} = 횟수 또는 인원")]
+            public string feature;
+            public string combo;
+            public string fever;
+            public string fullHouse;
+            public string percent;
+        }
+
+        [Serializable]
+        public sealed class StageHeadline : RankCopy
+        {
+            public string stageId;
+            public RankCopy english;
+            public RankCopy captions;
+            public RankCopy captionsEnglish;
+            public RecordLeads leads;
+            public RecordLeads leadsEnglish;
         }
 
         [SerializeField] List<StageHeadline> stageHeadlines = new List<StageHeadline>();
 
-        public string HeadlineForStage(string stageId, string rank, bool success)
+        public StageHeadline Edition(string stageId)
         {
             foreach (StageHeadline entry in stageHeadlines)
-            {
-                if (entry == null || entry.stageId != stageId) continue;
-                string text = !success ? entry.fail : rank == "S" ? entry.s : rank == "A" ? entry.a
-                    : rank == "B" ? entry.b : rank == "C" ? entry.c : entry.d;
-                if (!string.IsNullOrWhiteSpace(text)) return text;
-            }
-            return success ? HeadlineForRank(rank) : headlineFail;
+                if (entry != null && entry.stageId == stageId) return entry;
+            return null;
+        }
+
+        public string HeadlineForStage(string stageId, string rank, bool success)
+        {
+            string line = Edition(stageId)?.For(rank, success);
+            return !string.IsNullOrWhiteSpace(line) ? line : success ? HeadlineForRank(rank) : headlineFail;
         }
 
         [Header("스킨 (stageId 별). 없으면 첫 항목")]
@@ -78,16 +106,16 @@ namespace ContextStage
         [SerializeField, Min(0.5f)] float bandSpriteScale = 3f;
 
         [Header("헤드라인 — 일반 공연 (등급별)")]
-        [SerializeField] string headlineS = "오늘 밤의 주인공, 너구리 밴드!";
+        [SerializeField] string headlineS = "오늘 밤의 주인공, 라쿤롤!";
         [SerializeField] string headlineA = "쏟아지는 환호… 제대로 이름 알렸다!";
         [SerializeField] string headlineB = "관객 사로잡은 무대, 다음 공연도 기대";
-        [SerializeField] string headlineC = "가능성 보여준 너구리 밴드의 한 무대";
+        [SerializeField] string headlineC = "가능성 보여준 라쿤롤의 한 무대";
         [SerializeField] string headlineD = "첫 관문 넘었다! 다음 무대 향하는 밴드";
         [SerializeField] string headlineFail = "왕관은 화려했지만, 오늘 공연은 삐걱";
 
         [Header("헤드라인 — 보스전")]
-        [SerializeField] string headlineBossWin = "라이벌과의 정면 승부, 너구리 밴드 웃었다";
-        [SerializeField] string headlineBossLose = "라이벌 무대에 조명이… 너구리 밴드는 재정비";
+        [SerializeField] string headlineBossWin = "LUX//FAUNA와의 승부, 앙코르는 라쿤롤에게";
+        [SerializeField] string headlineBossLose = "라이벌 무대에 조명이… 라쿤롤은 재정비";
 
         [Header("부제 — 대표 기록 하나만 ({0} = 값). 조건 미달이면 기본 부제")]
         [SerializeField, Min(1)] int comboSubtitleMin = 10;
@@ -100,16 +128,16 @@ namespace ContextStage
         [SerializeField] string crisisSubtitle = "이탈 위기에서 관객 {0}명 붙잡아";
         [SerializeField] string defaultSubtitle = "목표 달성률 {0}%로 공연을 마쳤다";
         [SerializeField] string failSubtitle = "목표까지 {0}점 부족… 밴드는 다음 무대를 기약했다";
-        [SerializeField] string bossWinSubtitle = "상대 팬 {0}명이 너구리 밴드 쪽으로 자리를 옮겼다";
+        [SerializeField] string bossWinSubtitle = "상대 팬 {0}명이 라쿤롤 쪽으로 자리를 옮겼다";
         [SerializeField, Tooltip("영입한 팬이 0명일 때 ({0} = 성공한 패턴 수)")] string bossWinSubtitleNoRecruit = "패턴 {0}회 성공으로 라이벌 무대를 잠재웠다";
         [SerializeField] string bossLoseSubtitle = "패턴 {0}회 성공에 그쳐… 다음 대결을 기약했다";
 
         [Header("사진 설명")]
-        [SerializeField] string captionHigh = "환호 속에 공연을 마친 너구리 밴드. 오늘 밤은 이들의 것이었다.";
-        [SerializeField] string captionNormal = "공연을 마친 너구리 밴드. 왕관만큼은 끝까지 지켰다.";
+        [SerializeField] string captionHigh = "한 곡 더! 라쿤롤을 붙잡는 객석.";
+        [SerializeField] string captionNormal = "마지막 음이 멎고 객석에 인사하는 라쿤롤.";
         [SerializeField] string captionFail = "삐뚤어진 왕관을 고쳐 쓰는 너구리. 동료들은 조용히 장비를 정리했다.";
-        [SerializeField] string captionBossWin = "라이벌을 뒤로하고 앙코르 무대에 선 너구리 밴드.";
-        [SerializeField] string captionBossLose = "조명은 라이벌 무대로 향했다. 너구리 밴드는 다음을 준비한다.";
+        [SerializeField] string captionBossWin = "라이벌을 뒤로하고 앙코르 무대에 선 라쿤롤.";
+        [SerializeField] string captionBossLose = "조명은 라이벌 무대로 향했다. 라쿤롤은 다음을 준비한다.";
 
         [Header("도장")]
         [SerializeField] string stampSuccess = "공연 성공";

@@ -160,20 +160,30 @@ namespace ContextStage
             return img;
         }
 
-        void Hit(string id, int x, int y, int w, int h, System.Action click)
+        Button Hit(string id, int x, int y, int w, int h, System.Action click)
         {
             var img = Block(id,x,y,w,h,Color.white);
             img.raycastTarget = true;
             var button = img.gameObject.AddComponent<Button>();
             button.targetGraphic = img;
-            var colors = button.colors;
-            colors.normalColor = Color.clear;
-            colors.highlightedColor = colors.selectedColor = new Color(1f,.85f,.4f,.14f);
-            colors.pressedColor = new Color(.1f,0,.2f,.25f);
-            colors.fadeDuration = .06f;
-            button.colors = colors;
-            button.onClick.AddListener(() => click());
+            button.transition=Selectable.Transition.None;
+            if(id=="Back" || id=="HowToEarn" || id.EndsWith("Guide"))
+            {
+                var mark=RoadKit.Add(img.transform,"C04",24,24,w*1.5f-12,h*1.5f-12);
+                mark.rectTransform.localScale=new Vector3(-1,-1,1);
+                button.targetGraphic=mark;
+                var states=button.colors;
+                states.normalColor=Color.clear;
+                states.selectedColor=states.highlightedColor=Color.white;
+                states.pressedColor=Gold;
+                button.colors=states;button.transition=Selectable.Transition.ColorTint;
+            }
+            img.color=Color.clear;
+            if(id!="Dismiss"&&!id.StartsWith("Axis")&&!id.StartsWith("Lamp"))
+                button.gameObject.AddComponent<RoadFocus>();
+            button.onClick.AddListener(()=>click());
             UIInteractionSfx.Ensure(button);
+            return button;
         }
 
         void Label(string value, int x, int y, int w, int h, int size, Color color)
@@ -200,7 +210,7 @@ namespace ContextStage
             _points = band.points;
             _elapsed = 0;
             _content = Box("Show"+count,0,0,640,360,_frame);
-            Layer("Rig",0,0,640,360);
+            var rig=Layer("Rig",0,0,640,360);
             Layer("Poster"+index,0,0,229,360);
             if (!_plot) _plot = new Texture2D(W,H,TextureFormat.RGBA32,false) { filterMode = FilterMode.Point };
             Layer("Growth",295,87,W,H,_plot);
@@ -211,6 +221,12 @@ namespace ContextStage
             {
                 int slot = i;
                 int x = Zones[i].x, y = Zones[i].y, level = _rules.Level(_points[i]);
+                var tab=Layer("AxisInk"+i,x,y,172,53,rig.texture);
+                tab.uvRect=new Rect(x/640f,1-(y+53)/360f,172/640f,53/360f);
+                var panel=tab.rectTransform;
+                panel.pivot=Vector2.one*.5f;
+                panel.anchoredPosition+=new Vector2(258,-79.5f);
+                int first=_content.childCount;
                 Label(Axis(i),x+43,y+3,57,22,17,Ink);
                 Label(level.ToString(),x+118,y+3,19,22,19,Ink);
                 if (level == 3) Label("MAX",x+21,y+26,37,21,11,Gold);
@@ -218,8 +234,25 @@ namespace ContextStage
                 int filled = Mathf.RoundToInt(18f * _points[i] / _rules.maximum);
                 for (int j=0; j<Mathf.Min(filled,18); j++)
                     Block("Tick",x+24+7*j,y+49,6,2,level==3 ? Gold : Hue[i]);
-                Hit("Axis"+i,x,y,172,53,()=>Help(slot));
-                Hit("Lamp"+i,Tips[i].x-24,Tips[i].y-23,48,46,()=>Help(slot));
+                while(_content.childCount>first)
+                {
+                    var child=(RectTransform)_content.GetChild(first);
+                    var pos=child.anchoredPosition;
+                    child.SetParent(panel,false);
+                    child.anchoredPosition=pos-new Vector2(x,-y)*3;
+                }
+                var axis=Hit("Axis"+i,x,y,172,53,()=>Help(slot)).gameObject.AddComponent<RigFocus>();
+                var lamp=Hit("Lamp"+i,Tips[i].x-24,Tips[i].y-23,48,46,()=>Help(slot)).gameObject.AddComponent<RigFocus>();
+                axis.panel=panel; axis.other=lamp;
+                var rim=Box("SpotRim",Tips[i].x-24,Tips[i].y-23,48,46);
+                for(int j=0;j<4;j++){
+                    var tick=RoadKit.Add(rim,"C04",30,30);
+                    tick.rectTransform.anchorMin=tick.rectTransform.anchorMax=new Vector2(j%2,j/2);
+                    tick.rectTransform.anchoredPosition=new Vector2(j%2==0?14:-14,j/2==0?14:-14);
+                    tick.rectTransform.localScale=new Vector3(j%2==0?1:-1,j/2==0?-1:1,1);
+                }
+                axis.rim=rim.gameObject;
+                axis.rim.SetActive(false);
             }
             string title = count == 0 ? Pick("무명의 밴드","Unknown band") :
                 max ? Pick("전설의 록스타","Rock legends") :
@@ -247,8 +280,7 @@ namespace ContextStage
         void PageArrow(bool next)
         {
             int x = next ? 184 : 26;
-            for (int d=0;d<=6;d++)
-                Block("Arrow",x+(5-d)*(next?1:-1)-2,326-d,4,2*d+1,Color.white);
+            Block("Arrow",x-8,318,16,16,Color.white).sprite=RoadKit.Art(next?"next":"back");
             Hit(next?"Next":"Prev",x-16,305,32,43,()=>Page(_count+(next ? 1 : -1)));
         }
 
@@ -272,7 +304,7 @@ namespace ContextStage
             int begin = level == 1 ? 0 : _rules.rising, end = level==1 ? _rules.rising : _rules.maximum;
             Label(level == 3 ? "MAX" : "LV."+level,346,100,37,19,11,Hue[i]);
             Label(level == 3 ? xp+" EXP" : xp+" / "+end,384,100,74,19,11,Cream);
-            Block("XP",349,121,Mathf.RoundToInt(106*Mathf.InverseLerp(begin,end,xp)),4,Hue[i]);
+            Block("XP",349,121,Mathf.RoundToInt(106*Mathf.InverseLerp(begin,end,xp)),4,Hue[i]).sprite=RoadKit.Art("X08");
             Label(i==0 ? Pick("손패에서 호응이 가장 좋은 카드를 골라 봐.","Pick the card with the best reaction.") :
                 i==1 ? Pick("특별 관객이 원하는 카드를 건네고,","Answer special requests. Win over the crowd.") :
                 Pick("콤보를 이어 피버를 자주 터뜨려 봐.","Chain combos to trigger Fever often."),

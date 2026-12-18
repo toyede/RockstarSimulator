@@ -14,7 +14,8 @@ namespace ContextStage
         TMP_Text _headline;
         Image _shade;
         FlagWavePresentation _bearers;
-        bool _previewIntro;
+        bool _previewIntro, _enhanced, _won;
+        string _sourceTitle;
         CanvasGroup _dock;
         const string Art = "UI/MissionArt/mission_";
         static readonly Color32 Paper = new(251, 240, 216, 255);
@@ -57,6 +58,7 @@ namespace ContextStage
 
         void OnEnable()
         {
+            GameLanguage.Changed += RefreshLanguage;
             GuestClock = _id == "guest_list" && !_result;
             EventBus.Subscribe<MissionAssistChanged>(OnAssistChanged);
             RefreshAssist();
@@ -66,6 +68,7 @@ namespace ContextStage
         void OnDisable()
         {
             _bearers?.Hide();
+            GameLanguage.Changed -= RefreshLanguage;
             GuestClock = false;
             EventBus.Unsubscribe<MissionAssistChanged>(OnAssistChanged);
             _assistState = null;
@@ -251,6 +254,7 @@ namespace ContextStage
             "arena_blackout" => T("정전", "BLACKOUT"),
             MissionAssist.BigScreenKey => T("카메라 큐", "CAMERA CUE"),
             "stadium_contested_fan" => T("팬 쟁탈", "WIN A FAN"),
+            "arena_vip_entrance" => T("VIP석 입장", "VIP ARRIVAL"),
             _ => fallback
         };
 
@@ -265,8 +269,9 @@ namespace ContextStage
             _shownReset = false;
             _lastSecond = -1;
             _state.color = preview ? Gold : Mint;
-            _state.text = preview ? T("잠시 후", "NEXT") : T("진행 중", "LIVE");
-            Title.text = NameOf(id, title) + (enhanced ? "+" : "");
+            _sourceTitle = title;
+            _enhanced = enhanced;
+            _previewIntro = preview;
             _line.color = _state.color;
             _line.rectTransform.sizeDelta = new Vector2(646, 4);
             Timer.text = "";
@@ -281,10 +286,34 @@ namespace ContextStage
             ResetRain();
             if (_assistHand == null) _assistHand = FindFirstObjectByType<CardHandUI>();
             if (_assistHand != null) _assistHand.SetMissionVisible(true);
-            Body.text = preview ? PreviewAction(id) : ActionText(goal);
+            bool hasIntro = WriteCopy();
             SetAssistMission(preview ? null : id);
             if (!preview) Tick(goal, duration, duration);
-            _previewIntro = preview;
+            _intro.gameObject.SetActive(hasIntro && (preview || StageEventRule.ActiveReadingSeconds > 0));
+            AnimateIntro();
+        }
+
+        void RefreshLanguage()
+        {
+            if (!Title || string.IsNullOrEmpty(_id)) return;
+            WriteCopy();
+            if (!_result && _assistKey != null) RefreshAssist();
+        }
+
+        // Relabel a live mission without calling Begin again (timer, intro, assistance and flags stay put).
+        bool WriteCopy()
+        {
+            Title.text = NameOf(_id, _sourceTitle) + (_enhanced ? "+" : "");
+            if (_result)
+            {
+                _state.text = _won ? T("성공", "CLEAR") : T("실패", "FAILED");
+                return false;
+            }
+            var id = _id;
+            var preview = _previewIntro;
+            var goal = _goal;
+            _state.text = preview ? T("잠시 후", "NEXT") : T("진행 중", "LIVE");
+            Body.text = preview ? PreviewAction(id) : ActionText(goal);
             string action = preview ? PreviewAction(id) : id switch
             {
                 "festival_flag_wave" => T("깃발 든 두 관객을 각각 환호시켜!", "Make both flag bearers cheer!"),
@@ -295,8 +324,7 @@ namespace ContextStage
                 _ => ""
             };
             _headline.text = Accent(Title.text) + "   |   " + action;
-            _intro.gameObject.SetActive(action.Length > 0 && (preview || StageEventRule.ActiveReadingSeconds > 0));
-            AnimateIntro();
+            return action.Length > 0;
         }
 
         void AnimateIntro()
@@ -385,7 +413,8 @@ namespace ContextStage
             ResetRain();
             GuestClock = false;
             SetAssistMission(null);
-            _state.text = won ? T("성공", "CLEAR") : T("실패", "FAILED");
+            _won = won;
+            WriteCopy();
             _line.color = _state.color = won ? Mint : Warning;
             _line.rectTransform.sizeDelta = new Vector2(646, 4);
             Timer.text = "";
@@ -457,8 +486,7 @@ namespace ContextStage
             root.offsetMin = root.offsetMax = Vector2.zero;
             v._dock = root.GetComponent<CanvasGroup>();
             v._dock.blocksRaycasts = false;
-            var plate = root.gameObject.AddComponent<MissionAssistPixel>();
-            plate.Set(MissionAssistPixel.Shape.Plate, new Color32(26, 20, 34, 248), new Color32(119, 103, 119, 255));
+            RoadKit.Behind(root,"U01",0,0,2);
             v._led = ImageAt(root, "Live", -300, 15, 16, 16);
             v._led.sprite = Resources.Load<Sprite>(Art + "live");
             v._state = Label("State", -244, 16, 91, 22, 19);
@@ -482,9 +510,7 @@ namespace ContextStage
             v._intro = intro;
             v._shade = ImageAt(intro, "CueDim", 0, 0, 5000, 3000);
             var strip = ImageAt(intro, "CueStrip", 0, 0, 920, 78);
-            strip.color = new Color32(28, 20, 34, 248);
-            ImageAt(intro, "Top", 0, 37, 920, 4).color = Gold;
-            ImageAt(intro, "Bottom", 0, -37, 920, 4).color = Gold;
+            RoadKit.Skin(strip,"U02",2);
             v._headline = Label("Instruction", 0, 0, 884, 64, 36);
             v._headline.rectTransform.SetParent(intro, false);
             intro.gameObject.SetActive(false);

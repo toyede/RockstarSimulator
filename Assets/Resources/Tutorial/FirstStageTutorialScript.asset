@@ -34,8 +34,8 @@ MonoBehaviour:
     ko: "\uD2B8\uB808\uC774\uB2DD\uBCF5"
     en: Tracksuit
   moshOutfit:
-    ko: "\uAC80\uC740\uC0C9 \uC637"
-    en: Black outfit
+    ko: "\uD391\uD06C\uB8E9"
+    en: Punk
   moodHand:
   - tempo_up
   - open_mosh_pit

@@ -90,6 +90,7 @@ namespace ContextStage
 
         void OnDisable()
         {
+            if (_clock) _clock.Stop();
             EventBus.Unsubscribe<PerformanceTimeChanged>(OnTimeChanged);
             EventBus.Unsubscribe<PerformanceTimeExtended>(OnTimeExtended);
             EventBus.Unsubscribe<PerformanceTimeShortened>(OnTimeShortened);
@@ -179,6 +180,7 @@ namespace ContextStage
 
         void Update()
         {
+            UpdateClock();
             if (_shortenAge >= 0f)
             {
                 UpdateShorten();
@@ -247,13 +249,46 @@ namespace ContextStage
             if (valueText != null) valueText.color = Color.Lerp(_urgentTextColor, warning, pulse * 0.85f);
         }
 
+        AudioSource _clock;
+        static readonly AnimationCurve ClockRate = new AnimationCurve(
+            new Keyframe(1, 2.2f), new Keyframe(2, 2f), new Keyframe(3, 1.85f),
+            new Keyframe(5, 1.6f), new Keyframe(6, 1.45f), new Keyframe(8, 1.3f),
+            new Keyframe(10, 1.15f), new Keyframe(12, 1.05f), new Keyframe(15, 1f));
+
+        void UpdateClock()
+        {
+            if (_remaining <= 0 || _remaining > 15 || TutorialFlow.IsRunning ||
+                !GameManager.HasInstance || !AudioManager.HasInstance || _shortenAge >= 0)
+            {
+                if (_clock && (_clock.isPlaying || _clock.timeSamples != 0)) _clock.Stop();
+                return;
+            }
+            if (!GameManager.Instance.IsPlaying || PerformanceTimer.IsPaused || Time.timeScale <= 0)
+            {
+                if (_clock && _clock.isPlaying) _clock.Pause();
+                return;
+            }
+            if (!_clock)
+            {
+                _clock = gameObject.AddComponent<AudioSource>();
+                _clock.playOnAwake = false;
+                _clock.loop = true;
+                _clock.spatialBlend = 0;
+                _clock.clip = Resources.Load<AudioClip>("Show/Night/LastSeconds");
+            }
+            if (!_clock.clip) return;
+            _clock.pitch = ClockRate.Evaluate(_remaining);
+            _clock.volume = Mathf.Lerp(.85f, .45f, _remaining / 15f) * Sound.SfxVolume * Sound.MasterVolume;
+            if (!_clock.isPlaying)
+            {
+                if (_clock.timeSamples > 0) _clock.UnPause();
+                else _clock.Play();
+            }
+        }
+
         void OnTimeChanged(PerformanceTimeChanged e)
         {
-            int prior = Mathf.CeilToInt(_remaining);
             Refresh(e.Elapsed, e.Duration, e.Normalized);
-            int current = Mathf.CeilToInt(_remaining);
-            if (current > 0 && current <= 10 && current < prior && GameManager.HasInstance && GameManager.Instance.IsPlaying)
-                ShowAudio.Tick(current);
         }
 
         void Refresh(float elapsed, float duration, float normalized)
