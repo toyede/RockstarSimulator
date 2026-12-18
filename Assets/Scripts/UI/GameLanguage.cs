@@ -101,8 +101,12 @@ namespace ContextStage
             }
             if (original?.StartsWith("[Raccoon Roll]") == true && original.Contains("개발기간"))
             {
-                // Keep contributor names and music attribution exactly as credited.
+                // Title overrides the prefab's original jam credits. Keep the music attribution intact.
+                const string team = "스토리 감수 : 전상욱\n캐릭터 원화 : 카르멘";
+                if (!original.Contains(team))
+                    original = original.Replace("개발기간", team + "\n\n개발기간");
                 string translated = original.Replace("2026 넥슨 재밌넥 13팀", "2026 Nexon Game Jam - Team 13")
+                    .Replace(team, "Story Consultant : 전상욱\nCharacter Artist : 카르멘")
                     .Replace("개발기간", "Development dates");
                 Bound[label] = (original, translated);
                 return Pick(original, translated);
