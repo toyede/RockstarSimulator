@@ -270,6 +270,9 @@ namespace ContextStage
                     if (!CardSystem.Instance.TryPreviewAudienceReaction(
                             card, member, out AudienceReactionResult reaction)) continue;
 
+                    // 점수는 0이어도 몰입도가 깎이는 반응은 싫어하는 표정으로 예고한다.
+                    if (reaction.DisplayValue != reaction.Value)
+                        reaction = reaction.WithValue(reaction.DisplayValue);
                     Sprite sprite = _config.SpriteFor(reaction.Value);
                     if (sprite == null) continue;
                     ShowIcon(actor, sprite, reaction);

@@ -27,6 +27,7 @@ namespace ContextStage
         {
             if (Locked) return false;
             if (!CardSystem.HasInstance || !GameManager.HasInstance) return false;
+            if (CardSystem.Instance.IsMissLocked) return false; // 미스 직후 잠금 (탭·드래그 시작 모두 막힌다)
             if (UIManager.HasInstance && UIManager.Instance.AnyPopupOpen) return false;
             if (handIndex < 0 || handIndex >= CardSystem.Instance.HandCount) return false;
 

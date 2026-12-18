@@ -307,10 +307,12 @@ namespace ContextStage
                 return false;
 
             float multiplier = Mathf.Max(0f, cardEngagementMultiplier);
+            // EngagementPenalty 는 점수 하한에 걸린 관객이 점수 대신 잃는 몰입도다 (반응값 배율과 무관한 고정량).
             float engagementDelta =
                 reactionValue *
                 _model.EngagementRules.EngagementPerReactionPoint *
-                multiplier;
+                multiplier -
+                reaction.EngagementPenalty;
             if (IsFeverActive && engagementDelta < 0f)
                 engagementDelta = 0f;
             if (HasTutorialGuard) engagementDelta = GuardTutorial(previous, engagementDelta);

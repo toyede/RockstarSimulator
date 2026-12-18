@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Alley Busking
   nodeType: 0
   isBoss: 0
-  targetScore: 5000
+  targetScore: 10000
   duration: 120
   preDialogueId: intro_stage_01
   rewardTableId: reward_basic

@@ -39,3 +39,5 @@ MonoBehaviour:
   - -0.25
   - -1
   nonNegativeAudiencePreferences: 01000000
+  flooredReactionEngagementPenalty: 60
+  missLockSeconds: 1.5

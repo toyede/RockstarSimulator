@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Basement Live Hall
   nodeType: 0
   isBoss: 0
-  targetScore: 6500
+  targetScore: 13000
   duration: 120
   preDialogueId: intro_stage_02
   rewardTableId: reward_basic

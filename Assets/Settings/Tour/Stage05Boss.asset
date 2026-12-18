@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: World Stadium Rival Battle
   nodeType: 1
   isBoss: 1
-  targetScore: 12000
+  targetScore: 22000
   duration: 120
   preDialogueId: intro_stage_05_boss
   rewardTableId: 

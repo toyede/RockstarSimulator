@@ -28,8 +28,16 @@ namespace ContextStage
 
         bool _selecting;
         bool _warnedInvalidPool;
+        bool _missLocked;
+        float _missLockUntil;
 
         protected override bool Persistent => false;
+
+        /// <summary>
+        /// 콤보가 끊긴 직후 카드를 낼 수 없는 상태. 플레이어 입력(CardInput.CanUseCard)과 손패 표시가 이 값을 본다.
+        /// SelectCard 직접 호출(에디터 스모크 테스트 등)은 막지 않는다.
+        /// </summary>
+        public bool IsMissLocked => _missLocked;
 
         public CardDeckConfig Config => config;
         public IReadOnlyList<CardDefinition> Hand => _hand;
@@ -76,6 +84,20 @@ namespace ContextStage
 
         void OnEnable() => EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
         void OnDisable() => EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
+
+        void Update()
+        {
+            // 잠금 중에만 만료를 확인한다. 일시정지(timeScale 0) 동안에는 시간이 흐르지 않는다.
+            if (_missLocked && Time.time >= _missLockUntil) SetMissLock(false, 0f);
+        }
+
+        void SetMissLock(bool locked, float seconds)
+        {
+            if (!locked && !_missLocked) return;
+            _missLocked = locked;
+            _missLockUntil = locked ? Time.time + seconds : 0f;
+            EventBus.Raise(new CardMissLockChanged(locked, locked ? seconds : 0f));
+        }
 
         void OnGameStateChanged(GameStateChanged e)
         {
@@ -153,6 +175,7 @@ namespace ContextStage
             _runAddedCards.Clear();
             _selecting = false;
             _warnedInvalidPool = false;
+            SetMissLock(false, 0f);
 
             if (config == null || !config.HasUsableCards)
             {
@@ -468,6 +491,13 @@ namespace ContextStage
                     cardUpgrade.ExtraCardsAfterUse);
                 ProtectOpeningHand(false);
                 RaiseHandChanged();
+
+                // 이 카드로 콤보가 끊기면 잠깐 카드를 못 낸다. 손패 갱신 뒤에 걸어야 새 카드에도 표시된다.
+                // 피버 중에는 콤보가 멈춰 있어 끊기지 않고, 튜토리얼은 대본대로 진행하므로 제외한다.
+                bool comboBroken = comboBefore > 0 && combo.Combo == 0;
+                if (comboBroken && !isFeverActive && !TutorialFlow.IsRunning &&
+                    config != null && config.MissLockSeconds > 0f)
+                    SetMissLock(true, config.MissLockSeconds);
                 return true;
             }
             finally
@@ -548,9 +578,14 @@ namespace ContextStage
                 card.TargetPreference,
                 config != null ? config.AudienceDistanceMultipliers : null);
             int value = reaction.Value + audienceReactionBonus;
+            float engagementPenalty = 0f;
             if (config != null)
+            {
+                // 하한에 걸린 관객은 점수는 0으로 두고, 대가는 몰입도로 치른다.
+                engagementPenalty = config.FlooredReactionEngagementPenalty(member.Preference, value);
                 value = config.ApplyAudienceReactionFloor(member.Preference, value);
-            return reaction.WithValue(value);
+            }
+            return reaction.WithValue(value).WithEngagementPenalty(engagementPenalty);
         }
 
         /// <summary>
