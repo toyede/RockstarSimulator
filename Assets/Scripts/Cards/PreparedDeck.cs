@@ -16,6 +16,19 @@ namespace ContextStage
 
             public Batch(List<T> items) => _items = items;
             public int Remaining => Math.Max(0, _items.Count - _nextIndex);
+            public bool TryExchange(ref T held, Predicate<T> accept)
+            {
+                for (int i = _nextIndex; i < _items.Count; i++)
+                {
+                    if (!accept(_items[i])) continue;
+                    T next = _items[i];
+                    _items[i] = held;
+                    held = next;
+                    return true;
+                }
+                return false;
+            }
+
             public T Draw() => Remaining > 0 ? _items[_nextIndex++] : null;
         }
 
@@ -43,6 +56,14 @@ namespace ContextStage
         {
             _batches.Clear();
             FillPreparedBatches();
+        }
+
+        // Preserve deck counts and order apart from this one exchange. Never roll a new batch.
+        public bool TryExchange(ref T held, Predicate<T> accept)
+        {
+            foreach (Batch batch in _batches)
+                if (batch.TryExchange(ref held, accept)) return true;
+            return false;
         }
 
         public T Draw()

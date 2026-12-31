@@ -13,11 +13,21 @@ namespace ContextStage
         /// 카드는 소모되지 않고 손패로 되돌아간다 (기존 실패 경로 그대로).
         /// </summary>
         public static System.Func<int, bool> UseFilter;
+        /// <summary>드롭 컨텍스트까지 확인하는 교육용 게이트. 실제 소비 전에 호출한다.</summary>
+        public static System.Func<int, SpecialCardRequest, bool> RequestFilter;
         public static event System.Action<int> UseBlocked;
+
+        /// <summary>
+        /// [연출 전용] true 인 동안 카드 사용·드래그 시작을 모두 막는다 (보스 연출 등).
+        /// UseFilter 와 독립이라 튜토리얼·KILL SWITCH 필터와 충돌하지 않는다. 연출 담당이 끝날 때 반드시 false 로 되돌린다.
+        /// </summary>
+        public static bool Locked;
 
         public bool CanUseCard(int handIndex)
         {
+            if (Locked) return false;
             if (!CardSystem.HasInstance || !GameManager.HasInstance) return false;
+            if (CardSystem.Instance.IsMissLocked) return false; // 미스 직후 잠금 (탭·드래그 시작 모두 막힌다)
             if (UIManager.HasInstance && UIManager.Instance.AnyPopupOpen) return false;
             if (handIndex < 0 || handIndex >= CardSystem.Instance.HandCount) return false;
 
@@ -32,8 +42,10 @@ namespace ContextStage
         {
             if (!CanUseCard(handIndex)) return false;
 
-            // 튜토리얼이 지정한 카드가 아니면 소모 없이 되돌린다 (평소에는 UseFilter 가 null)
-            if (UseFilter != null && !UseFilter(handIndex))
+            // 봉인·앙코르 조건 미달 또는 튜토리얼에 걸린 카드는 소모 없이 되돌린다.
+            if (CardUseRestriction.IsBlocked(CardSystem.Instance.GetCard(handIndex)) ||
+                (UseFilter != null && !UseFilter(handIndex)) ||
+                (RequestFilter != null && !RequestFilter(handIndex, specialRequest)))
             {
                 UseBlocked?.Invoke(handIndex);
                 return false;

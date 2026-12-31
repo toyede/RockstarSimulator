@@ -65,8 +65,12 @@ namespace ContextStage
         [SerializeField, Range(0f, 1f), Tooltip("실제 Light2D 가 담당할 밝기 비율")]
         float smoothLightContribution = 0.85f;
 
+        [SerializeField] StageLightController blackoutController;
+        [SerializeField, Range(0f, 1f)] float showIntensityScale = 0.85f;
+
         Light2D _light;
         PixelSpotlight2D _pixelSpotlight;
+        StageShowDirector _show;
 
         bool _active;
         float _stateElapsed;   // 켜지거나 꺼지기 시작한 뒤 경과 시간
@@ -78,6 +82,7 @@ namespace ContextStage
         void Awake()
         {
             _light = GetComponent<Light2D>();
+            _show = FindFirstObjectByType<StageShowDirector>();
             EnsurePixelSpotlight();
             ApplyLight(0f);
         }
@@ -182,8 +187,10 @@ namespace ContextStage
         {
             if (_light == null) return;
 
-            float blend = ramp <= 0f ? 0f : EvaluateBlink();
-            float intensity = Mathf.Lerp(minIntensity, peakIntensity, blend) * ramp;
+            float blend = ramp <= 0f ? 0f : (_show && _show.ReducedFlashes ? .52f : EvaluateBlink());
+            float intensity = Mathf.Lerp(minIntensity, peakIntensity, blend) * ramp * showIntensityScale;
+            if (StageRuntimeDirector.CurrentStage?.StageId == "stage_01" ||
+                (blackoutController && (blackoutController.IsBlackout || blackoutController.UsesAlleyLamps))) intensity = 0;
 
             _light.color = color;
             _light.intensity = intensity * smoothLightContribution;
@@ -192,7 +199,10 @@ namespace ContextStage
             if (_pixelSpotlight != null)
             {
                 // 강도가 0이면 PixelSpotlight2D 가 렌더러를 스스로 끈다
-                _pixelSpotlight.SetVisualLight(color, intensity * pixelIntensityScale);
+                // The live hall already has a gold center beam and specular pass.
+                // Reduce just the additive overlay, not the 2D light on the audience.
+                bool hall = StageRuntimeDirector.CurrentStage?.StageId == "stage_02";
+                _pixelSpotlight.SetVisualLight(color, intensity * pixelIntensityScale * (hall ? .26f : 1f));
             }
         }
 
@@ -205,6 +215,7 @@ namespace ContextStage
         }
 
 #if UNITY_EDITOR
+        public void EditorConfigureBlackout(StageLightController controller) => blackoutController = controller;
         [ContextMenu("Debug/Toggle Fever Spotlight")]
         void DebugToggle()
         {

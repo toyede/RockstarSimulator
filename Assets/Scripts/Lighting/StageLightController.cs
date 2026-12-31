@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
+using GameJamKit;
 
 namespace ContextStage
 {
@@ -43,6 +44,74 @@ namespace ContextStage
     [DisallowMultipleComponent]
     public sealed class StageLightController : MonoBehaviour
     {
+        [System.Serializable]
+        public sealed class StageGeometry
+        {
+            public string stageId;
+            public Vector3 leftPosition, rightPosition;
+            public Vector3 leftRotation, rightRotation;
+            public Vector2 angleRange;
+            public float radius = 11f, rightRadius = 11f;
+            public float sweep = 15f, speed = 0.22f;
+        }
+
+        [SerializeField, Tooltip("공연장별 조명 배치. 1스테이지의 기본 좌표는 배경 가로등에 맞춘다")]
+        StageGeometry[] stageGeometry = new StageGeometry[0];
+        StageGeometry _defaultGeometry;
+        // stage1_background_clean_v2, 1920 x 1080 at 100 PPU. These two points
+        // illuminate lit sprites; VenueMotion shades the pavement below them.
+        static readonly StageGeometry AlleyLamps = new StageGeometry
+        {
+            leftPosition = new Vector3(-3.82f, 3.45f, 0),
+            rightPosition = new Vector3(5.54f, 3.34f, 0),
+            radius = 3.8f, rightRadius = 3.8f,
+            angleRange = new Vector2(360, 360), sweep = 0, speed = 0
+        };
+        internal bool UsesAlleyLamps { get; private set; }
+
+        StageGeometry CaptureGeometry() => new StageGeometry
+        {
+            leftPosition = leftStageLight.transform.localPosition,
+            rightPosition = rightStageLight.transform.localPosition,
+            leftRotation = leftStageLight.transform.localEulerAngles,
+            rightRotation = rightStageLight.transform.localEulerAngles,
+            angleRange = spotlightOuterAngleRange,
+            radius = leftStageLight.pointLightOuterRadius,
+            rightRadius = rightStageLight.pointLightOuterRadius,
+            sweep = spotlightSweepDegrees, speed = spotlightSweepSpeed,
+        };
+
+        void OnStageGeometryChanged(StageRuntimeApplied e) => ApplyStageGeometry(e.StageId);
+
+        public void ApplyStageGeometry(string stageId)
+        {
+            bool wasAlley = UsesAlleyLamps;
+            UsesAlleyLamps = stageId == "stage_01";
+            _useCueDip = stageId is "stage_02" or "stage_03" or "stage_04" or "stage_05_boss";
+            if (leftStageLight == null || rightStageLight == null) return;
+            if (_defaultGeometry == null) _defaultGeometry = CaptureGeometry();
+            StageGeometry geometry = UsesAlleyLamps ? AlleyLamps : _defaultGeometry;
+            foreach (StageGeometry candidate in stageGeometry)
+                if (candidate != null && candidate.stageId == stageId) { geometry = candidate; break; }
+            leftStageLight.transform.localPosition = geometry.leftPosition;
+            rightStageLight.transform.localPosition = geometry.rightPosition;
+            leftStageLight.transform.localEulerAngles = geometry.leftRotation;
+            rightStageLight.transform.localEulerAngles = geometry.rightRotation;
+            leftStageLight.pointLightOuterRadius = Mathf.Max(1f, geometry.radius);
+            rightStageLight.pointLightOuterRadius = Mathf.Max(1f, geometry.rightRadius);
+            spotlightOuterAngleRange = geometry.angleRange;
+            spotlightSweepDegrees = geometry.sweep;
+            spotlightSweepSpeed = geometry.speed;
+            if (UsesAlleyLamps || wasAlley)
+            {
+                ApplySpotlightWidth(leftStageLight, geometry.angleRange.x);
+                ApplySpotlightWidth(rightStageLight, geometry.angleRange.x);
+            }
+            _spotlightPoseCaptured = false;
+            CaptureSpotlightPose();
+            ApplyLights();
+        }
+
         [Header("조명 참조 (없으면 경고만 하고 계속 동작)")]
         [SerializeField, Tooltip("화면 전체를 덮는 Global Light 2D. 플래시도 이 조명을 쓴다")]
         Light2D globalLight;
@@ -58,6 +127,25 @@ namespace ContextStage
             "모든 조명 강도에 곱해지는 배율. 화면이 너무 어두우면 이 값만 올리면 된다. " +
             "단계별 프리셋 비율은 그대로 유지된다.")]
         float masterIntensity = 1f;
+        float _showAmbientFloor;
+        bool _useCueDip;
+        Color _previousCueColor;
+        public Color HintColor
+        {
+            get
+            {
+                if (UsesAlleyLamps) return new Color(1f, .81f, .56f);
+                Color target = _to != null ? _to.color : Color.cyan;
+                if (!_useCueDip) return Color.Lerp(_from != null ? _from.color : Color.cyan, target, _blend);
+                // Dip the colored lights between cues: a cyan/red crossfade must not signal purple.
+                if (_blend >= 1 || _previousCueColor == target) return target;
+                Color dim = new Color(.17f, .17f, .17f);
+                return _blend < .5f
+                    ? Color.Lerp(_previousCueColor, dim, _blend * 2)
+                    : Color.Lerp(dim, target, _blend * 2 - 1);
+            }
+        }
+        public void SetShowAmbientFloor(float value) => _showAmbientFloor = Mathf.Max(0,value);
 
         [SerializeField, Tooltip(
             "체크하면 이 컴포넌트가 Light2D 를 매 프레임 덮어쓰지 않는다. " +
@@ -203,6 +291,53 @@ namespace ContextStage
 
         public HeatStage CurrentStage => _stage;
         public bool IsFlashing => _flashing;
+        bool _showHintMode;
+
+        /// <summary>공연장 Rig가 테마를 맡을 때, 기존 판정은 작은 객석 힌트등으로 표시한다.</summary>
+        public void SetShowHintMode(bool on)
+        {
+            if (_showHintMode == on) return;
+            _showHintMode = on;
+            if (!on) ApplyStageGeometry(StageRuntimeDirector.CurrentStage != null
+                ? StageRuntimeDirector.CurrentStage.StageId : "stage_01");
+        }
+
+        [Header("정전 (스테이지 이벤트가 SetBlackout 으로 켠다)")]
+        [SerializeField, Tooltip("정전 중 Global Light 색 (짙은 남색). 배경만 희미하게 남긴다")]
+        Color blackoutGlobalColor = new Color(0.16f, 0.2f, 0.4f, 1f);
+        [SerializeField, Range(0f, 1f), Tooltip("정전 중 Global Light 강도")]
+        float blackoutGlobalIntensity = 0.22f;
+        [SerializeField, Tooltip("비상등 색 (오른쪽 무대 조명이 맡는다)")]
+        Color emergencyLightColor = new Color(1f, 0.16f, 0.1f, 1f);
+        [SerializeField, Range(0f, 2f), Tooltip("비상등 강도")]
+        float emergencyLightIntensity = 0.45f;
+        [SerializeField, Tooltip("비상등 좌우 스윕 각도(도)")] float emergencySweepDegrees = 30f;
+        [SerializeField, Tooltip("비상등 스윕 속도")] float emergencySweepSpeed = 1.5f;
+        [SerializeField, Min(0.01f), Tooltip("정전 진입·복구 보간 시간(초)")] float blackoutFadeDuration = 0.25f;
+
+        bool _blackout;
+        float _blackoutBlend;
+        Quaternion _rightBlackoutBaseRotation;
+        bool _rightBlackoutBaseCaptured;
+
+        /// <summary>정전 상태인지 (보간 중 포함).</summary>
+        public bool IsBlackout => _blackout || _blackoutBlend > 0f;
+        internal float BlackoutBlend => _blackoutBlend;
+
+        /// <summary>
+        /// [스테이지 이벤트 전용] 정전: Global 을 짙은 남색으로 낮추고 왼쪽 조명을 끄며 오른쪽 조명을 비상등으로 스윕한다.
+        /// 끄면 프리셋으로 자연스럽게 돌아온다. 캐릭터 실루엣은 BlackoutPresentation 이 스프라이트 색으로 만든다.
+        /// </summary>
+        public void SetBlackout(bool on)
+        {
+            if (_blackout == on) return;
+            _blackout = on;
+            if (on && rightStageLight != null && !_rightBlackoutBaseCaptured)
+            {
+                _rightBlackoutBaseRotation = rightStageLight.transform.localRotation;
+                _rightBlackoutBaseCaptured = true;
+            }
+        }
 
         float FlashTotal => Mathf.Max(0.0001f, flashInDuration + flashHoldDuration + flashOutDuration);
 
@@ -249,16 +384,22 @@ namespace ContextStage
 
         void OnEnable()
         {
+            EventBus.Subscribe<StageRuntimeApplied>(OnStageGeometryChanged);
+            if (_defaultGeometry == null && leftStageLight != null && rightStageLight != null)
+                _defaultGeometry = CaptureGeometry();
             // 꺼졌다 켜져도 현재 단계 상태로 즉시 복구한다 (플래시 잔상 없음)
             _flashing = false;
             _flashElapsed = 0f;
             CaptureSpotlightPose();
             EnsurePixelSpotlights();
             ApplyLights();
+            if (StageRuntimeDirector.CurrentStage != null)
+                ApplyStageGeometry(StageRuntimeDirector.CurrentStage.StageId);
         }
 
         void OnDisable()
         {
+            EventBus.Unsubscribe<StageRuntimeApplied>(OnStageGeometryChanged);
             // Update 기반이라 정리할 코루틴이 없다. 조명만 현재 단계 값으로 되돌려 둔다.
             _flashing = false;
             _blend = 1f;
@@ -282,6 +423,7 @@ namespace ContextStage
             if (_stage == stage && !instant && _blend >= 1f) return;
 
             // 전환 도중에 새 단계가 오면 "지금 보이는 값"에서 출발해 튀지 않게 한다
+            _previousCueColor = HintColor;
             _from = _blend >= 1f ? _to : Lerp(_from, _to, _blend);
             _to = next;
             _stage = stage;
@@ -413,7 +555,7 @@ namespace ContextStage
 
         void UpdateSpotlightMotion()
         {
-            if (!animateSpotlights || !_spotlightPoseCaptured) return;
+            if (UsesAlleyLamps || !animateSpotlights || !_spotlightPoseCaptured) return;
 
             float stageSpeedMultiplier = _stage.Select(0.6f, 1f, 1.65f);
             float time = Time.time * spotlightSweepSpeed * stageSpeedMultiplier * Mathf.PI * 2f;
@@ -459,7 +601,7 @@ namespace ContextStage
             if (light == null) return;
 
             light.pointLightOuterAngle = outerAngle;
-            light.pointLightInnerAngle = outerAngle * spotlightInnerAngleRatio;
+            light.pointLightInnerAngle = UsesAlleyLamps ? outerAngle : outerAngle * spotlightInnerAngleRatio;
         }
 
         // ---------------- 매 프레임 ----------------
@@ -499,12 +641,28 @@ namespace ContextStage
             }
 
             float blend = Mathf.Clamp01(_blend);
-            Color stageColor = Color.Lerp(_from.color, _to.color, blend);
+            Color stageColor = HintColor;
             float master = Mathf.Max(0f, masterIntensity);
             float globalIntensity = Mathf.Lerp(_from.globalIntensity, _to.globalIntensity, blend) * master;
             float baseIntensity = Mathf.Lerp(_from.stageBaseIntensity, _to.stageBaseIntensity, blend) * master;
             float pulseSpeed = Mathf.Lerp(_from.pulseSpeed, _to.pulseSpeed, blend);
             float pulseAmplitude = Mathf.Lerp(_from.pulseAmplitude, _to.pulseAmplitude, blend);
+
+            if (UsesAlleyLamps)
+            {
+                globalIntensity = .36f * master;
+                baseIntensity = .39f * master;
+                pulseAmplitude = 0;
+            }
+            else if (_showHintMode)
+            {
+                // 실제 Light2D 범위는 원래 넓은 배치 유지. 픽셀 빔만 Rig에서 같은 힌트색으로 그린다.
+                globalIntensity = Mathf.Max(globalIntensity, _showAmbientFloor);
+                baseIntensity *= 0.65f;
+            }
+            // --- 정전 보간 (0 = 평소, 1 = 정전) ---
+            _blackoutBlend = Mathf.MoveTowards(_blackoutBlend, _blackout ? 1f : 0f, Time.deltaTime / blackoutFadeDuration);
+            float dark = _blackoutBlend;
 
             // --- Global: 단계 값 + (플래시 중이면) 덮어쓰기. 펄스는 넣지 않는다(UI 가독성) ---
             if (globalLight != null)
@@ -512,10 +670,11 @@ namespace ContextStage
                 // Global 은 화면 전체를 균일하게 비추므로 단계 색을 100% 넣으면
                 // 관객·배경 스프라이트가 통째로 시안/보라로 물든다.
                 // 흰색과 섞어서 원래 색을 살리고, 색은 좌우 무대 조명이 담당한다.
-                Color color = Color.Lerp(Color.white, stageColor, Mathf.Clamp01(globalTintStrength));
+                Color color = UsesAlleyLamps ? new Color(.94f, .96f, 1f)
+                    : Color.Lerp(Color.white, stageColor, _showHintMode ? 0f : Mathf.Clamp01(globalTintStrength));
                 float intensity = globalIntensity;
 
-                if (_flashing)
+                if (_flashing && !_showHintMode && !UsesAlleyLamps)
                 {
                     float k = FlashCurve(_flashElapsed);
                     // 지금 보이는 색에서 플래시 색으로 (stageColor 로 되돌리지 않는다)
@@ -523,13 +682,40 @@ namespace ContextStage
                     intensity = Mathf.Lerp(globalIntensity, flashPeakIntensity, k);
                 }
 
+                if (dark > 0f)
+                {
+                    color = Color.Lerp(color, blackoutGlobalColor, dark);
+                    intensity = Mathf.Lerp(intensity, blackoutGlobalIntensity, dark);
+                }
+
                 globalLight.color = color;
                 globalLight.intensity = intensity;
             }
 
             // --- 좌우 무대 조명: 강도만 펄스. 오른쪽은 위상을 어긋나게 한다 ---
-            ApplyStageLight(leftStageLight, stageColor, baseIntensity, pulseSpeed, pulseAmplitude, 0f);
-            ApplyStageLight(rightStageLight, stageColor, baseIntensity, pulseSpeed, pulseAmplitude, rightPulsePhaseOffset);
+            // 정전 중: 왼쪽은 꺼지고 오른쪽은 붉은 비상등으로 좌우 스윕
+            ApplyStageLight(leftStageLight, stageColor, baseIntensity * (1f - dark), pulseSpeed, pulseAmplitude * (1f - dark), 0f);
+            ApplyStageLight(
+                rightStageLight,
+                _showHintMode ? stageColor : Color.Lerp(stageColor, emergencyLightColor, dark),
+                Mathf.Lerp(baseIntensity, _showHintMode ? 0f : emergencyLightIntensity, dark),
+                pulseSpeed,
+                pulseAmplitude * (1f - dark),
+                rightPulsePhaseOffset);
+
+            if (rightStageLight != null && _rightBlackoutBaseCaptured)
+            {
+                if (dark > 0f)
+                {
+                    float sweep = Mathf.Sin(Time.time * emergencySweepSpeed) * emergencySweepDegrees * dark;
+                    rightStageLight.transform.localRotation = _rightBlackoutBaseRotation * Quaternion.Euler(0f, 0f, sweep);
+                }
+                else
+                {
+                    rightStageLight.transform.localRotation = _rightBlackoutBaseRotation;
+                    _rightBlackoutBaseCaptured = false;
+                }
+            }
         }
 
         void ApplyStageLight(Light2D light, Color color, float baseIntensity, float speed, float amplitude, float phase)
@@ -550,9 +736,14 @@ namespace ContextStage
                 light == leftStageLight ? _leftPixelSpotlight :
                 light == rightStageLight ? _rightPixelSpotlight :
                 null;
-            pixelSpotlight?.SetVisualLight(
-                color,
-                usePixelSpotlightShader ? finalIntensity * pixelSpotlightIntensity : 0f);
+            if (pixelSpotlight != null)
+            {
+                float beam = TutorialFlow.SoftenStageLights ? TutorialFlow.FocusLightOpacity : 1f;
+                Color beamColor = TutorialFlow.SoftenStageLights
+                    ? Color.Lerp(color, Color.white, StageLightingRig.OutfitBeamWhiteMix) : color;
+                pixelSpotlight.SetVisualLight(beamColor,
+                    usePixelSpotlightShader && !_showHintMode && !UsesAlleyLamps ? finalIntensity * pixelSpotlightIntensity * beam : 0f);
+            }
         }
 
         /// <summary>플래시 곡선. 0 → 1(치솟음) → 1(유지) → 0(복귀).</summary>
@@ -595,6 +786,7 @@ namespace ContextStage
         void HandleDebugKeys()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (!TourDebugInput.AllowInCurrentContext) return;
             if (!enableDebugKeys) return;
 
 #if ENABLE_INPUT_SYSTEM

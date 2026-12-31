@@ -30,6 +30,7 @@ namespace GameJamKit
         [SerializeField] bool freezeTimeOnReady = false;
 
         readonly HashSet<object> _pauseOwners = new HashSet<object>();
+        readonly Dictionary<object, float> _slowMotionOwners = new Dictionary<object, float>();
 
         public GameState State { get; private set; } = GameState.Ready;
         public GameState PreviousState { get; private set; } = GameState.Ready;
@@ -60,6 +61,7 @@ namespace GameJamKit
 
             PreviousState = State;
             State = next;
+            if (next != GameState.Playing) _slowMotionOwners.Clear();
             ApplyTimeScale(next);
 
             OnStateChanged?.Invoke(PreviousState, State);
@@ -85,6 +87,12 @@ namespace GameJamKit
             {
                 case GameState.Paused:   Time.timeScale = 0f; break;
                 case GameState.Ready:    Time.timeScale = freezeTimeOnReady ? 0f : 1f; break;
+                case GameState.Playing:
+                    float scale = 1f;
+                    foreach (float request in _slowMotionOwners.Values)
+                        scale = Mathf.Min(scale, request);
+                    Time.timeScale = scale;
+                    break;
                 default:                 Time.timeScale = 1f; break;
             }
         }
@@ -104,6 +112,19 @@ namespace GameJamKit
         }
 
         public void Pause() => AcquirePause(this);
+
+        public void SetGameplayTimeScale(object owner, float scale)
+        {
+            if (owner == null || !IsPlaying) return;
+            _slowMotionOwners[owner] = Mathf.Clamp01(scale);
+            ApplyTimeScale(State);
+        }
+
+        public void ReleaseGameplayTimeScale(object owner)
+        {
+            if (owner != null && _slowMotionOwners.Remove(owner) && IsPlaying)
+                ApplyTimeScale(State);
+        }
 
         public void Resume()
         {

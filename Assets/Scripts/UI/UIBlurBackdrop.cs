@@ -108,6 +108,12 @@ namespace ContextStage
         /// </summary>
         static UIBlurBackdrop s_owner;
 
+        /// <summary>코드로 계층을 만들 때 셰이더를 직접 넣는다 (대화창 팩토리·프리팹 생성 메뉴용).</summary>
+        public void EditorAssignShader(Shader shader)
+        {
+            if (shader != null) blurShader = shader;
+        }
+
         Material _material;
         RenderTexture _capture;
         RenderTexture _blurA;
@@ -256,7 +262,9 @@ namespace ContextStage
         {
             if (!sortBelowOwnerCanvas) return;
 
-            Canvas rootCanvas = backdropImage.canvas != null
+            UIPopup popup = GetComponentInParent<UIPopup>();
+            Canvas rootCanvas = popup != null ? popup.GetComponent<Canvas>() : null;
+            if (rootCanvas == null) rootCanvas = backdropImage.canvas != null
                 ? backdropImage.canvas.rootCanvas
                 : null;
             if (rootCanvas == null) return;
@@ -268,6 +276,8 @@ namespace ContextStage
             localCanvas.sortingLayerID = rootCanvas.sortingLayerID;
             localCanvas.sortingOrder = rootCanvas.sortingOrder + sortingOrderOffset;
         }
+
+        public void RefreshSorting() => ApplySorting();
 
         /// <summary>
         /// 팝업 RectTransform 이 아니라 <b>캔버스 전체</b>를 덮도록 크기·위치를 다시 잡는다.

@@ -67,6 +67,25 @@ namespace ContextStage
         HeatStage _currentRequest;
         bool _hitRaisedForCurrentRequest;     // 한 요청당 Special Hit 이벤트 1회 보장
         float _lastReportedRemaining = -1f;   // 같은 값 중복 통지 방지
+        bool _tutorialHold, _bossHold;
+        bool Held => _tutorialHold || _bossHold;
+        internal bool BossHold => _bossHold;
+        float _heldRemaining;
+
+        /// <summary>요청 만료/다음 자동 등장만 보류한다. 액터 이동과 성공 연출은 계속된다.</summary>
+        public void SetTutorialHold(bool held) => SetHold(ref _tutorialHold, held);
+
+        internal void SetBossHold(bool held) => SetHold(ref _bossHold, held);
+
+        void SetHold(ref bool source, bool held)
+        {
+            bool before = Held;
+            source = held;
+            if (before == Held) return;
+            if (Held) _heldRemaining = Mathf.Max(0f, _phaseDeadline - Time.time);
+            else if (_phase == Phase.Active || _phase == Phase.Waiting)
+                _phaseDeadline = Time.time + _heldRemaining;
+        }
 
         /// <summary>셔플 백. 매 등장마다 새 리스트를 만들지 않고 재사용한다.</summary>
         readonly List<HeatStage> _bag = new List<HeatStage>(3);
@@ -77,12 +96,20 @@ namespace ContextStage
         // ---------------- 공개 상태 ----------------
 
         public bool HasActiveRequest => _phase == Phase.Active;
+
+        /// <summary>
+        /// 지금 저격(드롭 히트)을 받을 수 있는가. 제한시간이 다 된 순간부터 false 다 —
+        /// Update 의 만료 처리보다 먼저 드롭이 들어와도, 사라지는(만료 연출 중인) 관객에게는 저격이 들어가지 않는다.
+        /// 드롭 하이라이트·화살표는 HasActiveRequest 대신 이 값을 보면 된다.
+        /// </summary>
+        public bool IsAcceptingHits =>
+            _phase == Phase.Active && (Held || Time.time < _phaseDeadline);
         public HeatStage CurrentRequestType => _currentRequest;
         public SpecialAudienceConfig Config => config;
         public float RequestDuration => config != null ? config.RequestDuration : 0f;
 
         public float RemainingTime =>
-            _phase == Phase.Active ? Mathf.Max(0f, _phaseDeadline - Time.time) : 0f;
+            _phase == Phase.Active ? (Held ? _heldRemaining : Mathf.Max(0f, _phaseDeadline - Time.time)) : 0f;
 
         /// <summary>현재 남은 시간의 0~1 비율. 게이지용.</summary>
         public float RemainingNormalized =>
@@ -172,7 +199,7 @@ namespace ContextStage
         /// <summary>드롭 순간의 확정 좌표로 현재 특별 관객 요청을 판정한다.</summary>
         public SpecialCardRequest ResolveDropRequest(Vector2 screenPosition, float radiusPixels)
         {
-            if (!HasActiveRequest) return SpecialCardRequest.None;
+            if (!IsAcceptingHits) return SpecialCardRequest.None;
             if (!requireDropOnTarget)
                 return new SpecialCardRequest(CurrentRequestType);
 
@@ -253,6 +280,25 @@ namespace ContextStage
 
         // ---------------- 공개 메서드 ----------------
 
+        SpecialAudienceConfig _defaultConfig; // 씬에 지정된 원래 설정 (스테이지 주입 전)
+
+        /// <summary>
+        /// [스테이지 전용] 이 공연에서만 쓸 설정으로 바꾼다. null 이면 씬 기본 설정으로 되돌린다.
+        /// ScriptableObject 원본은 수정하지 않는다.
+        /// </summary>
+        public void SetRuntimeConfig(SpecialAudienceConfig runtimeConfig)
+        {
+            if (_defaultConfig == null) _defaultConfig = config;
+            config = runtimeConfig != null ? runtimeConfig : _defaultConfig;
+            _warnedMissingConfig = false;
+            if (config != null && !enabled) enabled = true;
+        }
+
+        /// <summary>[스테이지 전용] 공연 시작(Ready → Playing)에 자동으로 켤지. 룰이 없는 스테이지는 false.</summary>
+        public void SetAutoStart(bool value) => autoStart = value;
+
+        public bool AutoStart => autoStart;
+
         /// <summary>시스템을 켠다. 첫 등장까지 firstSpawnDelay 만큼 기다린다.</summary>
         public void StartSystem()
         {
@@ -266,6 +312,7 @@ namespace ContextStage
         /// <summary>시스템을 멈춘다. 활성 요청이 있으면 StageEnded 로 종료 처리한다.</summary>
         public void StopSystem()
         {
+            _tutorialHold = _bossHold = false;
             if (_phase == Phase.Active || _phase == Phase.HitHold)
                 EndRequest(SpecialAudienceEndReason.StageEnded, hideInstant: true);
 
@@ -277,6 +324,7 @@ namespace ContextStage
         /// <summary>내부 상태를 초기값으로 되돌린다. (타이머·셔플 백·연출)</summary>
         public void ResetSystem()
         {
+            _tutorialHold = _bossHold = false;
             _phase = Phase.Stopped;
             _phaseDeadline = 0f;
             _hitRaisedForCurrentRequest = false;
@@ -325,6 +373,7 @@ namespace ContextStage
         {
             // 만료된 프레임과 호출이 겹쳐도 여기서 걸린다 (Update 가 먼저 Phase 를 바꿨으면 Active 가 아니다)
             if (_phase != Phase.Active) return false;
+            if (!IsAcceptingHits) return false; // 제한시간이 다 된 프레임: 만료 처리 전이라도 판정은 이미 닫혔다
             if (playedType != _currentRequest) return false;
             if (_hitRaisedForCurrentRequest) return false; // 같은 프레임 중복 호출 방지
             return true;
@@ -358,21 +407,36 @@ namespace ContextStage
 
         // ---------------- 타이머 ----------------
 
+        static bool BossBusy()
+        {
+            var director = StageRuntimeDirector.Active;
+            if (director == null) return false;
+            var rules = director.ActiveRules;
+            for (int i = 0; i < rules.Count; ++i)
+                if (rules[i] is BossBattleRule boss && (boss.IsLeadIn || boss.IsPatternActive))
+                    return true;
+            return false;
+        }
+
         void Update()
         {
             // 디버그 키는 시스템이 꺼져 있어도 받는다 (Play Mode 에서 바로 확인할 수 있도록)
-            HandleDebugKey();
+            if (!Held) HandleDebugKey();
 
             if (_phase == Phase.Stopped) return;
 
             // 공연 중이 아니면(일시정지 등) 시간이 흐르지 않게 한다
             if (GameManager.HasInstance && !GameManager.Instance.IsPlaying) return;
+            if (PerfectClearFinishDirector.IsHolding) return; // 완벽주의 마무리 연출 중에는 진행을 멈춘다
 
             switch (_phase)
             {
                 case Phase.Waiting:
+                    if (Held) return;
                     if (Time.time >= _phaseDeadline)
                     {
+                        // Do not roll a new target over live objectives. Guest List uses ForceSpawn.
+                        if (StageEventRule.AnyRunning || BossBusy()) return;
                         if (TryTakeAvailableRequest(out HeatStage requestType))
                             Spawn(requestType);
                         else
@@ -382,6 +446,7 @@ namespace ContextStage
 
                 case Phase.Active:
                     ReportRemaining();
+                    if (Held) return;
                     if (Time.time >= _phaseDeadline)
                     {
                         var type = _currentRequest;
@@ -419,6 +484,7 @@ namespace ContextStage
             _lastReportedRemaining = -1f;
             _phase = Phase.Active;
             _phaseDeadline = Time.time + config.RequestDuration;
+            if (Held) _heldRemaining = config.RequestDuration;
 
             OnSpecialAudienceSpawned?.Invoke(requestType, config.RequestDuration);
             EventBus.Raise(new SpecialAudienceSpawned { RequestType = requestType, Duration = config.RequestDuration });
@@ -450,6 +516,7 @@ namespace ContextStage
         {
             _phase = Phase.Waiting;
             _phaseDeadline = Time.time + config.SpawnInterval;
+            if (Held) _heldRemaining = config.SpawnInterval;
         }
 
         // ---------------- 셔플 백 ----------------
@@ -630,6 +697,10 @@ namespace ContextStage
         public static float RemainingTime =>
             SpecialAudienceManager.HasInstance ? SpecialAudienceManager.Instance.RemainingTime : 0f;
 
+        /// <summary>지금 저격을 받을 수 있는가 (제한시간 0 이후·만료 연출 중에는 false).</summary>
+        public static bool IsAcceptingHits =>
+            SpecialAudienceManager.HasInstance && SpecialAudienceManager.Instance.IsAcceptingHits;
+
         /// <summary>
         /// [카드 판정용] 지금 살아 있는 요청을 카드 시스템이 비교할 수 있는 형태로 넘겨준다.
         ///
@@ -642,7 +713,7 @@ namespace ContextStage
         {
             get
             {
-                if (!HasActiveRequest) return SpecialCardRequest.None;
+                if (!IsAcceptingHits) return SpecialCardRequest.None;
 
                 var manager = SpecialAudienceManager.Instance;
                 if (manager.ShouldGateByDropTarget && !manager.IsPointerOverDropTarget)

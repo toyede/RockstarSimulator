@@ -25,11 +25,43 @@ namespace ContextStage
         [SerializeField, Min(1)] int generatedDeckSize = 10;
         [SerializeField, Range(2, 4)] int preparedDeckCount = 2;
         [SerializeField, Range(1, 4)] int minimumHandSize = 3;
+        [SerializeField, Min(4)] private int maximumHandSize = 10;
+
+        [Header("관객 반응 표 거리 배율 (GridDistance 카드)")]
+        [SerializeField, Tooltip("정답 칸에서 0칸, 1칸, 2칸, 3칸 떨어졌을 때 (성향 점수 + 몰입도 점수)에 곱하는 값")]
+        float[] audienceDistanceMultipliers = { 1f, 0.5f, -0.25f, -1f };
+        [SerializeField, Tooltip("이 성향의 관객은 어떤 카드를 받아도 반응이 0 미만으로 내려가지 않는다 (감점·몰입도 하락 없음)")]
+        List<CrowdPreference> nonNegativeAudiencePreferences = new List<CrowdPreference>();
+        [SerializeField, Min(0f), Tooltip("위 하한으로 음수 반응이 0점이 된 관객은 감점 대신 몰입도가 이만큼 깎인다. 0이면 깎지 않는다. 피버 중에는 적용되지 않는다")]
+        float flooredReactionEngagementPenalty;
+
+        [Header("콤보 끊김 페널티")]
+        [SerializeField, Min(0f), Tooltip("카드로 콤보가 끊기면 이 시간(초) 동안 카드를 낼 수 없다. 0이면 끈다. 피버와 튜토리얼 중에는 적용하지 않는다")]
+        float missLockSeconds;
 
         public IReadOnlyList<CardPoolEntry> CardPool => cardPool;
+        public float MissLockSeconds => Mathf.Max(0f, missLockSeconds);
+
+        /// <summary>점수 하한에 걸려 감점이 0이 된 관객에게 대신 적용할 몰입도 감소량. 하한 대상이 아니면 0.</summary>
+        public float FlooredReactionEngagementPenalty(CrowdPreference audiencePreference, int reactionValue)
+        {
+            if (reactionValue >= 0 || nonNegativeAudiencePreferences == null) return 0f;
+            return nonNegativeAudiencePreferences.Contains(audiencePreference)
+                ? Mathf.Max(0f, flooredReactionEngagementPenalty)
+                : 0f;
+        }
+
+        /// <summary>관객 성향이 0 하한 목록에 있으면 음수 반응을 0으로 올린다.</summary>
+        public int ApplyAudienceReactionFloor(CrowdPreference audiencePreference, int reactionValue)
+        {
+            if (reactionValue >= 0 || nonNegativeAudiencePreferences == null) return reactionValue;
+            return nonNegativeAudiencePreferences.Contains(audiencePreference) ? 0 : reactionValue;
+        }
+        public IReadOnlyList<float> AudienceDistanceMultipliers => audienceDistanceMultipliers;
         public int GeneratedDeckSize => Mathf.Max(1, generatedDeckSize);
         public int PreparedDeckCount => Mathf.Clamp(preparedDeckCount, 2, 4);
         public int MinimumHandSize => Mathf.Clamp(minimumHandSize, 1, 4);
+        public int MaximumHandSize => Mathf.Max(4, maximumHandSize);
 
         public bool HasUsableCards
         {

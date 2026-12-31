@@ -101,12 +101,12 @@ MonoBehaviour:
     bus: 0
   - id: ui_click_wooden
     clips:
-    - {fileID: 8300000, guid: c407b0217c5bd514fa30f4d86c83eef2, type: 3}
-    volume: 0.69
+    - {fileID: 8300000, guid: 20a882223cd4d564c855b1dacf789bb3, type: 3}
+    volume: 0.65
     pitchMin: 1
     pitchMax: 1
     loop: 0
-    minInterval: 0.02
+    minInterval: 0.08
     bus: 3
   - id: card_tempo_up
     clips:
@@ -166,6 +166,248 @@ MonoBehaviour:
     clips:
     - {fileID: 8300000, guid: f35fa6460355dd5409295c1da239f759, type: 3}
     volume: 1
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 3
+  - id: ui_click
+    clips:
+    - {fileID: 8300000, guid: 20a882223cd4d564c855b1dacf789bb3, type: 3}
+    volume: 0.65
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.08
+    bus: 3
+  - id: ui_hover
+    clips:
+    - {fileID: 8300000, guid: 4afc377dd168a6241bbd06b31e4d1751, type: 3}
+    volume: 0.6
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.07
+    bus: 3
+  - id: ui_text
+    clips:
+    - {fileID: 8300000, guid: 5ae88619d11dac6459aedd62e855cccd, type: 3}
+    volume: 1
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0
+    bus: 3
+  - id: osaka_rain
+    clips:
+    - {fileID: 8300000, guid: 04be7adbe33d34e4aa6b0ce0998e9339, type: 3}
+    volume: 0.615
+    pitchMin: 1
+    pitchMax: 1
+    loop: 1
+    minInterval: 0.02
+    bus: 0
+  - id: sharp
+    clips:
+    - {fileID: 8300000, guid: 2ee0050e5fc76924db0c8c88737e93b9, type: 3}
+    volume: 0.615
+    pitchMin: 1
+    pitchMax: 1
+    loop: 1
+    minInterval: 0.02
+    bus: 0
+  - id: so_bueno
+    clips:
+    - {fileID: 8300000, guid: 40a7db2357fc9164093da3eff84bdabf, type: 3}
+    volume: 0.615
+    pitchMin: 1
+    pitchMax: 1
+    loop: 1
+    minInterval: 0.02
+    bus: 0
+  - id: four_more_weeks
+    clips:
+    - {fileID: 8300000, guid: 95146fecdb6ee3d4db36fb2db4cad79d, type: 3}
+    volume: 0.615
+    pitchMin: 1
+    pitchMax: 1
+    loop: 1
+    minInterval: 0.02
+    bus: 0
+  - id: 360_no_scope
+    clips:
+    - {fileID: 8300000, guid: c2a83d928d848fc40bf9d8f9dfbeb89b, type: 3}
+    volume: 0.615
+    pitchMin: 1
+    pitchMax: 1
+    loop: 1
+    minInterval: 0.02
+    bus: 0
+  - id: dogtown
+    clips:
+    - {fileID: 8300000, guid: bed13ccf2387c174d94a99f9a3029632, type: 3}
+    volume: 0.615
+    pitchMin: 1
+    pitchMax: 1
+    loop: 1
+    minInterval: 0.02
+    bus: 0
+  - id: pomade
+    clips:
+    - {fileID: 8300000, guid: ebd95d8188b461d479d1feee29ac949d, type: 3}
+    volume: 0.615
+    pitchMin: 1
+    pitchMax: 1
+    loop: 1
+    minInterval: 0.02
+    bus: 0
+  - id: summer_nights
+    clips:
+    - {fileID: 8300000, guid: 1077d3a58e0ebce4380d0db79fc0eb9b, type: 3}
+    volume: 0.615
+    pitchMin: 1
+    pitchMax: 1
+    loop: 1
+    minInterval: 0.02
+    bus: 0
+  - id: chipper
+    clips:
+    - {fileID: 8300000, guid: 6eee82fcaa6b91e48bf521afa51c15ab, type: 3}
+    volume: 0.615
+    pitchMin: 1
+    pitchMax: 1
+    loop: 1
+    minInterval: 0.02
+    bus: 0
+  - id: come_get_with_us
+    clips:
+    - {fileID: 8300000, guid: 7d9d991d4dbb40a4c9c514c44da1fc8d, type: 3}
+    volume: 0.615
+    pitchMin: 1
+    pitchMax: 1
+    loop: 1
+    minInterval: 0.02
+    bus: 0
+  - id: guitar_solo_acoustic
+    clips:
+    - {fileID: 8300000, guid: 1f31d0da16c216048bee8e96178f8a8e, type: 3}
+    - {fileID: 8300000, guid: fc5621db4cf36da498ec70859ad98938, type: 3}
+    volume: 1
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 1
+  - id: guitar_stroke_acoustic
+    clips:
+    - {fileID: 8300000, guid: db64843bf8359ed42ba01b57f15a59f6, type: 3}
+    - {fileID: 8300000, guid: 9c3be93cfb6a5a646aefc86a7ca135cc, type: 3}
+    - {fileID: 8300000, guid: 13649e6bfa816eb4598f29a639d4b905, type: 3}
+    - {fileID: 8300000, guid: 6504070ba7c0c23489ead30296cd45ad, type: 3}
+    volume: 0.95
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 1
+  - id: guitar_solo_acoustic_alt
+    clips:
+    - {fileID: 8300000, guid: 39fc7660d4f24d94ba682405f214667c, type: 3}
+    - {fileID: 8300000, guid: 38c9a90166f2948469e21dd4563a4653, type: 3}
+    volume: 0.75
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 1
+  - id: mic_feedback
+    clips:
+    - {fileID: 8300000, guid: 0b4c6be83e87c9749ae453491f1688c1, type: 3}
+    - {fileID: 8300000, guid: 7c6032817f4035e4ea508317a33bbc53, type: 3}
+    - {fileID: 8300000, guid: 976fcf0bafe95614390a6742b54496c0, type: 3}
+    volume: 0.44
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 2
+  - id: mission_complete
+    clips:
+    - {fileID: 8300000, guid: 47cd443eda2534c42b00346513da0f63, type: 3}
+    volume: 1
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 2
+  - id: electric_zap
+    clips:
+    - {fileID: 8300000, guid: fbc3ce89b9fa3fd40af61bf83495bba9, type: 3}
+    volume: 0.67
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 2
+  - id: amp_connection
+    clips:
+    - {fileID: 8300000, guid: 6410d4e2871fd8841b3c5c0c3cc05c11, type: 3}
+    volume: 0.75
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 3
+  - id: boss_drumkick
+    clips:
+    - {fileID: 8300000, guid: eb3c707d1ab02b046a4633fc4abd0a79, type: 3}
+    volume: 0.55
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 2
+  - id: boss_drumkick2
+    clips:
+    - {fileID: 8300000, guid: 3f2fc09a81e57134a81584d958ae26c1, type: 3}
+    volume: 0.39
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 2
+  - id: boss_specialdrop
+    clips:
+    - {fileID: 8300000, guid: 1cf6d50b2ffc0844c8d782d43a51f0ff, type: 3}
+    volume: 1
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 2
+  - id: card_slapbass
+    clips:
+    - {fileID: 8300000, guid: b126494ae92ebf446a212b5fd27d6ff6, type: 3}
+    - {fileID: 8300000, guid: ee2d9ab930273fe4ba249e3fae7766b5, type: 3}
+    volume: 0.65
+    pitchMin: 1
+    pitchMax: 1
+    loop: 0
+    minInterval: 0.02
+    bus: 1
+  - id: tour_menu_jungle_trip
+    clips:
+    - {fileID: 8300000, guid: d67fd80e617b2e54495154861bf0f54a, type: 3}
+    volume: 0.5
+    pitchMin: 1
+    pitchMax: 1
+    loop: 1
+    minInterval: 0.02
+    bus: 3
+  - id: augment_reroll_flip
+    clips:
+    - {fileID: 8300000, guid: ef02304382f197a41a582391c15440c4, type: 3}
+    volume: 0.68
     pitchMin: 1
     pitchMax: 1
     loop: 0

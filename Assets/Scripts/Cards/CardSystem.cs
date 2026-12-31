@@ -11,6 +11,9 @@ namespace ContextStage
     /// </summary>
     public sealed class CardSystem : MonoSingleton<CardSystem>
     {
+        const int MaximumBaseHandSize = 4;
+        const int MaxDrawAttempts = 32; // 중복 앙코르를 버리며 다시 뽑을 때의 안전 상한
+
         [SerializeField] CardDeckConfig config;
         [SerializeField] AudienceRosterSystem audienceRoster;
 
@@ -18,20 +21,36 @@ namespace ContextStage
         readonly List<AudienceReactionResult> _audienceReactions =
             new List<AudienceReactionResult>(10);
         readonly List<AudienceId> _audienceIds = new List<AudienceId>(10);
+        readonly List<CardDefinition> _runAddedCards =
+            new List<CardDefinition>();
         PreparedDeck<CardDefinition> _deck;
+        int _minimumHandSize;
 
         bool _selecting;
         bool _warnedInvalidPool;
+        bool _missLocked;
+        float _missLockUntil;
 
         protected override bool Persistent => false;
+
+        /// <summary>
+        /// 콤보가 끊긴 직후 카드를 낼 수 없는 상태. 플레이어 입력(CardInput.CanUseCard)과 손패 표시가 이 값을 본다.
+        /// SelectCard 직접 호출(에디터 스모크 테스트 등)은 막지 않는다.
+        /// </summary>
+        public bool IsMissLocked => _missLocked;
 
         public CardDeckConfig Config => config;
         public IReadOnlyList<CardDefinition> Hand => _hand;
         public int HandCount => _hand.Count;
-        public int MinimumHandSize => config != null ? config.MinimumHandSize : 0;
+        public int MinimumHandSize => _minimumHandSize;
+        public int MaximumHandSize => config != null ? config.MaximumHandSize : 0;
+        public bool IsHandFull => HandCount >= MaximumHandSize;
         public int BonusCardCount => Mathf.Max(0, HandCount - MinimumHandSize);
         public int PreparedDeckCount => _deck != null ? _deck.PreparedBatchCount : 0;
         public int CurrentDeckRemaining => _deck != null ? _deck.CurrentRemaining : 0;
+        public int RunAddedCardCount => _runAddedCards.Count;
+        public int EffectiveDeckBatchSize =>
+            config == null ? 0 : config.GeneratedDeckSize + _runAddedCards.Count;
         public AudienceRosterSystem AudienceRoster => audienceRoster;
 
         protected override void OnAwake()
@@ -40,6 +59,8 @@ namespace ContextStage
             // 런타임에 한 번만 만들고 모든 카드 사용에서 재사용한다.
             if (GetComponent<CardImpactVFX>() == null)
                 gameObject.AddComponent<CardImpactVFX>();
+            if (GetComponent<BreathingRoomSystem>() == null)
+                gameObject.AddComponent<BreathingRoomSystem>();
 
             if (audienceRoster == null)
             {
@@ -52,6 +73,8 @@ namespace ContextStage
 
         void Start()
         {
+            // 시작형 증강 연출이 있으면 연출이 끝난 뒤 PerformanceIntroDirector 가 시작한다.
+            if (PerformanceIntroDirector.IsHolding) return;
             if (GameManager.HasInstance &&
                 GameManager.Instance.State == GameState.Ready)
             {
@@ -62,25 +85,107 @@ namespace ContextStage
         void OnEnable() => EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
         void OnDisable() => EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
 
+        void Update()
+        {
+            // 잠금 중에만 만료를 확인한다. 일시정지(timeScale 0) 동안에는 시간이 흐르지 않는다.
+            if (_missLocked && Time.time >= _missLockUntil) SetMissLock(false, 0f);
+        }
+
+        void SetMissLock(bool locked, float seconds)
+        {
+            if (!locked && !_missLocked) return;
+            _missLocked = locked;
+            _missLockUntil = locked ? Time.time + seconds : 0f;
+            EventBus.Raise(new CardMissLockChanged(locked, locked ? seconds : 0f));
+        }
+
         void OnGameStateChanged(GameStateChanged e)
         {
             if (e.Current == GameState.Ready)
                 StartRun();
-            else if (e.Previous == GameState.Ready && e.Current == GameState.Playing && _hand.Count == 0)
-                StartRun();
+            else if (e.Previous == GameState.Ready && e.Current == GameState.Playing)
+            {
+                if (_hand.Count == 0) StartRun();
+                if (ProtectOpeningHand(true)) RaiseHandChanged();
+            }
+        }
+
+        // Only the alley's live deck. Never invent a score, insert a card, or edit scripted hands.
+        bool ProtectOpeningHand(bool opening)
+        {
+            if (_deck == null || _hand.Count == 0 || TutorialFlow.IsRunning ||
+                StageRuntimeDirector.CurrentStage?.StageId != "stage_01") return false;
+            int swap = -1;
+            bool hasMusic = false;
+            for (int i = 0; i < _hand.Count; i++)
+            {
+                CardDefinition card = _hand[i];
+                if (card == null || card.IsEncoreFever) continue;
+                if (card.Role != CardRole.Utility)
+                {
+                    if (!opening || PositiveStart(card)) return false;
+                    hasMusic = true;
+                }
+                if (swap < 0 || card.Role == CardRole.Utility) swap = i;
+            }
+            if (swap < 0) return false;
+            var held = _hand[swap];
+            if (!(opening && _deck.TryExchange(ref held, PositiveStart)) &&
+                (hasMusic || !_deck.TryExchange(ref held, c => c != null && c.Role == CardRole.Normal)))
+                return false;
+            _hand[swap] = held;
+            return true;
+        }
+
+        int BestAlternativeScore()
+        {
+            if (!AudienceRosterSystem.HasInstance ||
+                MissionAssist.TryGetActive(MissionAssist.BigScreenKey, out _) ||
+                MissionAssist.TryGetActive(MissionAssist.B2BKey, out _)) return 0;
+            var fans = AudienceRosterSystem.Instance.Members;
+            int min = int.MaxValue, max = 0;
+            foreach (var option in _hand)
+            {
+                if (option == null || option.Role == CardRole.Utility || CardUseRestriction.IsBlocked(option)) continue;
+                int sum = 0;
+                for (int i = 0; i < fans.Count; i++)
+                    if (TryPreviewAudienceReaction(option, fans[i], out var result)) sum += result.Value;
+                min = Mathf.Min(min, sum);
+                max = Mathf.Max(max, sum);
+            }
+            return min < max * BandReputationRules.Current.bestFraction ? max : 0;
+        }
+
+        bool PositiveStart(CardDefinition card)
+        {
+            if (!AudienceRosterSystem.HasInstance || card == null || card.Role != CardRole.Normal) return false;
+            int sum = 0;
+            var fans = AudienceRosterSystem.Instance.Members;
+            for (int i = 0; i < fans.Count; i++)
+                if (TryPreviewAudienceReaction(card, fans[i], out var preview)) sum += preview.Value;
+            return sum > 0;
         }
 
         /// <summary>새 공연용 현재 덱과 대기 덱을 만들고 기본 손패를 준비한다.</summary>
         public void StartRun()
         {
+            _minimumHandSize = ResolveMinimumHandSize();
             _deck = null;
             _hand.Clear();
+            _runAddedCards.Clear();
             _selecting = false;
             _warnedInvalidPool = false;
+            SetMissLock(false, 0f);
 
             if (config == null || !config.HasUsableCards)
             {
                 Debug.LogWarning("[CardSystem] 사용할 카드 프리팹이 없습니다. Tools/Cards/Setup Prefab Card System을 실행하세요.");
+                RaiseHandChanged();
+                return;
+            }
+
+            if (!TryResolveRunAddedCards())
+            {
                 RaiseHandChanged();
                 return;
             }
@@ -93,11 +198,50 @@ namespace ContextStage
             RaiseHandChanged();
         }
 
+        int ResolveMinimumHandSize()
+        {
+            if (config == null) return 0;
+
+            int delta = PerformanceIntroDirector.DefersHandSize
+                ? 0
+                : AugmentRuntime.Current.MinimumHandSizeDelta;
+            return Mathf.Clamp(
+                config.MinimumHandSize + delta,
+                1,
+                MaximumBaseHandSize);
+        }
+
+        /// <summary>
+        /// [시작 연출 전용] 기본 손패로 시작한 뒤 증강의 손패 증감을 적용한다.
+        /// 늘어나면 덱에서 뽑고, 줄어들면 마지막 카드를 사용 없이 뺀다.
+        /// </summary>
+        public void ApplyAugmentHandSize()
+        {
+            _minimumHandSize = ResolveMinimumHandSize();
+            int missing = _minimumHandSize - _hand.Count;
+            if (missing > 0)
+            {
+                AddCards(missing);
+                return;
+            }
+
+            if (missing == 0) return;
+            for (int i = 0; i < -missing && _hand.Count > 0; i++)
+            {
+                int index = _hand.Count - 1;
+                EventBus.Raise(new HandCardDiscarded(index));
+                _hand.RemoveAt(index);
+            }
+            RaiseHandChanged();
+        }
+
         /// <summary>손패를 지정한 카드로 강제 교체한다. 덱은 건드리지 않는다. (튜토리얼 등 고정 손패용)</summary>
         public void SetHand(IReadOnlyList<CardDefinition> cards)
         {
             _hand.Clear();
-            if (cards != null) _hand.AddRange(cards);
+            if (cards != null)
+                for (int i = 0; i < cards.Count && !IsHandFull; i++)
+                    _hand.Add(cards[i]);
             RaiseHandChanged();
         }
 
@@ -123,12 +267,19 @@ namespace ContextStage
                 return false;
             }
             if (index < 0 || index >= _hand.Count) return false;
+            var card = _hand[index];
+            if (card == null || CardUseRestriction.IsBlocked(card)) return false;
 
             _selecting = true;
             try
             {
-                var card = _hand[index];
                 int handCountBeforeUse = _hand.Count;
+                CardUpgradeModifiers cardUpgrade =
+                    AugmentRuntime.Current.ResolveCardUpgrade(card.Id);
+                bool countsAsPerformance =
+                    cardUpgrade.HasAudienceReactionBonus;
+                CardRuntimePresentation cardPresentation =
+                    CardRuntimePresentation.Resolve(card, cardUpgrade);
                 AudienceReactionProfile profile = card.AudienceReaction;
                 if (profile == null)
                 {
@@ -156,12 +307,15 @@ namespace ContextStage
                 int gainedScore = 0;
                 int positiveReactionCount = 0;
                 int reactionAudienceCount = 0;
+                int upgradeReaction = 0;
                 bool isSpecialHit = false;
                 int specialBonusScore = 0;
                 bool isFeverActive =
                     FeverSystem.HasInstance &&
                     FeverSystem.Instance.IsActive;
+                bool earnsFever = isFeverActive && card.Role != CardRole.Utility;
 
+                bool requestWasActive = SpecialAudience.HasActiveRequest;
                 bool matchesTargetedRequest =
                     card.Role == CardRole.Special &&
                     specialRequest.IsActive &&
@@ -195,7 +349,8 @@ namespace ContextStage
                                 targetEffect,
                                 audienceRoster,
                                 _audienceIds,
-                                out _,
+                                card.TargetPreference,
+                                out SpecialCardTargetEffectResult targetResult,
                                 out string executionError))
                         {
                             Debug.LogError(
@@ -206,22 +361,35 @@ namespace ContextStage
                         }
 
                         isSpecialHit = true;
-                        specialBonusScore = targetEffect.TargetScoreBonus;
+                        // 고정 보너스 + 효과가 계산한 점수. 콤보 배율은 아래에서 함께 곱한다 (피버 중엔 피버 점수로 대체).
+                        specialBonusScore = targetEffect.TargetScoreBonus + targetResult.Score;
                     }
                 }
 
+                // Compare only legal alternatives against the same pre-play audience.
+                bool trackMusic = !TutorialFlow.IsRunning && card.Role != CardRole.Utility;
+                int best = trackMusic && !isFeverActive && !isSpecialHit ? BestAlternativeScore() : 0;
                 if (!isSpecialHit &&
                     !TryApplyGeneralAudienceReaction(
                         card,
                         profile,
+                        cardUpgrade.AudienceReactionBonus,
                         out gainedScore,
                         out positiveReactionCount,
-                        out reactionAudienceCount))
+                        out reactionAudienceCount,
+                        out upgradeReaction))
                 {
                     return false;
                 }
 
-                if (isFeverActive)
+                if (trackMusic)
+                    EventBus.Raise(new BandCardPlayed
+                    {
+                        fever = isFeverActive, best = best, chosen = gainedScore,
+                        positive = positiveReactionCount, audience = reactionAudienceCount
+                    });
+
+                if (earnsFever)
                 {
                     float engagementGain =
                         FeverSystem.Instance.Config != null
@@ -238,27 +406,30 @@ namespace ContextStage
                     card.Id,
                     card.Role,
                     card.TargetStage,
-                    card.CardColor));
+                    card.CardColor,
+                    cardUpgrade.AudienceReactionBonus));
 
                 _hand.RemoveAt(index);
+                if (card.IsEncoreFever) ApplyEncoreCost(card);
                 int rawScore = gainedScore + specialBonusScore;
+                int comboBefore = ComboSystem.HasInstance ? ComboSystem.Instance.CurrentCombo : 0;
                 ComboResolution combo = ComboSystem.HasInstance
                     ? ComboSystem.Instance.ResolveCard(
                         card.Role,
                         rawScore,
-                        isSpecialHit)
+                        isSpecialHit,
+                        countsAsPerformance)
                     : new ComboResolution(0, 1f, isSpecialHit || rawScore > 0);
-                int comboScore = card.Role == CardRole.Utility
+                int comboScore = card.Role == CardRole.Utility && !countsAsPerformance
                     ? 0
                     : Mathf.RoundToInt(rawScore * combo.Multiplier);
-                int feverAudienceCount = audienceRoster.Members.Count;
-                int feverBonusScore = isFeverActive
+                int feverAudienceCount = earnsFever ? audienceRoster.Members.Count : 0;
+                int feverBonusScore = earnsFever
                     ? FeverSystem.Instance.CalculateCardBonus(feverAudienceCount)
                     : 0;
-                // Fever replaces the card's normal score. Reactions and targeted
-                // effects still change the audience, but only the per-audience
-                // Fever reward is added to the run score.
-                int finalScore = isFeverActive
+                // Utility effects still resolve, including explicit reaction upgrades.
+                // They neither earn a Fever payout nor spend a full-value music play.
+                int finalScore = earnsFever
                     ? feverBonusScore
                     : comboScore;
                 HypeJudgement feedback = isSpecialHit
@@ -273,7 +444,7 @@ namespace ContextStage
                 EventBus.Raise(new CardSelected
                 {
                     CardId = card.Id,
-                    DisplayName = card.DisplayName,
+                    DisplayName = cardPresentation.DisplayName,
                     HandIndex = index,
                     Judgement = feedback,
                     Delta = 0f,
@@ -281,10 +452,12 @@ namespace ContextStage
                     Multiplier = combo.Multiplier
                 });
 
+                PlaytestMetrics.RecordCard(card.TargetPreference, card.Role, requestWasActive,
+                    specialRequest.IsActive, isSpecialHit, finalScore);
                 EventBus.Raise(new CardResolved
                 {
                     CardId = card.Id,
-                    DisplayName = card.DisplayName,
+                    DisplayName = cardPresentation.DisplayName,
                     HandIndex = index,
                     Role = card.Role,
                     TargetPreference = card.TargetPreference,
@@ -296,6 +469,9 @@ namespace ContextStage
                     HypeMultiplier = combo.Multiplier,
                     CrowdMultiplier = 1f,
                     GainedScore = finalScore,
+                    UpgradeScoreDelta = earnsFever || isSpecialHit || upgradeReaction == 0 ? 0 :
+                        comboScore - (card.Role == CardRole.Utility ? 0 :
+                            Mathf.RoundToInt((rawScore - upgradeReaction) * combo.Multiplier)),
                     HypeDelta = 0f,
                     IsSpecialHit = isSpecialHit,
                     RawAudienceScore = gainedScore,
@@ -304,11 +480,24 @@ namespace ContextStage
                     ComboCount = combo.Combo,
                     ComboMultiplier = combo.Multiplier,
                     FeverAudienceCount = feverAudienceCount,
-                    FeverBonusScore = feverBonusScore
+                    FeverBonusScore = feverBonusScore,
+                    PlayedDuringFever = isFeverActive,
+                    ComboBroken = comboBefore > 0 && combo.Combo == 0
                 });
 
-                ResolveHandEffect(card, handCountBeforeUse);
+                ResolveHandEffect(
+                    card,
+                    handCountBeforeUse,
+                    cardUpgrade.ExtraCardsAfterUse);
+                ProtectOpeningHand(false);
                 RaiseHandChanged();
+
+                // 이 카드로 콤보가 끊기면 잠깐 카드를 못 낸다. 손패 갱신 뒤에 걸어야 새 카드에도 표시된다.
+                // 피버 중에는 콤보가 멈춰 있어 끊기지 않고, 튜토리얼은 대본대로 진행하므로 제외한다.
+                bool comboBroken = comboBefore > 0 && combo.Combo == 0;
+                if (comboBroken && !isFeverActive && !TutorialFlow.IsRunning &&
+                    config != null && config.MissLockSeconds > 0f)
+                    SetMissLock(true, config.MissLockSeconds);
                 return true;
             }
             finally
@@ -320,10 +509,13 @@ namespace ContextStage
         bool TryApplyGeneralAudienceReaction(
             CardDefinition card,
             AudienceReactionProfile profile,
+            int audienceReactionBonus,
             out int gainedScore,
             out int positiveReactionCount,
-            out int audienceCount)
+            out int audienceCount,
+            out int upgradeReaction)
         {
+            upgradeReaction = 0;
             _audienceReactions.Clear();
             IReadOnlyList<AudienceSnapshot> members = audienceRoster.Members;
             gainedScore = 0;
@@ -332,21 +524,31 @@ namespace ContextStage
 
             for (int i = 0; i < members.Count; i++)
             {
-                AudienceReactionResult reaction =
-                    AudienceReactionResolver.Resolve(profile, members[i]);
+                AudienceReactionResult reaction = ResolveAudienceReaction(
+                    card,
+                    profile,
+                    members[i],
+                    audienceReactionBonus);
                 _audienceReactions.Add(reaction);
+                // Replay only the pure lookup on the same snapshot: flooring can mask part of the boost.
+                if (audienceReactionBonus != 0)
+                    upgradeReaction += reaction.Value - ResolveAudienceReaction(card, profile, members[i], 0).Value;
                 gainedScore += reaction.Value;
                 if (reaction.Value > 0) positiveReactionCount++;
             }
+
+            float engagementMultiplier = audienceReactionBonus > 0 &&
+                profile.EngagementMultiplier <= 0f
+                ? 1f
+                : profile.EngagementMultiplier;
 
             for (int i = 0; i < _audienceReactions.Count; i++)
             {
                 AudienceReactionResult reaction = _audienceReactions[i];
                 if (audienceRoster.TryApplyCardReaction(
-                        reaction.AudienceId,
+                        reaction,
                         card.Id,
-                        reaction.Value,
-                        profile.EngagementMultiplier,
+                        engagementMultiplier,
                         out _))
                     continue;
 
@@ -358,6 +560,65 @@ namespace ContextStage
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// 판정과 미리보기가 함께 쓰는 관객 한 명의 반응 계산.
+        /// 표 거리 반응 + 증강 보너스 + 성향별 음수 하한(현재 Singalong).
+        /// </summary>
+        AudienceReactionResult ResolveAudienceReaction(
+            CardDefinition card,
+            AudienceReactionProfile profile,
+            AudienceSnapshot member,
+            int audienceReactionBonus)
+        {
+            AudienceReactionResult reaction = AudienceReactionResolver.Resolve(
+                profile,
+                member,
+                card.TargetPreference,
+                config != null ? config.AudienceDistanceMultipliers : null);
+            int value = reaction.Value + audienceReactionBonus;
+            float engagementPenalty = 0f;
+            if (config != null)
+            {
+                // 하한에 걸린 관객은 점수는 0으로 두고, 대가는 몰입도로 치른다.
+                engagementPenalty = config.FlooredReactionEngagementPenalty(member.Preference, value);
+                value = config.ApplyAudienceReactionFloor(member.Preference, value);
+            }
+            return reaction.WithValue(value).WithEngagementPenalty(engagementPenalty);
+        }
+
+        /// <summary>
+        /// 카드를 내지 않고 관객 한 명의 반응을 계산한다. 상태를 바꾸거나 이벤트를 발행하지 않는다.
+        /// 실제 판정(SelectCard)의 일반 반응과 같은 값이다. 저격 성공 보너스와 피버 점수는 포함하지 않는다.
+        /// </summary>
+        public bool TryPreviewAudienceReaction(
+            CardDefinition card,
+            AudienceSnapshot member,
+            out AudienceReactionResult reaction)
+        {
+            reaction = default;
+            if (card == null || card.Role == CardRole.Utility || config == null) return false;
+            AudienceReactionProfile profile = card.AudienceReaction;
+            if (profile == null || !profile.AppliesToAudience ||
+                !profile.TryValidate(out _))
+                return false;
+
+            int bonus = AugmentRuntime.Current.ResolveCardUpgrade(card.Id).AudienceReactionBonus;
+            reaction = ResolveAudienceReaction(card, profile, member, bonus);
+            return true;
+        }
+
+        /// <summary>
+        /// 앙코르: 콤보를 비용만큼 줄이고, 이 카드의 CardResolved 직후 피버가 시작되도록 예약한다.
+        /// 콤보 감소(ComboChanged)가 카드 결과보다 먼저 발행되어 HUD가 줄어든 콤보를 결과로 표시한다.
+        /// </summary>
+        void ApplyEncoreCost(CardDefinition card)
+        {
+            if (!ComboSystem.HasInstance || !ComboSystem.Instance.ConsumeCombo(card.EncoreComboCost))
+                Debug.LogWarning($"[CardSystem] Encore '{card.Id}' could not consume its combo cost.", card);
+            if (!FeverSystem.HasInstance || !FeverSystem.Instance.ReserveEncoreFever(card.EncoreFeverDuration))
+                Debug.LogWarning($"[CardSystem] Encore '{card.Id}' could not reserve its fever.", card);
         }
 
         static HypeJudgement ResolveFeedback(
@@ -385,7 +646,10 @@ namespace ContextStage
             return drawn;
         }
 
-        void ResolveHandEffect(CardDefinition card, int handCountBeforeUse)
+        void ResolveHandEffect(
+            CardDefinition card,
+            int handCountBeforeUse,
+            int extraCardsAfterUse)
         {
             if (card.Role != CardRole.Utility)
             {
@@ -396,11 +660,23 @@ namespace ContextStage
             switch (card.UtilityEffect)
             {
                 case UtilityCardEffect.Draw:
-                    DrawCards(card.DrawCount);
+                    DrawCards(card.DrawCount + extraCardsAfterUse);
                     break;
                 case UtilityCardEffect.Reroll:
-                    _hand.Clear();
-                    DrawCards(handCountBeforeUse);
+                {
+                    // 앙코르는 손패 칸으로 세지 않으므로 리롤로 버리지 않고 남긴다.
+                    int kept = 0;
+                    for (int i = 0; i < _hand.Count; i++)
+                        if (_hand[i] != null && _hand[i].IsEncoreFever)
+                            _hand[kept++] = _hand[i];
+                    _hand.RemoveRange(kept, _hand.Count - kept);
+                    DrawCards(handCountBeforeUse - kept + extraCardsAfterUse);
+                    break;
+                }
+                case UtilityCardEffect.ExtendPerformanceTime:
+                    PerformanceTimer.ExtendDuration(
+                        card.PerformanceTimeBonusSeconds);
+                    RefillToMinimumHand();
                     break;
                 default:
                     RefillToMinimumHand();
@@ -410,8 +686,26 @@ namespace ContextStage
 
         int RefillToMinimumHand()
         {
-            int missing = Mathf.Max(0, MinimumHandSize - _hand.Count);
-            return DrawCards(missing);
+            // 앙코르는 손패 칸으로 세지 않는다. 앙코르가 더 뽑히면 그만큼 계속 보충한다.
+            int drawn = 0;
+            while (CountHandSlotCards() < MinimumHandSize && DrawOne())
+                drawn++;
+            return drawn;
+        }
+
+        bool HandHasEncore()
+        {
+            for (int i = 0; i < _hand.Count; i++)
+                if (_hand[i] != null && _hand[i].IsEncoreFever) return true;
+            return false;
+        }
+
+        int CountHandSlotCards()
+        {
+            int count = 0;
+            for (int i = 0; i < _hand.Count; i++)
+                if (_hand[i] == null || !_hand[i].IsEncoreFever) count++;
+            return count;
         }
 
         int DrawCards(int count)
@@ -427,6 +721,8 @@ namespace ContextStage
 
         bool DrawOne()
         {
+            // 상한에서 덱을 소모하거나 CardDrawn 이벤트를 발행하지 않는다.
+            if (IsHandFull) return false;
             if (_deck == null)
             {
                 if (!_warnedInvalidPool)
@@ -437,7 +733,16 @@ namespace ContextStage
                 return false;
             }
 
-            var card = _deck.Draw();
+            CardDefinition card = null;
+            bool holdsEncore = HandHasEncore();
+            // 손패에 앙코르가 있으면 덱에서 나온 앙코르는 손에 넣지 않고 버린다 (손패의 앙코르는 최대 1장).
+            // 묶음마다 앙코르가 섞여 있으므로 무한 반복을 막는 상한을 둔다.
+            for (int attempt = 0; attempt < MaxDrawAttempts; attempt++)
+            {
+                card = _deck.Draw();
+                if (card == null || !holdsEncore || !card.IsEncoreFever) break;
+                card = null;
+            }
             if (card == null)
             {
                 if (!_warnedInvalidPool)
@@ -452,7 +757,7 @@ namespace ContextStage
             EventBus.Raise(new CardDrawn
             {
                 CardId = card.Id,
-                DisplayName = card.DisplayName,
+                DisplayName = CardRuntimePresentation.Resolve(card).DisplayName,
                 HandIndex = _hand.Count - 1,
                 IsEncoreBonus = false
             });
@@ -462,7 +767,11 @@ namespace ContextStage
 
         List<CardDefinition> BuildDeckBatch()
         {
-            if (CardDeckBatchBuilder.TryBuild(config, out var cards, out string error))
+            if (CardDeckBatchBuilder.TryBuild(
+                    config,
+                    _runAddedCards,
+                    out var cards,
+                    out string error))
                 return cards;
 
             if (!_warnedInvalidPool)
@@ -472,6 +781,47 @@ namespace ContextStage
             }
 
             return null;
+        }
+
+        bool TryResolveRunAddedCards()
+        {
+            if (!TourRunManager.HasInstance ||
+                TourRunManager.Instance.CurrentRun?.deck?.addedCards == null)
+                return true;
+
+            IReadOnlyList<RunCardState> runCards =
+                TourRunManager.Instance.CurrentRun.deck.addedCards;
+            if (runCards.Count == 0) return true;
+
+            CardCatalog catalog = CardCatalog.LoadDefault();
+            string catalogError = string.Empty;
+            if (catalog == null || !catalog.TryValidate(out catalogError))
+            {
+                Debug.LogError(
+                    $"[CardSystem] 런 덱 카드 카탈로그를 불러올 수 없습니다: " +
+                    $"{(catalog == null ? CardCatalog.ResourcesPath : catalogError)}",
+                    this);
+                return false;
+            }
+
+            for (int i = 0; i < runCards.Count; i++)
+            {
+                RunCardState runCard = runCards[i];
+                if (runCard == null ||
+                    !catalog.TryGetCard(runCard.cardId, out CardDefinition card))
+                {
+                    Debug.LogError(
+                        $"[CardSystem] 런 덱 카드 {i}를 찾을 수 없습니다: " +
+                        $"{runCard?.cardId ?? "<null>"}",
+                        this);
+                    _runAddedCards.Clear();
+                    return false;
+                }
+
+                _runAddedCards.Add(card);
+            }
+
+            return true;
         }
 
         void RaiseHandChanged()

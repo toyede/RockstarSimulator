@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Text;
 using GameJamKit;
 using UnityEngine;
 using UnityEngine.UI;
@@ -11,7 +10,7 @@ namespace ContextStage
     public sealed class TitleLeaderboardPopup : UIPopup
     {
         const int DisplayCount = 10;
-        const string ClickSoundId = "ui_click_wooden";
+        const string ClickSoundId = "ui_click";
 
         [SerializeField] Text leaderboardText;
 
@@ -50,14 +49,17 @@ namespace ContextStage
         {
             if (leaderboardText == null) return;
 
+            ClearRows();
+            RoadKit.Place(leaderboardText,0,60,1052,260);
+            leaderboardText.alignment=TextAnchor.MiddleCenter;
             int version = ++_refreshVersion;
             if (!RemoteLeaderboardClient.IsConfigured)
             {
-                RenderRecords(LeaderboardStore.GetAll(), "로컬 랭킹 TOP 10");
+                RenderRecords(LeaderboardStore.GetAll(), GameLanguage.Pick("로컬 랭킹 TOP 10", "LOCAL TOP 10"));
                 return;
             }
 
-            leaderboardText.text = "전체 랭킹 TOP 10\n\n랭킹을 불러오는 중...";
+            leaderboardText.text = GameLanguage.Pick("전체 랭킹 TOP 10\n\n랭킹을 불러오는 중...", "GLOBAL TOP 10\n\nLoading rankings...");
             if (_refreshRoutine != null)
                 StopCoroutine(_refreshRoutine);
             _refreshRoutine = StartCoroutine(RefreshRemote(version));
@@ -81,47 +83,55 @@ namespace ContextStage
 
             if (succeeded && records != null)
             {
-                RenderRecords(records, "전체 랭킹 TOP 10");
+                RenderRecords(records, GameLanguage.Pick("전체 랭킹 TOP 10", "GLOBAL TOP 10"));
                 yield break;
             }
 
             RenderRecords(
                 LeaderboardStore.GetAll(),
-                "서버 연결 실패 · 로컬 랭킹 TOP 10");
+                GameLanguage.Pick("서버 연결 실패 · 로컬 랭킹 TOP 10", "OFFLINE · LOCAL TOP 10"));
         }
 
-        void RenderRecords(IReadOnlyList<ScoreRecord> records, string heading)
+        readonly System.Collections.Generic.List<GameObject> _rows=new();
+
+        void ClearRows()
         {
-            var builder = new StringBuilder(320);
-            builder.AppendLine(heading);
-            builder.AppendLine();
-            builder.AppendLine("순위        이름                 점수");
-            builder.AppendLine("────────────────────────");
+            foreach(var row in _rows) if(row){row.SetActive(false);Destroy(row);}
+            _rows.Clear();
+        }
 
-            int count = records == null ? 0 : Mathf.Min(DisplayCount, records.Count);
-            if (count == 0)
+        void RenderRecords(IReadOnlyList<ScoreRecord> records,string heading)
+        {
+            ClearRows();
+            var root=leaderboardText.transform.parent;
+            RoadKit.Place(leaderboardText,0,346,1030,64);
+            leaderboardText.alignment=TextAnchor.MiddleCenter;
+            leaderboardText.text=heading;
+            leaderboardText.color=RoadKit.Gold;
+            int count=Mathf.Min(records?.Count??0,DisplayCount);
+            void Cell(Transform parent,string value,int x,int width,TextAnchor alignment,Color color)
             {
-                builder.AppendLine();
-                builder.Append("아직 등록된 기록이 없습니다.");
+                var t=TourPrototypeUIFactory.CreateText(parent,"Column",28,alignment,color);
+                t.text=value;t.font=leaderboardText.font;t.supportRichText=false;
+                t.resizeTextForBestFit=true;t.resizeTextMinSize=16;t.resizeTextMaxSize=28;
+                t.raycastTarget=false;
+                RoadKit.Place(t,x,0,width,42);
             }
-            else
+            if(count==0)
             {
-                for (int i = 0; i < count; i++)
-                {
-                    ScoreRecord record = records[i];
-                    string playerName = RemoteLeaderboardClient.NormalizePlayerName(
-                        record?.playerName);
-                    int score = record == null ? 0 : record.score;
-                    builder.AppendFormat(
-                        "{0,2}위     {1,-12}     {2,9:N0}",
-                        i + 1,
-                        playerName,
-                        score);
-                    if (i < count - 1) builder.AppendLine();
-                }
+                RoadKit.Place(leaderboardText,0,45,1080,260);
+                leaderboardText.text=heading+"\n\n"+GameLanguage.Pick("아직 등록된 기록이 없습니다.","No scores yet.");
+                return;
             }
-
-            leaderboardText.text = builder.ToString();
+            for(int i=0;i<count;i++)
+            {
+                var r=records[i];
+                var row=RoadKit.Add(root,i<3?"O11h":"O11",1052,60,0,258-i*65,3);
+                _rows.Add(row.gameObject);
+                Cell(row.transform,(i+1).ToString("00"),-429,130,TextAnchor.MiddleCenter,i<3?RoadKit.Gold:RoadKit.Cream);
+                Cell(row.transform,RemoteLeaderboardClient.NormalizePlayerName(r?.playerName),-86,486,TextAnchor.MiddleLeft,RoadKit.Cream);
+                Cell(row.transform,(r?.score??0).ToString("N0"),329,290,TextAnchor.MiddleRight,RoadKit.Cream);
+            }
         }
 
         Text FindLeaderboardText()

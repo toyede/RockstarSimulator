@@ -74,7 +74,7 @@ namespace ContextStage.EditorTools
             Debug.Log(
                 $"[DecorativeCrowd] 스프라이트 {people.Count}종 연결 완료. " +
                 "위치·폭은 spreadWidth 와 오브젝트 Transform 으로, " +
-                "앞뒤 관계는 sortingOrder 로 맞추세요. (씬을 Ctrl+S 로 저장할 것)",
+                "줄끼리의 앞뒤는 sortingOrder 로 맞추세요. 익명 관객 전체는 무대 뒤에 그려집니다. (씬을 Ctrl+S 로 저장할 것)",
                 crowd);
         }
 
@@ -119,7 +119,7 @@ namespace ContextStage.EditorTools
 
             Debug.Log(
                 "[DecorativeCrowd] 배치를 권장값으로 맞췄습니다 — " +
-                "최대 15명 / 크기 2.2배 / 3줄 겹침 / 정렬 2. " +
+                "최대 15명 / 크기 2.2배 / 무대 뒤에서 3줄 겹침. " +
                 "전체 위치는 오브젝트 Transform 으로 옮기세요. (씬을 Ctrl+S 로 저장할 것)",
                 crowd);
         }

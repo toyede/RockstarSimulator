@@ -17,8 +17,8 @@ namespace ContextStage.EditorTools
     /// </summary>
     public static class TutorialSetupMenu
     {
-        const float FinalPerformanceDuration = 10f;
-        const int FinalPerformanceScoreGoal = 1000;
+
+
         const string ComboTip =
             "카드의 총 반응이 양수면 COMBO가 이어집니다. 콤보가 높을수록 점수 배율도 올라갑니다.";
         const string SpecialAudienceTip =
@@ -27,6 +27,26 @@ namespace ContextStage.EditorTools
             "관객 이탈 위기! 경고가 끝나기 전에 높은 호응을 만들어 이탈 인원을 줄이세요.";
         const string UtilityTip =
             "DRAW는 카드를 보충하고, REROLL은 손패를 교체합니다. 막힌 손패를 바꿀 때 사용하세요.";
+
+        const string RehearsalScriptPath = "Assets/Resources/" + FirstStageTutorialScript.ResourcePath + ".asset";
+
+        /// <summary>1스테이지 리허설 대본 에셋을 만든다. 이미 있으면 그대로 둔다 (값은 인스펙터에서 조정).</summary>
+        [MenuItem("Tools/Tutorial/Setup Rehearsal Script", false, 1)]
+        public static void SetupRehearsalScript()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<FirstStageTutorialScript>(RehearsalScriptPath);
+            if (existing != null)
+            {
+                Debug.Log($"[Tutorial] 리허설 대본이 이미 있습니다: {RehearsalScriptPath}", existing);
+                return;
+            }
+            if (!AssetDatabase.IsValidFolder("Assets/Resources/Tutorial"))
+                AssetDatabase.CreateFolder("Assets/Resources", "Tutorial");
+            var script = ScriptableObject.CreateInstance<FirstStageTutorialScript>();
+            AssetDatabase.CreateAsset(script, RehearsalScriptPath);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Tutorial] 리허설 대본을 만들었습니다: {RehearsalScriptPath}", script);
+        }
 
         [MenuItem("Tools/Tutorial/Setup Tutorial", false, 0)]
         public static void SetupScene()
@@ -45,7 +65,7 @@ namespace ContextStage.EditorTools
             var flow = root.GetComponent<ContextStage.TutorialFlow>();
             if (flow == null) flow = Undo.AddComponent<ContextStage.TutorialFlow>(root);
             SetObjectField(flow, "overlay", overlay);
-            ApplyCurrentTutorialValues(flow);
+
 
             var tips = root.GetComponent<ContextStage.TutorialTips>();
             if (tips == null) tips = Undo.AddComponent<ContextStage.TutorialTips>(root);
@@ -73,20 +93,10 @@ namespace ContextStage.EditorTools
                 return false;
             }
 
-            ApplyCurrentTutorialValues(flow);
             var tips = flow.GetComponent<ContextStage.TutorialTips>();
             if (tips != null) ApplyCurrentTutorialTips(tips);
             EditorSceneManager.MarkSceneDirty(flow.gameObject.scene);
             return EditorSceneManager.SaveScene(flow.gameObject.scene);
-        }
-
-        static void ApplyCurrentTutorialValues(ContextStage.TutorialFlow flow)
-        {
-            var serialized = new SerializedObject(flow);
-            serialized.FindProperty("finalDuration").floatValue = FinalPerformanceDuration;
-            serialized.FindProperty("finalScoreGoal").intValue = FinalPerformanceScoreGoal;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-            EditorUtility.SetDirty(flow);
         }
 
         static void ApplyCurrentTutorialTips(ContextStage.TutorialTips tips)

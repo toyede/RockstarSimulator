@@ -104,6 +104,7 @@ namespace ContextStage
         {
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
             EventBus.Unsubscribe<HypeChanged>(OnHypeChanged);
+            StopImmediate();
         }
 
         AudioSource CreateSource(string sourceName)
@@ -136,7 +137,11 @@ namespace ContextStage
                     PauseAmbience();
                     break;
 
-                default: // Ready · GameOver
+                case GameState.GameOver:
+                    StopImmediate();
+                    break;
+
+                default: // Ready
                     StopAmbience();
                     break;
             }
@@ -167,6 +172,15 @@ namespace ContextStage
             _active = false;
             _fadeDuration = config.stopFadeDuration;
             _currentTier = -1;
+        }
+
+        public void StopImmediate()
+        {
+            _active = false;
+            _currentTier = -1;
+            _weightA = _weightB = 0f;
+            if (_a != null) _a.Stop();
+            if (_b != null) _b.Stop();
         }
 
         public void PauseAmbience()  { _a.Pause();   _b.Pause(); }
@@ -269,7 +283,7 @@ namespace ContextStage
             _weightA = Mathf.MoveTowards(_weightA, targetA, step);
             _weightB = Mathf.MoveTowards(_weightB, targetB, step);
 
-            float channel = EffectiveVolume; // 마스터/앰비언스 볼륨 변경이 매 프레임 반영된다
+            float channel = EffectiveVolume * (AudioManager.HasInstance ? AudioManager.Instance.FocusGain : 1f);
             ApplySource(_a, _weightA * _volA * channel);
             ApplySource(_b, _weightB * _volB * channel);
         }

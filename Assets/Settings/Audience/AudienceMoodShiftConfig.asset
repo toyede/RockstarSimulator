@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0bb10c9182a27bb4f97c8ec0289ecc14, type: 3}
+  m_Name: AudienceMoodShiftConfig
+  m_EditorClassIdentifier: Assembly-CSharp::ContextStage.AudienceMoodShiftConfig
+  heatUpFrames:
+  - {fileID: 21300000, guid: 0b2c5da265561f24b83cbf656e20dc4d, type: 3}
+  - {fileID: 21300000, guid: 58acbac8d8dd3ad488f5a4c4333b4d21, type: 3}
+  - {fileID: 21300000, guid: 1daac7955f1ba084cb769b5988071c92, type: 3}
+  - {fileID: 21300000, guid: 6339cbfc7243bbd4c99e50ca4060d050, type: 3}
+  - {fileID: 21300000, guid: dd0f7aae7fe6c6947b0553a4af0463ed, type: 3}
+  - {fileID: 21300000, guid: 935b4f490f44dc34ebb675e9147c0f0b, type: 3}
+  coolDownFrames:
+  - {fileID: 21300000, guid: a276105caee7676499d98e4d01b5d3da, type: 3}
+  - {fileID: 21300000, guid: 19d809e47abf44f47bb0cd5f95b84f24, type: 3}
+  - {fileID: 21300000, guid: 7fac2d67840df17448b6c253437afd60, type: 3}
+  - {fileID: 21300000, guid: ca6108aa024a4984f969afa74c3cb476, type: 3}
+  - {fileID: 21300000, guid: 3f0efe97718962840a6a825e106d4c46, type: 3}
+  - {fileID: 21300000, guid: e884195a3081d53499ad0f5b4deddb78, type: 3}
+  framesPerSecond: 12
+  worldHeight: 1.1
+  worldOffset: {x: 0.55, y: -0.35}
+  sortingOrderOffset: 40
+  delay: 0.05
+  heatUpSfx: hey_high
+  heatUpVolume: 0.6
+  coolDownSfx: 
+  coolDownVolume: 0.5

@@ -64,23 +64,23 @@ namespace ContextStage
             }
 
             ShowOverlay(new Color32(0xEA, 0x4F, 0x36, 0x18));
-            titleText.text = "긴급 상황!";
+            titleText.text = GameLanguage.Pick("긴급 상황!", "Fans about to leave!");
             descriptionText.text =
-                "옆동네 인기 밴드의 공연이 곧 시작됩니다\n" +
-                "경고 표시가 뜬 관객에게 취향에 맞는 카드를 사용해 " +
-                $"호응도를 {Mathf.CeilToInt(e.RetentionEngagement)} 이상으로 올리세요.\n";
-            countdownText.text = $"관객 이탈까지 {e.Duration:0.0}초";
-            progressText.text = $"붙잡은 관객 0 / {e.ThreatenedAudience.Length}";
+                GameLanguage.Pick("옆동네 인기 밴드의 공연이 곧 시작됩니다\n", "Another gig starts nearby.\n") +
+                GameLanguage.Pick("경고 표시가 뜬 관객에게 취향에 맞는 카드를 사용해 ", "Match the marked fans' tastes to ") +
+                GameLanguage.Pick($"호응도를 {Mathf.CeilToInt(e.RetentionEngagement)} 이상으로 올리세요.\n", $"raise their engagement to {Mathf.CeilToInt(e.RetentionEngagement)}+.\n");
+            countdownText.text = GameLanguage.Pick($"관객 이탈까지 {e.Duration:0.0}초", $"Leaving in {e.Duration:0.0}s");
+            progressText.text = GameLanguage.Pick($"붙잡은 관객 0 / {e.ThreatenedAudience.Length}", $"Saved 0 / {e.ThreatenedAudience.Length}");
         }
 
         void OnProgressChanged(AudienceCrisisProgressChanged e)
         {
             if (!HasRequiredReferences() || !overlayRoot.activeSelf) return;
 
-            countdownText.text = $"관객 이탈까지 {e.Remaining:0.0}초";
+            countdownText.text = GameLanguage.Pick($"관객 이탈까지 {e.Remaining:0.0}초", $"Leaving in {e.Remaining:0.0}s");
             progressText.text =
-                $"붙잡은 관객 {e.SecuredCount} / {e.ThreatenedCount}" +
-                (e.SpecialSaveCount > 0 ? $"    ·    스페셜 구조 +{e.SpecialSaveCount}" : string.Empty);
+                GameLanguage.Pick($"붙잡은 관객 {e.SecuredCount} / {e.ThreatenedCount}", $"Saved {e.SecuredCount} / {e.ThreatenedCount}") +
+                (e.SpecialSaveCount > 0 ? GameLanguage.Pick($"    ·    스페셜 구조 +{e.SpecialSaveCount}", $"    ·    Special saves +{e.SpecialSaveCount}") : string.Empty);
         }
 
         void OnDepartureStarted(AudienceCrisisDepartureStarted e)
@@ -88,7 +88,7 @@ namespace ContextStage
             if (!HasRequiredReferences() || !overlayRoot.activeSelf) return;
 
             countdownText.text = string.Empty;
-            titleText.text = e.DepartureCount > 0 ? "관객들이 떠나고 있습니다!" : "관객들이 남았습니다!";
+            titleText.text = e.DepartureCount > 0 ? GameLanguage.Pick("관객들이 떠나고 있습니다!", "Fans are leaving!") : GameLanguage.Pick("관객들이 남았습니다!", "They stayed!");
         }
 
         void OnResolved(AudienceCrisisResolved e)
@@ -99,10 +99,10 @@ namespace ContextStage
                 e.DepartedCount == 0
                     ? new Color32(0x30, 0xE1, 0xB9, 0x10)
                     : new Color32(0xF5, 0x7D, 0x4A, 0x10));
-            titleText.text = e.DepartedCount == 0 ? "관객을 모두 붙잡았습니다!" : $"관객 {e.DepartedCount}명이 떠났습니다";
-            descriptionText.text = e.DepartedCount == 0 ? "위기에 흔들리지 않고 공연을 이어갑니다." : "남은 관객의 호응을 다시 끌어올리세요.";
+            titleText.text = e.DepartedCount == 0 ? GameLanguage.Pick("관객을 모두 붙잡았습니다!", "Everyone stayed!") : GameLanguage.Pick($"관객 {e.DepartedCount}명이 떠났습니다", $"Fans lost: {e.DepartedCount}");
+            descriptionText.text = e.DepartedCount == 0 ? GameLanguage.Pick("위기에 흔들리지 않고 공연을 이어갑니다.", "Keep that energy going.") : GameLanguage.Pick("남은 관객의 호응을 다시 끌어올리세요.", "Win the crowd back.");
             countdownText.text = string.Empty;
-            progressText.text = $"붙잡은 관객 {e.RetainedCount} / {e.ThreatenedCount}";
+            progressText.text = GameLanguage.Pick($"붙잡은 관객 {e.RetainedCount} / {e.ThreatenedCount}", $"Saved {e.RetainedCount} / {e.ThreatenedCount}");
 
             if (_hideRoutine != null) StopCoroutine(_hideRoutine);
             _hideRoutine = StartCoroutine(HideAfterDelay());
@@ -128,12 +128,12 @@ namespace ContextStage
             }
 
             ShowOverlay(new Color32(0x30, 0xE1, 0xB9, 0x10), initialDimAlpha, activeDimAlpha);
-            titleText.text = "관객 지원 도착!";
+            titleText.text = GameLanguage.Pick("관객 지원 도착!", "Fans on the way!");
             descriptionText.text =
-                "공연 소문을 듣고 힙스터 팬들이 찾아왔습니다.\n" +
-                "잠시 후 새로운 관객이 합류하고 전체 호응도가 상승합니다.";
-            countdownText.text = "자동 지원";
-            progressText.text = "새 관객 합류 · 전체 호응도 상승";
+                GameLanguage.Pick("공연 소문을 듣고 힙스터 팬들이 찾아왔습니다.\n", "The local hipsters heard about your set.\n") +
+                GameLanguage.Pick("잠시 후 새로운 관객이 합류하고 전체 호응도가 상승합니다.", "They'll join soon and lift the crowd.");
+            countdownText.text = GameLanguage.Pick("자동 지원", "Auto support");
+            progressText.text = GameLanguage.Pick("새 관객 합류 · 전체 호응도 상승", "New fans · More engagement");
         }
 
         void OnComebackResolved(AudienceComebackResolved e)
@@ -141,10 +141,10 @@ namespace ContextStage
             if (!HasRequiredReferences()) return;
 
             ShowResultOverlay(new Color32(0x30, 0xE1, 0xB9, 0x10));
-            titleText.text = "힙스터 팬 합류!";
-            descriptionText.text = $"새 관객 {e.JoinedCount}명이 입장했고 공연장의 호응이 회복됐습니다.";
+            titleText.text = GameLanguage.Pick("힙스터 팬 합류!", "Hipsters arrived!");
+            descriptionText.text = GameLanguage.Pick($"새 관객 {e.JoinedCount}명이 입장했고 공연장의 호응이 회복됐습니다.", $"New arrivals: {e.JoinedCount}. The crowd is back!");
             countdownText.text = string.Empty;
-            progressText.text = $"관객 {e.BoostedCount}명의 호응도 상승";
+            progressText.text = GameLanguage.Pick($"관객 {e.BoostedCount}명의 호응도 상승", $"Fans boosted: {e.BoostedCount}");
 
             if (_hideRoutine != null) StopCoroutine(_hideRoutine);
             _hideRoutine = StartCoroutine(HideAfterDelay());

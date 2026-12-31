@@ -8,6 +8,9 @@ namespace ContextStage
     [DisallowMultipleComponent]
     public sealed class NearbyConcertCrisisDirector : MonoBehaviour
     {
+        // 폐기된 게임잼 이벤트. 기존 씬/프리팹 참조를 보존하되 실행은 금지한다.
+        // 소나기/큐시트/정전/보스 룰은 이 디렉터와 독립적이다.
+        public static bool IsRetired => true;
         [SerializeField] AudienceCrisisConfig config;
         [SerializeField] AudienceRosterSystem audienceRoster;
 
@@ -34,6 +37,7 @@ namespace ContextStage
         public bool IsWarning => _state == AudienceCrisisState.Warning;
         public float WarningRemaining => _warningRemaining;
         public bool CanForceEvent =>
+            !IsRetired &&
             isActiveAndEnabled &&
             GameManager.HasInstance &&
             GameManager.Instance.IsPlaying &&
@@ -47,6 +51,11 @@ namespace ContextStage
 
         void OnEnable()
         {
+            if (IsRetired)
+            {
+                enabled = false;
+                return;
+            }
             EventBus.Subscribe<GameStateChanged>(OnGameStateChanged);
             EventBus.Subscribe<CardResolved>(OnCardResolved);
             EventBus.Subscribe<AudienceDeparted>(OnAudienceDeparted);
@@ -57,11 +66,13 @@ namespace ContextStage
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
             EventBus.Unsubscribe<CardResolved>(OnCardResolved);
             EventBus.Unsubscribe<AudienceDeparted>(OnAudienceDeparted);
-            CancelCrisis(false);
+            CancelCrisis(true);
         }
 
         void Update()
         {
+            if (IsRetired) return;
+            if (PerfectClearFinishDirector.IsHolding) return; // 완벽주의 마무리 연출 중에는 진행을 멈춘다
             bool playing =
                 GameManager.HasInstance && GameManager.Instance.IsPlaying;
             if (!playing)
@@ -125,6 +136,19 @@ namespace ContextStage
             _state = AudienceCrisisState.Resolving;
             _resolutionRoutine = StartCoroutine(ResolveComeback());
             return true;
+        }
+
+        /// <summary>
+        /// [스테이지 전용] 이 공연의 위기 설정을 바꾸고 내부 상태를 초기화한다.
+        /// active 가 false 면 위기 시스템을 끈다 (Stage 1·2·Boss). stageConfig 가 null 이면 현재 설정을 유지한다.
+        /// ScriptableObject 원본은 수정하지 않는다.
+        /// </summary>
+        public void ConfigureForStage(AudienceCrisisConfig stageConfig, bool active)
+        {
+            CancelCrisis(false);
+            _wasPlaying = false;
+            if (stageConfig != null) config = stageConfig;
+            enabled = !IsRetired && active && ValidateDependencies();
         }
 
         void UpdateArmed()

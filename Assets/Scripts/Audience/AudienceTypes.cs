@@ -57,7 +57,9 @@ namespace ContextStage
     public enum AudienceExitStyle
     {
         Default,
-        NearbyConcert
+        NearbyConcert,
+        RivalStage,
+        LostInterest
     }
 
     public readonly struct AudienceSnapshot

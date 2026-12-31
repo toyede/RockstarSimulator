@@ -538,6 +538,22 @@ Tools/GameJamKit/Export .unitypackage
 
 ## 변경 이력 (프로젝트에서 킷을 수정한 기록)
 
+- 2026-12-13: `CardResolved.UpgradeScoreDelta`에 같은 관객과 콤보에서 직접 카드 강화가 더한 점수 차이를 기록한다. 이미 지급액에 포함되며 추가 지급하지 않는다.
+
+- 2026-11-28 (Codex): 공연 슬로모션과 HitStop은 각 요청에서 가장 낮은 시간 배율을 적용한다. 관객 속마음 집중 중엔 볼륨 설정을 바꾸지 않고 BGM/SFX를 낮추되 타이핑 보이스는 제외한다.
+
+- 2026-11-28 (Codex): `CardResolved.PlayedDuringFever`에 카드 사용 시점의 피버 상태를 기록한다. 정전 미션은 이 값으로 피버 중 카드를 Miss 실패에서 제외한다.
+
+- 2026-09-30 (Codex): `AudioManager.StopSfx(AudioBus)`로 버스별 원샷을 정지할 수 있게 했다. 공연 종료 시 UI 소리는 유지하며 공연 효과음을 정리하는 데 사용한다. `StopBgm`은 크로스페이드 중 이전 트랙도 함께 정리한다.
+- 2026-09-30 (Codex): `ui_text` 개별 볼륨을 1.0으로 변경하고 오디오 등록 도구의 기본값도 맞췄다.
+- 2026-09-30 (Codex): 대화창과 관객 말풍선의 타자음을 완성된 글자마다 한 번 재생하도록 변경했다. `ui_text`의 최소 재생 간격을 0으로 설정해 글자별 요청이 생략되지 않게 했다. 자모 조립 연출과 개별 음량은 유지한다.
+- 2026-09-30 (Codex): UI 클릭·호버·텍스트의 재생 클립을 앞 무음을 제거한 `_Trimmed.wav`로 교체했다(원본 MP3 보존). 호버/텍스트의 SoundLibrary 볼륨을 각각 0.30→0.60, 0.18→0.36으로 변경했다. 파형 정규화 없이 소스 크기를 유지하며, 클릭 볼륨과 믹서 설정은 유지한다.
+
+- 2026-09-30 (Codex): `Resources/SoundLibrary.asset`에 `ui_click`, `ui_hover`, `ui_text`를 UI 버스로 등록했다. 기존 `ui_click_wooden` ID는 직렬화된 버튼 연결을 보존하기 위해 새 클릭음의 호환 항목으로 유지한다. UI 연결 코드는 게임 전용 `Assets/Scripts/Audio/UIInteractionSfx.cs`에서 관리한다.
+- 2026-11-12 (Codex): 1스테이지 어쿠스틱 스트로크 3·4를 기존 풀에 추가했다. 솔로 3·4는 기존 솔로 1·2와 볼륨을 별도로 조절할 수 있도록 `guitar_solo_acoustic_alt` 풀에 등록했다.
+- 2026-11-26 (Codex): `SoundLibrary.asset`에 카드 전용 슬랩베이스, 미션 등장·성공, 포스터 시작, 정전 및 보스 드랍용 사운드를 등록했다. 기존 카드·대사 공용 기타와 BGM 믹서는 유지했다.
+- 2026-09-30 (Codex): `Audio/AudioRouting.cs`를 클래스명과 일치하는 `Audio/AudioRoutingConfig.cs`로 이동(GUID 유지)하고, `Resources/AudioRoutingConfig.asset`의 누락된 스크립트 참조를 복구했다. 믹서 그룹 구성은 유지한다.
+
 
 | 날짜 | 작업자 | 파일 | 내용 |
 |---|---|---|---|
@@ -557,4 +573,8 @@ Tools/GameJamKit/Export .unitypackage
 | 2026-07-25 | Claude | `Audio/AudioManager.cs` | `PlaySfx(string id)` 1-파라미터 오버로드 추가. 기존 `PlaySfx(string, float)`는 파라미터가 2개라 `Button.OnClick()` UnityEvent 인스펙터 드롭다운에 노출되지 않아(Unity는 0/1개 파라미터 메서드만 표시, 기본값 무시), 버튼 클릭 사운드를 코드 없이 수동 연결하려는 팀 요구에 맞춰 추가함. |
 | 2026-07-26 | Codex | `Core/GameEvents.cs` | `CardResolved`에 피버 적용 당시 관객 수와 피버 보너스 점수를 추가해, 최종 점수 누적과 HUD가 동일한 단일 카드 결과를 사용하도록 확장했다. |
 | 2026-07-26 | Claude | `UI/UIManager.cs` | `OpenOptions()` 래퍼 추가 — 타이틀 옵션 버튼에서 `Open<OptionsPopup>()`을 Button.OnClick 드롭다운에 직접 연결하기 위함(제네릭 메서드는 노출되지 않음). `OptionsPopup`은 `Assets/Scripts/UI/OptionsPopup.cs`(`ContextStage` 네임스페이스)에 있다. |
+| 2026-12-05 | Claude | `Core/GameEvents.cs` | `CardResolved`에 `ComboBroken`(이 카드의 실패로 콤보가 0이 됨)을 추가했다. 판정 줄(`Assets/Scripts/UI/ScoreUI.cs`)이 '콤보 끊김'을 콤보 시스템과 같은 판정으로 표시하기 위함. 발행 주체는 `Assets/Scripts/Cards/CardSystem.cs`. |
 
+# 카드 음정 실험용 오디오 연결 (2026-12-05)
+
+`AudioManager.TryGetBgmPosition`은 크로스페이드의 새 곡이 실제 재생 중일 때만 곡 위치를 돌려준다. `PlayMappedSfx`는 라이브러리에서 고른 한 클립을 선택적으로 교체한다. 기존 버스, 볼륨, 쿨다운과 속마음 감쇠는 그대로 쓴다. 일반 `Sound.Play`와 BGM에는 음정 처리를 하지 않는다.

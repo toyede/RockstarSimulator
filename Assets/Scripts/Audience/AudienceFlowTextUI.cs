@@ -195,7 +195,7 @@ namespace ContextStage
         {
             if (_joinCount > 0)
             {
-                Show(string.Format(joinFormat, _joinCount), joinColor);
+                Show(string.Format(GameLanguage.Pick(joinFormat, "+{0} fans"), _joinCount), joinColor);
                 _joinCount = 0;
             }
 
@@ -204,6 +204,9 @@ namespace ContextStage
                 if (_departCounts[i] <= 0) continue;
 
                 ResolveDepartureStyle(i, out string format, out Color color);
+                if (GameLanguage.English)
+                    format = i < departureStyles.Count && departureStyles[i].reason == AudienceDepartureReason.NearbyConcert
+                        ? "-{0} to next show" : "-{0} fans";
                 Show(string.Format(format, _departCounts[i]), color);
                 _departCounts[i] = 0;
             }

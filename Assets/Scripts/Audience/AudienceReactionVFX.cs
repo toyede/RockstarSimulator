@@ -1,4 +1,5 @@
 using UnityEngine;
+using GameJamKit;
 
 namespace ContextStage
 {
@@ -41,6 +42,10 @@ namespace ContextStage
         ParticleSystem _boredSystem;
         ParticleSystem _feverSystem;
         ParticleSystem _departureSystem;
+        ParticleSystem _augmentStars;
+        ParticleSystem _gestureNotes, _gesturePixels;
+        AudienceMemberActor _actor;
+        float _augmentWaveAt = -1f;
         SpriteRenderer _flashRenderer;
         SpriteRenderer _ellipsisRenderer;
         SpriteRenderer _frustrationRenderer;
@@ -86,6 +91,9 @@ namespace ContextStage
             IsAlive(_boredSystem) ||
             IsAlive(_feverSystem) ||
             IsAlive(_departureSystem) ||
+            IsAlive(_augmentStars) ||
+            IsAlive(_gestureNotes) || IsAlive(_gesturePixels) ||
+            _augmentWaveAt >= 0f ||
             _ellipsisRemaining > 0f ||
             _frustrationRemaining > 0f ||
             _arrowRemaining > 0f ||
@@ -93,14 +101,68 @@ namespace ContextStage
 
         void Awake()
         {
+            _actor = GetComponent<AudienceMemberActor>();
             EnsureVisuals();
             ResetVisual();
         }
 
-        void OnDisable() => ResetVisual();
+        void OnEnable()
+        {
+            EventBus.Subscribe<CardPresentationStarted>(OnAugmentCard);
+            EventBus.Subscribe<GameStateChanged>(OnVisualStateChanged);
+        }
+
+        void OnDisable()
+        {
+            EventBus.Unsubscribe<CardPresentationStarted>(OnAugmentCard);
+            EventBus.Unsubscribe<GameStateChanged>(OnVisualStateChanged);
+            ResetVisual();
+        }
+
+        void OnVisualStateChanged(GameStateChanged e)
+        {
+            if (e.Current == GameState.Ready || e.Current == GameState.GameOver) ResetVisual();
+        }
+
+        void OnAugmentCard(CardPresentationStarted e)
+        {
+            if (e.AudienceBonus <= 0 || _actor == null || !_actor.IsBound) return;
+            if (e.Role != CardRole.Utility) return;
+            // 관객마다 조금씩 늦춰 각자에게서 작은 별빛이 퍼지도록 한다.
+            _augmentWaveAt = Time.unscaledTime + 0.12f + Mathf.Repeat(transform.position.x * 0.071f, 0.15f);
+        }
+
+        void PlayAugmentStars()
+        {
+            if (_augmentStars == null)
+            {
+                _augmentStars = CreateParticleSystem("AugmentStarWave", headLocalPosition,
+                    new[] { ShapeSprite.Star }, CreateGradient(LoveWhite, LoveGold), 0f, 24);
+                var main = _augmentStars.main;
+                main.useUnscaledTime = true;
+            }
+            SetParticleSorting(_augmentStars, _sortingLayerName, _sortingOrder + 2);
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * Mathf.PI * 0.25f;
+                _augmentStars.Emit(new ParticleSystem.EmitParams
+                {
+                    position = _augmentStars.transform.position,
+                    velocity = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * 0.7f,
+                    startLifetime = 0.55f,
+                    startSize = 0.12f,
+                    startColor = i % 2 == 0 ? Color.white : LoveGold
+                }, 1);
+            }
+        }
 
         void Update()
         {
+            if (_augmentWaveAt >= 0f && Time.unscaledTime >= _augmentWaveAt)
+            {
+                _augmentWaveAt = -1f;
+                if (_actor != null && _actor.IsBound) PlayAugmentStars();
+            }
             float deltaTime = Time.deltaTime;
 
             if (_flashHideFrame >= 0 && Time.frameCount >= _flashHideFrame)
@@ -168,6 +230,9 @@ namespace ContextStage
             SetParticleSorting(_boredSystem, _sortingLayerName, _sortingOrder);
             SetParticleSorting(_feverSystem, _sortingLayerName, _sortingOrder + 1);
             SetParticleSorting(_departureSystem, _sortingLayerName, _sortingOrder);
+            SetParticleSorting(_augmentStars, _sortingLayerName, _sortingOrder + 2);
+            SetParticleSorting(_gestureNotes, "Effects", _sortingOrder + 2);
+            SetParticleSorting(_gesturePixels, "Effects", _sortingOrder + 1);
             SetSpriteSorting(_flashRenderer, _sortingLayerName, _sortingOrder + 2);
             SetSpriteSorting(_ellipsisRenderer, _sortingLayerName, _sortingOrder + 2);
             SetSpriteSorting(_frustrationRenderer, _sortingLayerName, _sortingOrder + 1);
@@ -209,6 +274,15 @@ namespace ContextStage
                 108f,
                 0.1f,
                 0.2f);
+        }
+
+        // A new card replaces the previous judgement, including on a neutral reaction.
+        public void ClearBored()
+        {
+            _ellipsisRemaining = _frustrationRemaining = 0f;
+            if (_ellipsisRenderer != null) _ellipsisRenderer.enabled = false;
+            if (_frustrationRenderer != null) _frustrationRenderer.enabled = false;
+            StopAndClear(_boredSystem);
         }
 
         public void PlayBored()
@@ -293,6 +367,47 @@ namespace ContextStage
             _arrowRemaining = arrowDuration;
         }
 
+        public void PlayMoshLanding()
+        {
+            EnsureVisuals();
+            EmitBurst(_departureSystem, 5, 0.2f, 0.35f, 0.4f, 0.8f, 25f, 155f, 0.1f, 0.18f);
+        }
+
+        public void PlaySingalongGesture()
+        {
+            EnsureVisuals();
+            if (_gestureNotes == null)
+                _gestureNotes = CreateParticleSystem("SingalongGestureNotes", headLocalPosition,
+                    new[] { ShapeSprite.Note }, CreateGradient(Color.white, CardVFXPalette.Singalong), 0, 8);
+            SetParticleSorting(_gestureNotes, "Effects", _sortingOrder + 2);
+            EmitBurst(_gestureNotes, 2, 0.4f, 0.6f, 0.3f, 0.5f, 70f, 110f, 0.13f, 0.2f);
+        }
+
+        public void PlayChillBeat() => PlayGestureArc(false);
+        public void PlayProtection() => PlayGestureArc(true);
+
+        void PlayGestureArc(bool protection)
+        {
+            EnsureVisuals();
+            if (_gesturePixels == null)
+                _gesturePixels = CreateParticleSystem("GesturePixels", feetLocalPosition,
+                    new[] { ShapeSprite.Pixel }, CreateGradient(Color.white, Color.white), 0, 40);
+            SetParticleSorting(_gesturePixels, "Effects", _sortingOrder + 1);
+            float scale = Mathf.Max(0.25f, transform.lossyScale.x);
+            Vector3 center = transform.TransformPoint(protection ? headLocalPosition : feetLocalPosition);
+            for (int i = 0; i < 12; i++)
+            {
+                float angle = protection ? i * Mathf.PI / 11f : i * Mathf.PI * 2f / 12f;
+                Vector3 radius = new Vector3(Mathf.Cos(angle) * 0.55f, Mathf.Sin(angle) * (protection ? 0.35f : 0.12f), 0) * scale;
+                _gesturePixels.Emit(new ParticleSystem.EmitParams {
+                    position = center + radius,
+                    velocity = protection ? Vector3.up * 0.12f : radius * 1.1f,
+                    startLifetime = protection ? 0.4f : 0.3f, startSize = 0.08f * scale,
+                    startColor = CardVFXPalette.Chill
+                }, 1);
+            }
+        }
+
         public void ResetVisual()
         {
             StopAndClear(_loveSystem);
@@ -300,6 +415,10 @@ namespace ContextStage
             StopAndClear(_boredSystem);
             StopAndClear(_feverSystem);
             StopAndClear(_departureSystem);
+            StopAndClear(_augmentStars);
+            StopAndClear(_gestureNotes);
+            StopAndClear(_gesturePixels);
+            _augmentWaveAt = -1f;
 
             _ellipsisRemaining = 0f;
             _frustrationRemaining = 0f;

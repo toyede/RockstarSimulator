@@ -3,6 +3,13 @@ using UnityEngine;
 
 namespace GameJamKit
 {
+    public readonly struct SfxVoiceChoice
+    {
+        public readonly AudioClip Clip;
+        public readonly UnityEngine.Audio.AudioMixerGroup Output;
+        public SfxVoiceChoice(AudioClip clip, UnityEngine.Audio.AudioMixerGroup output = null)
+        { Clip=clip; Output=output; }
+    }
     /// <summary>
     /// FMOD 없이 Unity 기본 AudioSource 만으로 동작하는 사운드 매니저.
     /// SFX 는 보이스 풀로 돌려쓰고, BGM 은 두 소스로 크로스페이드한다.
@@ -18,15 +25,33 @@ namespace GameJamKit
         [SerializeField, Range(1, 32)] int sfxVoices = 12;
 
         AudioSource[] _sfx;
+        readonly System.Collections.Generic.Dictionary<AudioSource, AudioBus> _sfxBuses =
+            new System.Collections.Generic.Dictionary<AudioSource, AudioBus>();
+        readonly System.Collections.Generic.Dictionary<AudioSource, float> _sfxBaseGain =
+            new System.Collections.Generic.Dictionary<AudioSource, float>();
+        readonly System.Collections.Generic.HashSet<AudioSource> _unduckedVoices = new();
         AudioSource _bgmA, _bgmB;
         bool _usingA = true;
         int _nextVoice;
         Coroutine _bgmRoutine;
 
         float _master = 1f, _bgmVolume = 1f, _sfxVolume = 1f;
+        float _focusGain = 1f;
+        public float FocusGain => _focusGain;
 
         public SoundLibrary Library => library;
         public string CurrentBgmId { get; private set; }
+        public bool TryGetBgmPosition(string id, out float seconds)
+        {
+            seconds = 0f;
+            if (CurrentBgmId != id || Active == null || !Active.isPlaying || Active.clip == null) return false;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            seconds = Active.time;
+#else
+            seconds = (float)((double)Active.timeSamples / Active.clip.frequency);
+#endif
+            return true;
+        }
 
         public float MasterVolume
         {
@@ -94,12 +119,28 @@ namespace GameJamKit
         public void PlaySfx(string id) => PlaySfx(id, 1f);
 
         public void PlaySfx(string id, float volumeScale = 1f)
+            => PlaySfx(id, volumeScale, false);
+
+        public void PlayUnduckedSfx(string id) => PlaySfx(id, 1f, true);
+
+        // Resolve the entry and pick its random clip only once. The optional mapper replaces
+        // that exact voice; bus, focus ducking, volume and the anti-repeat gate stay intact.
+        public void PlayMappedSfx(string id, float volumeScale, System.Func<AudioClip, SfxVoiceChoice> map)
+            => PlaySfx(id, volumeScale, false, map);
+
+        void PlaySfx(string id, float volumeScale, bool unducked, System.Func<AudioClip, SfxVoiceChoice> map = null)
         {
             var entry = Resolve(id);
             if (entry == null) return;
 
             var src = GetFreeVoice();
-            ConfigureVoice(src, entry, volumeScale);
+            ConfigureVoice(src, entry, volumeScale, unducked);
+            if (map != null && src.clip != null)
+            {
+                var voice=map(src.clip);
+                if (voice.Clip != null) src.clip=voice.Clip;
+                if (voice.Output != null) src.outputAudioMixerGroup=voice.Output;
+            }
             src.spatialBlend = 0f;
             src.Play();
         }
@@ -132,11 +173,21 @@ namespace GameJamKit
             src.transform.localPosition = Vector3.zero;
             src.clip = clip;
             src.loop = false;
-            src.volume = Mathf.Clamp01(volume) * _sfxVolume * _master;
+            SetVoiceGain(src, Mathf.Clamp01(volume), false);
             src.pitch = pitch;
             src.spatialBlend = 0f;
             src.outputAudioMixerGroup = AudioRouting.Resolve(bus); // 공용 보이스라 매번 갱신
+            _sfxBuses[src] = bus;
             src.Play();
+        }
+
+        /// <summary>지정 버스의 재생만 정지한다. 다른 버스와 사용자 볼륨은 유지한다.</summary>
+        public void StopSfx(AudioBus bus)
+        {
+            if (_sfx == null) return;
+            foreach (var src in _sfx)
+                if (src != null && _sfxBuses.TryGetValue(src, out var assignedBus) && assignedBus == bus)
+                    src.Stop();
         }
 
         SoundEntry Resolve(string id)
@@ -162,14 +213,34 @@ namespace GameJamKit
         /// 이벤트가 모두 돌려쓰는 공용 풀이라, 생성 시 그룹을 하나 고정하면
         /// 직전 재생이 남긴 그룹으로 엉뚱한 소리가 나간다.
         /// </summary>
-        void ConfigureVoice(AudioSource src, SoundEntry entry, float volumeScale)
+        void ConfigureVoice(AudioSource src, SoundEntry entry, float volumeScale, bool unducked = false)
         {
             src.transform.localPosition = Vector3.zero;
             src.clip = entry.PickClip();
             src.loop = false;
-            src.volume = entry.volume * Mathf.Clamp01(volumeScale) * _sfxVolume * _master;
+            SetVoiceGain(src, entry.volume * Mathf.Clamp01(volumeScale), unducked);
             src.pitch = entry.PickPitch();
             src.outputAudioMixerGroup = AudioRouting.Resolve(entry.bus);
+            _sfxBuses[src] = entry.bus;
+        }
+
+        void SetVoiceGain(AudioSource src, float gain, bool unducked)
+        {
+            _sfxBaseGain[src] = gain;
+            if (unducked) _unduckedVoices.Add(src);
+            else _unduckedVoices.Remove(src);
+            src.volume = gain * _sfxVolume * _master * (unducked ? 1f : _focusGain);
+        }
+
+        public void SetFocusGain(float gain)
+        {
+            gain = Mathf.Clamp(gain, 0.01f, 1f);
+            if (_focusGain == gain) return;
+            _focusGain = gain;
+            foreach (var voice in _sfxBaseGain)
+                if (voice.Key != null && !_unduckedVoices.Contains(voice.Key))
+                    voice.Key.volume = voice.Value * _sfxVolume * _master * gain;
+            ApplyBgmVolume();
         }
 
         AudioSource GetFreeVoice()
@@ -221,6 +292,9 @@ namespace GameJamKit
         public void StopBgm(float fadeDuration = 1f)
         {
             CurrentBgmId = null;
+            // 크로스페이드 도중 정지해도 이전 트랙이 남지 않게 양쪽을 정리한다.
+            Inactive.Stop();
+            Inactive.volume = 0f;
             RestartBgmRoutine(CrossfadeRoutine(Active, null, 0f, fadeDuration));
         }
 
@@ -234,7 +308,8 @@ namespace GameJamKit
         {
             var entry = CurrentBgmId != null && library != null ? library.Find(CurrentBgmId) : null;
             float baseVolume = entry?.volume ?? 1f;
-            if (_bgmRoutine == null) Active.volume = baseVolume * _bgmVolume * _master;
+            if (_bgmRoutine == null && CurrentBgmId != null)
+                Active.volume = baseVolume * _bgmVolume * _master * _focusGain;
         }
 
         void RestartBgmRoutine(IEnumerator routine)
@@ -245,20 +320,20 @@ namespace GameJamKit
 
         IEnumerator CrossfadeRoutine(AudioSource from, AudioSource to, float targetVolume, float duration)
         {
-            float fromStart = from != null ? from.volume : 0f;
+            float fromStart = from != null ? from.volume / _focusGain : 0f;
             float t = 0f;
 
             while (t < duration && duration > 0f)
             {
                 t += Time.unscaledDeltaTime;
                 float k = Mathf.Clamp01(t / duration);
-                if (from != null) from.volume = Mathf.Lerp(fromStart, 0f, k);
-                if (to != null) to.volume = Mathf.Lerp(0f, targetVolume, k);
+                if (from != null) from.volume = Mathf.Lerp(fromStart, 0f, k) * _focusGain;
+                if (to != null) to.volume = Mathf.Lerp(0f, targetVolume, k) * _focusGain;
                 yield return null;
             }
 
             if (from != null) { from.volume = 0f; from.Stop(); }
-            if (to != null) to.volume = targetVolume;
+            if (to != null) to.volume = targetVolume * _focusGain;
             _bgmRoutine = null;
         }
     }

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using GameJamKit;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace ContextStage
 {
@@ -70,15 +71,11 @@ namespace ContextStage
         [Header("정렬 (배경 뒤쪽)")]
         [SerializeField] string sortingLayer = "Default";
 
-        [SerializeField, Tooltip(
-            "배경보다 앞, 관객보다는 뒤에 와야 한다. " +
-            "현재 씬 기준: night_city_ground = 0, stage_lights = 1, 관객 = 5부터, 밴드 = 45. " +
-            "0보다 낮으면 배경에 가려 아예 보이지 않는다")]
+        [SerializeField, Tooltip("익명 관객 그룹 안에서 뒷줄이 사용하는 정렬 순서. 무대와의 앞뒤에는 영향을 주지 않는다.")]
         int sortingOrder = 2;
 
         [SerializeField, Min(1), Tooltip(
-            "개체끼리 겹칠 때 앞뒤를 나누는 단계 수. sortingOrder ~ sortingOrder+span-1 를 쓴다. " +
-            "관객(5)을 넘지 않도록 좁게 둔다")]
+            "익명 관객 그룹 안에서만 앞뒤 줄을 나누는 정렬 단계 수")]
         int sortingOrderSpan = 3;
 
         [Header("들썩임 (콤보 0 → 최대)")]
@@ -121,15 +118,17 @@ namespace ContextStage
         sealed class Decoration
         {
             public SpriteRenderer Renderer;
-            public Vector3 Home;
+            public Vector3 Home, LayoutSlot;
             public float Scale;
             public float Phase;      // 개체 고유 위상 (다 같이 뛰지 않게)
             public float Visibility; // 0 = 없음, 1 = 완전히 서 있음
             public float Target;
             public float DelayLeft;
+            public bool Blocked;     // 배경 소품과 겹치는 자리 → 세우지 않는다
         }
 
         readonly List<Decoration> _decorations = new List<Decoration>();
+        readonly List<Rect> _keepOut = new List<Rect>();
 
         /// <summary>
         /// 보여줄 순서. 인덱스 0..N 을 그대로 쓰면 4명일 때 <b>왼쪽 4자리만</b> 켜져 한쪽에 몰린다.
@@ -144,7 +143,16 @@ namespace ContextStage
 
         public int VisibleCount => _targetCount;
 
-        void Awake() => BuildDecorations();
+        void Awake()
+        {
+            // One world-space sort key for the extras. Even the front row dances behind the stage;
+            // the old per-row values (including the values serialized in Main) stay local to the group.
+            var group = GetComponent<SortingGroup>();
+            if (group == null) group = gameObject.AddComponent<SortingGroup>();
+            group.sortingLayerName = sortingLayer;
+            group.sortingOrder = StageBackgroundView.AnonymousCrowdOrder;
+            BuildDecorations();
+        }
 
         void OnEnable()
         {
@@ -199,8 +207,7 @@ namespace ContextStage
                 var renderer = go.AddComponent<SpriteRenderer>();
                 renderer.sprite = variants[random.Next(variants.Count)];
                 renderer.sortingLayerName = sortingLayer;
-                // 앞줄이 뒷줄을 가리도록 한다. sortingOrderSpan 안에서만 움직여
-                // 뒤쪽 개체가 관객(5) 위로 올라오지 않게 한다
+                // 그룹 내부에서만 앞줄이 뒷줄을 가리도록 한다.
                 int depth = Mathf.Clamp(
                     rowCount - 1 - row,
                     0,
@@ -227,7 +234,7 @@ namespace ContextStage
                 _decorations.Add(new Decoration
                 {
                     Renderer = renderer,
-                    Home = new Vector3(x, y, 0f),
+                    Home = new Vector3(x, y, 0f), LayoutSlot = new Vector3(x, y, 0f),
                     Scale = scale,
                     Phase = (float)random.NextDouble() * 10f,
                     Visibility = 0f,
@@ -236,6 +243,7 @@ namespace ContextStage
             }
 
             BuildRevealOrder();
+            RefreshBlocked();
         }
 
         /// <summary>
@@ -337,14 +345,22 @@ namespace ContextStage
             if (_targetCount == count) return;
 
             _targetCount = count;
+            ApplyTargets();
+        }
 
+        void ApplyTargets()
+        {
             // 한꺼번에 나타나면 우르르 떠오르는 느낌이라 한 명씩 늦춘다
             int changeIndex = 0;
+            int standing = 0;
             for (int order = 0; order < _revealOrder.Count; order++)
             {
-                // 인덱스 순이 아니라 "퍼져 보이는 순서"로 켠다 (한쪽에 몰리지 않게)
+                // 인덱스 순이 아니라 "퍼져 보이는 순서"로 켠다 (한쪽에 몰리지 않게).
+                // 소품과 겹치는 자리는 건너뛰고 다음 자리에 세운다.
                 Decoration decoration = _decorations[_revealOrder[order]];
-                float target = order < _targetCount ? 1f : 0f;
+                bool stand = !decoration.Blocked && standing < _targetCount;
+                if (stand) standing++;
+                float target = stand ? 1f : 0f;
                 if (Mathf.Approximately(decoration.Target, target)) continue;
 
                 decoration.Target = target;
@@ -416,9 +432,117 @@ namespace ContextStage
                 scale * (1f - squash),
                 1f);
 
+            if (_floor.width > 0f)
+            {
+                // Scale-in, rocking and hype all move the base of the silhouette relative to its pivot.
+                Bounds body = renderer.bounds;
+                renderer.transform.position += new Vector3(
+                    Mathf.Max(0f, _floor.xMin - body.min.x) + Mathf.Min(0f, _floor.xMax - body.max.x),
+                    Mathf.Clamp(body.min.y, _floor.yMin, _floor.yMax) - body.min.y, 0f);
+            }
+
             Color color = renderer.color;
             color.a = eased;
             renderer.color = color;
+        }
+
+        /// <summary>
+        /// [스테이지 전용] 장식 관객 스프라이트를 공연장 전용 세트로 바꾼다.
+        /// 개체는 그대로 두고 그림만 바꾸므로 배치·들썩임은 유지된다. 빈 목록이면 무시.
+        /// </summary>
+        public void ReplaceVariants(IReadOnlyList<Sprite> sprites)
+        {
+            if (sprites == null || sprites.Count == 0) return;
+
+            variants = new List<Sprite>(sprites.Count);
+            for (int i = 0; i < sprites.Count; i++)
+                if (sprites[i] != null) variants.Add(sprites[i]);
+            if (variants.Count == 0) return;
+
+            if (_decorations.Count == 0)
+            {
+                BuildDecorations();
+                return;
+            }
+
+            var random = new System.Random(seed);
+            for (int i = 0; i < _decorations.Count; i++)
+            {
+                SpriteRenderer renderer = _decorations[i].Renderer;
+                if (renderer != null) renderer.sprite = variants[random.Next(variants.Count)];
+            }
+
+            // 그림 크기가 바뀌면 소품과 겹치는 자리도 달라진다
+            if (_keepOut.Count > 0)
+            {
+                RefreshBlocked();
+                ApplyTargets();
+            }
+        }
+
+        /// <summary>
+        /// [스테이지 전용] 배경에 그려진 소품과 겹치는 자리를 비운다 (월드 좌표 사각형).
+        /// 장비를 떼어 낸 레이어가 없는 배경에서 실루엣이 소품 위에 그려지지 않게 한다.
+        /// null 이나 빈 목록이면 모두 해제한다. 스테이지를 적용할 때만 부른다.
+        /// </summary>
+        public void SetKeepOutZones(IReadOnlyList<Rect> worldRects)
+        {
+            _keepOut.Clear();
+            if (worldRects != null)
+                for (int i = 0; i < worldRects.Count; i++) _keepOut.Add(worldRects[i]);
+
+            RefreshBlocked();
+            ApplyTargets();
+        }
+
+        Rect _floor;
+
+        internal void SetStageFloor(Rect world)
+        {
+            _floor = world;
+            RefreshBlocked();
+            ApplyTargets();
+        }
+
+        Vector3 ProjectSlot(Decoration d)
+        {
+            if (_floor.width <= 0f || !d.Renderer || !d.Renderer.sprite) return d.LayoutSlot;
+            Bounds sprite = d.Renderer.sprite.bounds;
+            Vector3 scale = transform.lossyScale * d.Scale;
+            float pad = sprite.extents.x * scale.x + .08f;
+            float u = Mathf.InverseLerp(-spreadWidth * .5f, spreadWidth * .5f, d.LayoutSlot.x);
+            float v = Mathf.InverseLerp(-verticalJitter, (rows - 1) * rowSpacing + verticalJitter, d.LayoutSlot.y);
+            float x = Mathf.Lerp(_floor.xMin + pad, _floor.xMax - pad, u);
+            float foot = Mathf.Lerp(_floor.center.y - .12f, _floor.yMax - .14f, v);
+            return transform.InverseTransformPoint(new Vector3(x - sprite.center.x * scale.x,
+                foot - sprite.min.y * scale.y, transform.position.z));
+        }
+
+        void RefreshBlocked()
+        {
+            foreach (var decoration in _decorations)
+            {
+                decoration.Home = ProjectSlot(decoration);
+                decoration.Blocked = _keepOut.Count > 0 && OverlapsKeepOut(decoration);
+            }
+        }
+
+        /// <summary>완전히 서 있을 때의 몸 사각형(그림 크기 × 배율, 들썩임 제외)이 금지 구역과 겹치는가.</summary>
+        bool OverlapsKeepOut(Decoration decoration)
+        {
+            Sprite sprite = decoration.Renderer != null ? decoration.Renderer.sprite : null;
+            if (sprite == null) return false;
+
+            Bounds local = sprite.bounds;
+            Vector3 a = transform.TransformPoint(decoration.Home + local.min * decoration.Scale);
+            Vector3 b = transform.TransformPoint(decoration.Home + local.max * decoration.Scale);
+            Rect body = Rect.MinMaxRect(
+                Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y),
+                Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+
+            for (int i = 0; i < _keepOut.Count; i++)
+                if (_keepOut[i].Overlaps(body)) return true;
+            return false;
         }
 
 #if UNITY_EDITOR

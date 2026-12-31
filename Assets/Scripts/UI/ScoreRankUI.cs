@@ -34,6 +34,8 @@ namespace ContextStage
         [Header("표시 대상")]
         [SerializeField, Tooltip("랭크 아이콘을 그릴 Image")]
         Image rankImage;
+        [SerializeField] Sprite fProgressSprite;
+        Image _letterFill;
 
         [SerializeField, Tooltip("게이지 채움. Image Type = Filled, Fill Method = Vertical 이어야 한다")]
         Image gaugeFill;
@@ -82,6 +84,22 @@ namespace ContextStage
         void OnEnable()
         {
             ApplyCurrentBalance(rankTiers);
+            if (_letterFill == null && rankImage != null && fProgressSprite != null)
+            {
+                _letterFill = new GameObject("F progress", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                var rect = _letterFill.rectTransform;
+                rect.SetParent(rankImage.transform, false);
+                // PreserveAspect pads a non-square rect according to its pivot.
+                rect.pivot = rankImage.rectTransform.pivot;
+                rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                _letterFill.sprite = fProgressSprite;
+                _letterFill.type = Image.Type.Filled;
+                _letterFill.fillMethod = Image.FillMethod.Vertical;
+                _letterFill.fillOrigin = (int)Image.OriginVertical.Bottom;
+                _letterFill.preserveAspect = rankImage.preserveAspect;
+                _letterFill.raycastTarget = false;
+            }
 
             if (_pixelVfx == null)
             {
@@ -101,14 +119,37 @@ namespace ContextStage
 
         void OnDisable()
         {
+            RestoreRank();
             EventBus.Unsubscribe<ScoreChanged>(OnScoreChanged);
             EventBus.Unsubscribe<CardPresentationStarted>(OnCardPresentationStarted);
             EventBus.Unsubscribe<GameStateChanged>(OnGameStateChanged);
             _scoreRoutine = null;
         }
 
+        float _rankPulse;
+        Vector3 _rankRest;
+        void RestoreRank()
+        {
+            if (rankImage && _rankPulse > 0) rankImage.rectTransform.localScale = _rankRest;
+            _rankPulse = 0;
+        }
+
         void Update()
         {
+            if (_rankPulse > 0 && rankImage && GameManager.HasInstance && GameManager.Instance.IsPlaying)
+            {
+                _rankPulse = Mathf.Max(0, _rankPulse - Time.unscaledDeltaTime);
+                float t = 1 - _rankPulse / .49f;
+                float kick = Mathf.Sin(Mathf.PI * t * 3) * (1-t)*(1-t);
+                rankImage.rectTransform.localScale = _rankRest * (1 + kick * .255f);
+                if (_rankPulse == 0) rankImage.rectTransform.localScale = _rankRest;
+            }
+            if (_letterFill != null && _letterFill.enabled)
+            {
+                float target = Mathf.Clamp01(_targetFill);
+                _letterFill.fillAmount = fillLerpSpeed <= 0 ? target : Mathf.Lerp(
+                    _letterFill.fillAmount, target, 1f - Mathf.Exp(-fillLerpSpeed * Time.unscaledDeltaTime));
+            }
             if (gaugeFill == null) return;
 
             gaugeFill.fillAmount = fillLerpSpeed <= 0f
@@ -118,6 +159,8 @@ namespace ContextStage
 
         void OnScoreChanged(ScoreChanged e)
         {
+            if (_scoreRoutine != null) StopCoroutine(_scoreRoutine);
+            _scoreRoutine = null;
             bool followsCard =
                 Time.unscaledTime - _lastCardPresentationAt < 0.1f;
             if (!followsCard || cardPresentationDelay <= 0f)
@@ -126,7 +169,6 @@ namespace ContextStage
                 return;
             }
 
-            if (_scoreRoutine != null) StopCoroutine(_scoreRoutine);
             _scoreRoutine = StartCoroutine(ApplyScoreAfterDelay(e.Score, e.Delta));
         }
 
@@ -191,6 +233,10 @@ namespace ContextStage
 
             if (_rankIndex > previousRank && rankImage != null)
             {
+                RestoreRank();
+                _rankRest = rankImage.rectTransform.localScale;
+                _rankPulse = .49f;
+                ShowAudio.Rank(_rankIndex);
                 _pixelVfx.EmitBurst(
                     rankImage.rectTransform,
                     new Color32(0xFB, 0xFF, 0x86, 0xFF),
@@ -217,6 +263,7 @@ namespace ContextStage
         void OnGameStateChanged(GameStateChanged e)
         {
             // 새 공연 준비에는 게이지를 즉시 0으로 되돌린다 (이전 판 잔상 제거)
+            if (e.Current == GameState.Ready || e.Current == GameState.GameOver) RestoreRank();
             if (e.Current != GameState.Ready) return;
             if (_scoreRoutine != null)
             {
@@ -225,6 +272,28 @@ namespace ContextStage
             }
             _score = 0;
             Refresh(instant: true);
+        }
+
+        internal bool TryNextRank(int score, int target, out string label, out int remaining)
+        {
+            label = null;
+            remaining = 0;
+            if (target <= 0 || rankTiers == null || rankTiers.Length == 0) return false;
+            float ratio = (float)score / target;
+            float next = float.PositiveInfinity;
+            foreach (var tier in rankTiers)
+            {
+                if (tier.minRatio <= ratio || tier.minRatio >= next || tier.minRatio <= 0) continue;
+                next = tier.minRatio;
+                label = tier.label;
+            }
+            if (label == null) return false;
+            int threshold = Mathf.RoundToInt(next * target);
+            // Compare via the same float parameter as the actual rank check.
+            if (rankTiers[GetRankIndex((float)threshold / target, rankTiers)].minRatio < next)
+                ++threshold;
+            remaining = threshold - score;
+            return true;
         }
 
         void Refresh(bool instant)
@@ -237,6 +306,11 @@ namespace ContextStage
 
             // 랭크 — 조건을 만족하는 가장 높은 구간
             int index = GetRankIndex(ratio, rankTiers);
+            if (_letterFill != null)
+            {
+                _letterFill.enabled = rankTiers[index].label == "F";
+                if (instant || index != _rankIndex) _letterFill.fillAmount = Mathf.Clamp01(ratio);
+            }
 
             if (index == _rankIndex) return; // 같은 랭크면 스프라이트를 다시 꽂지 않는다
             _rankIndex = index;

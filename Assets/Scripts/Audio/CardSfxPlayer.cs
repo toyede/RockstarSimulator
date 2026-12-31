@@ -34,6 +34,11 @@ namespace ContextStage
         [SerializeField, Range(0f, 1f), Tooltip("카드 효과음 볼륨 배율")]
         float volumeScale = 1f;
 
+        [Header("청취 실험 · 기본 꺼짐")]
+        [SerializeField, Tooltip("Osaka Rain의 추정 코드 구간에서 어쿠스틱 솔로 2만 보정한다. 다른 곡·클립은 원음.")]
+        bool auditionOsakaHarmony;
+        CardHarmonyTrial _harmony;
+
         [Header("판정 반응 (비워두면 재생 안 함)")]
         [SerializeField, Tooltip("Perfect 판정 시 추가로 낼 소리")] string perfectSfxId = "hey_high";
         [SerializeField, Tooltip("Good 판정 시 추가로 낼 소리")] string goodSfxId = "";
@@ -47,8 +52,23 @@ namespace ContextStage
 
         void OnCardSelected(CardSelected e)
         {
-            PlayIfSet(ResolveCardSfx(e.CardId));
+            if (GameManager.HasInstance && GameManager.Instance.State == GameState.GameOver) return;
+            string id = ResolveCardSfx(e.CardId);
+            if (auditionOsakaHarmony && id == "guitar_solo_acoustic" && AudioManager.HasInstance)
+            {
+                _harmony ??= new CardHarmonyTrial();
+                _harmony.Prepare(); _harmony.Poll();
+                AudioManager.Instance.PlayMappedSfx(id, volumeScale, _harmony.Map);
+            }
+            else PlayIfSet(id);
             PlayIfSet(ResolveJudgementSfx(e.Judgement));
+        }
+
+        void Update()
+        {
+            if (!auditionOsakaHarmony || StageRuntimeDirector.CurrentStage?.StageId != "stage_01") return;
+            _harmony ??= new CardHarmonyTrial();
+            _harmony.Prepare(); _harmony.Poll();
         }
 
         /// <summary>빈 ID 는 조용히 넘긴다. (킷은 없는 ID 에 경고를 찍으므로 로그가 더러워지는 걸 막는다)</summary>
@@ -59,13 +79,29 @@ namespace ContextStage
 
         string ResolveCardSfx(string cardId)
         {
+            string id = defaultSfxId;
             for (int i = 0; i < cardOverrides.Count; i++)
             {
                 var o = cardOverrides[i];
                 if (o != null && !string.IsNullOrEmpty(o.cardId) && o.cardId == cardId)
-                    return o.sfxId;
+                {
+                    id = o.sfxId;
+                    break;
+                }
             }
-            return defaultSfxId;
+
+            // 골목 버스킹에서만 기타 음색을 바꾼다. 다른 카드 전용 효과음은 그대로 둔다.
+            if (StageRuntimeDirector.CurrentStage?.StageId == "stage_01")
+            {
+                // 두 그룹에서 같은 확률로 고르고, 라이브러리가 그룹 안의 클립을 랜덤 재생한다.
+                if (id == "guitar_solo")
+                    return Random.Range(0, 2) == 0 ? "guitar_solo_acoustic" : "guitar_solo_acoustic_alt";
+                if (id == "guitar_stroke") return "guitar_stroke_acoustic";
+            }
+
+            // 일반 카드에서만 베이스를 섞는다. 대사 연출에도 쓰는 guitar_stroke 자체는 유지한다.
+            if (id == "guitar_stroke" && Random.Range(0, 3) == 0) return "card_slapbass";
+            return id;
         }
 
         string ResolveJudgementSfx(HypeJudgement judgement)

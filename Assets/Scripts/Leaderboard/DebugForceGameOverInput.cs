@@ -27,6 +27,7 @@ namespace ContextStage
         void Update()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (!TourDebugInput.AllowInCurrentContext) return;
             var gm = GameManager.Instance;
             if (gm == null || gm.State != GameState.Playing) return;
 
@@ -51,11 +52,13 @@ namespace ContextStage
         void OnGUI()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (!TourDebugInput.AllowInCurrentContext) return;
             if (!showOnScreenHelp || !GameManager.HasInstance) return;
             if (GameManager.Instance.State != GameState.Playing) return;
 
             var style = new GUIStyle(GUI.skin.label) { fontSize = 20 };
-            GUI.Label(new Rect(20f, 50f, 900f, 40f), "[디버그] End: 공연 강제 종료 (점수 저장 테스트)", style);
+            GUI.Label(new Rect(20f, 50f, 900f, 40f), ContextStage.GameLanguage.Pick(
+                "[디버그] End: 공연 강제 종료 (점수 저장 테스트)", "[DEBUG] End: finish show (score test)"), style);
 #endif
         }
     }

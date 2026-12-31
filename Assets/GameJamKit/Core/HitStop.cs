@@ -13,6 +13,8 @@ namespace GameJamKit
         static Coroutine s_routine;
         static float s_previousScale = 1f;
         static float s_appliedScale = 1f;
+        static readonly object TimeScaleOwner = new object();
+        static GameManager s_timeScaleManager;
 
         public static void Do(float duration = 0.05f, float timeScale = 0f)
         {
@@ -34,7 +36,12 @@ namespace GameJamKit
         {
             s_previousScale = Time.timeScale;
             s_appliedScale = Mathf.Clamp01(scale);
-            Time.timeScale = s_appliedScale;
+            s_timeScaleManager = GameManager.HasInstance && GameManager.Instance.IsPlaying
+                ? GameManager.Instance : null;
+            if (s_timeScaleManager != null)
+                s_timeScaleManager.SetGameplayTimeScale(TimeScaleOwner, s_appliedScale);
+            else
+                Time.timeScale = s_appliedScale;
             yield return new WaitForSecondsRealtime(duration);
             RestoreIfOwned();
             s_routine = null;
@@ -42,6 +49,12 @@ namespace GameJamKit
 
         static void RestoreIfOwned()
         {
+            if (s_timeScaleManager != null)
+            {
+                s_timeScaleManager.ReleaseGameplayTimeScale(TimeScaleOwner);
+                s_timeScaleManager = null;
+                return;
+            }
             if (Mathf.Approximately(Time.timeScale, s_appliedScale))
                 Time.timeScale = s_previousScale;
         }
@@ -50,6 +63,7 @@ namespace GameJamKit
         static void ResetOnPlay()
         {
             s_routine = null;
+            s_timeScaleManager = null;
             s_previousScale = 1f;
             s_appliedScale = 1f;
         }

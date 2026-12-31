@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 47da049216f63cd49b4d86e15eec6f64, type: 3}
+  m_Name: DialoguePortraitCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::ContextStage.DialoguePortraitCatalog
+  entries:
+  - speakerId: raccoon
+    emotionIds: []
+    frames:
+    - {fileID: 21300000, guid: 8c854ea9135be3947b7f9742aaa41ac0, type: 3}
+    frameInterval: 0.45
+  - speakerId: raccoon
+    emotionIds:
+    - happy
+    - excited
+    - relieved
+    frames:
+    - {fileID: 21300000, guid: fe0fe6832aa6436408c0c45bb34b21ec, type: 3}
+    frameInterval: 0.45
+  - speakerId: raccoon
+    emotionIds:
+    - angry
+    frames:
+    - {fileID: 21300000, guid: b823c4d24c317624d8b7626c20bc930a, type: 3}
+    frameInterval: 0.45
+  - speakerId: raccoon
+    emotionIds:
+    - crying
+    - sad
+    frames:
+    - {fileID: 21300000, guid: 40428520478ab7848b92eab604a9a742, type: 3}
+    frameInterval: 0.45
+  - speakerId: hedgehog
+    emotionIds: []
+    frames:
+    - {fileID: 21300000, guid: 48e73eab941cdbb41866f9da33ff8478, type: 3}
+    frameInterval: 0.45
+  - speakerId: hedgehog
+    emotionIds:
+    - angry
+    frames:
+    - {fileID: 21300000, guid: 805ba4fecf4a55f448004dd1fea8ed37, type: 3}
+    frameInterval: 0.45
+  - speakerId: rival
+    emotionIds: []
+    frames:
+    - {fileID: 21300000, guid: c261d6a4a7fd2ef46bde7a4d6770952a, type: 3}
+    - {fileID: 21300000, guid: 3d7b06fa1434d2a4f9e2630716f0d1ee, type: 3}
+    - {fileID: 21300000, guid: 9697331f61d23314583e0b35373668c1, type: 3}
+    frameInterval: 0.45
+  - speakerId: skunk
+    emotionIds: []
+    frames:
+    - {fileID: 21300000, guid: ee027d7576d14a84599222fd1e10f581, type: 3}
+    frameInterval: 0.45

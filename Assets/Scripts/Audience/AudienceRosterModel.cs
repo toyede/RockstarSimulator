@@ -57,10 +57,45 @@ namespace ContextStage
             _members.Clear();
             ResetRandom();
 
+            if (_flowRules.BalancedInitialComposition)
+            {
+                foreach (CrowdPreference preference in BuildBalancedInitialPreferences())
+                {
+                    if (TryAdd(preference, joinedAt, out AudienceSnapshot audience))
+                        added?.Add(audience);
+                }
+                return;
+            }
+
             for (int i = 0; i < _flowRules.InitialAudienceCount; i++)
             {
                 if (TryAddRandom(joinedAt, out AudienceSnapshot audience))
                     added?.Add(audience);
+            }
+        }
+
+        /// <summary>
+        /// 성향별 같은 수로 시작 구성을 만든다 (9명 = 3:3:3, 8명 = 3:3:2).
+        /// 나머지 인원이 갈 성향과 입장 순서는 시드 난수로 섞어 매번 같은 성향이 먼저 서지 않게 한다.
+        /// </summary>
+        List<CrowdPreference> BuildBalancedInitialPreferences()
+        {
+            var order = new List<CrowdPreference> { CrowdPreference.Chill, CrowdPreference.Singalong, CrowdPreference.Mosh };
+            Shuffle(order);
+
+            int count = _flowRules.InitialAudienceCount;
+            var result = new List<CrowdPreference>(count);
+            for (int i = 0; i < count; i++) result.Add(order[i % order.Count]);
+            Shuffle(result);
+            return result;
+        }
+
+        void Shuffle(List<CrowdPreference> list)
+        {
+            for (int i = list.Count - 1; i > 0; i--)
+            {
+                int j = _random.Next(i + 1);
+                (list[i], list[j]) = (list[j], list[i]);
             }
         }
 

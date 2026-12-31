@@ -15,6 +15,9 @@ namespace ContextStage
     public sealed class CardDragHandler : MonoBehaviour,
         IPointerEnterHandler,
         IPointerExitHandler,
+        IPointerDownHandler,
+        IPointerUpHandler,
+        IPointerClickHandler,
         IBeginDragHandler,
         IDragHandler,
         IEndDragHandler
@@ -31,6 +34,29 @@ namespace ContextStage
         /// (읽기 전용이며 카드 처리 순서에는 관여하지 않는다)
         /// </summary>
         public static CardDragHandler Current { get; private set; }
+
+        /// <summary>
+        /// 마우스 포인터가 올라가 있는 손패 카드. 없으면 null. 터치는 누르는 순간 Enter가 오므로 세지 않는다.
+        /// 튜토리얼 시연이 호버 중인 카드의 연출을 건드리지 않으려고 읽는다.
+        /// </summary>
+        public static CardDragHandler Hovered { get; private set; }
+
+        /// <summary>지금 누르고 있는 손패 카드(드래그 전). 꾹 누르고 있으면 예상 반응 미리보기가 뜬다.</summary>
+        public static CardDragHandler Pressed { get; private set; }
+        internal bool ReleaseCancels => Pressed == this && Time.unscaledTime - _pressedAt > HoldThreshold;
+
+        /// <summary>
+        /// 이보다 짧게 눌렀다 떼면 카드를 낸다. 이만큼 누르고 있으면 미리보기가 뜨고, 그 뒤에 떼면 취소된다.
+        /// AudienceReactionPreview 가 설정 에셋 값으로 맞춘다.
+        /// </summary>
+        public static float HoldThreshold { get; set; } = 0.4f;
+
+        public static CardDragHandler TapArmed { get; private set; }
+        public bool IsTapPlay { get; private set; }
+        public Vector2? TapTargetScreen { get; private set; }
+        int _pressPointer = int.MinValue;
+        float _pressedAt;
+        CardTapAimView _aim;
 
         RectTransform _rectTransform;
         LayoutElement _layoutElement;
@@ -55,7 +81,9 @@ namespace ContextStage
         readonly Vector3[] _worldCorners = new Vector3[4];
 
         public bool IsDragging => _dragging;
+        public Vector2 PointerScreenPosition { get; private set; }
         public int HandIndex => _handIndex;
+        internal uint BindingVersion { get; private set; }
 
         /// <summary>이 카드의 데이터. 드롭 대상이 카드 종류를 확인할 때 쓴다.</summary>
         public CardDefinition Card => _card;
@@ -93,6 +121,9 @@ namespace ContextStage
 
         void OnDisable()
         {
+            if (Hovered == this) Hovered = null;
+            if (Pressed == this) Pressed = null;
+            if (_pixelTrail != null) _pixelTrail.End();
             StopScaleAnimation();
             RemovePlaceholder();
             ResetVisualState();
@@ -116,6 +147,7 @@ namespace ContextStage
             ResetVisualState();
 
             _handIndex = handIndex;
+            BindingVersion++;
             _cardInput = cardInput;
             _dragLayer = dragLayer;
             _handArea = handArea;
@@ -129,13 +161,20 @@ namespace ContextStage
                     dragLayer,
                     _card.Role,
                     _card.TargetStage,
-                    _card.CardColor);
+                    _card.CardColor,
+                    AugmentCardVFX.Resolve(_card, default));
             }
         }
 
         public void OnPointerEnter(PointerEventData eventData)
         {
             if (!_bound || _dragging) return;
+            if (eventData is UnityEngine.InputSystem.UI.ExtendedPointerEventData extended
+                ? extended.pointerType == UnityEngine.InputSystem.UI.UIPointerType.MouseOrPen
+                : eventData.pointerId < 0) Hovered = this;
+
+            if (_cardInput != null && _cardInput.CanUseCard(_handIndex))
+                GameJamKit.Sound.Play("ui_hover");
 
             SetSorting(HoverSortingOrder);
             AnimateScale(hoverScale);
@@ -143,10 +182,103 @@ namespace ContextStage
 
         public void OnPointerExit(PointerEventData eventData)
         {
+            if (Hovered == this) Hovered = null;
             if (_dragging) return;
 
             SetSorting(0);
             AnimateScale(1f);
+        }
+
+        public void OnPointerDown(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Left || !_bound || _dragging || !_cardInput.CanUseCard(_handIndex)) return;
+            if (TapArmed != null && TapArmed != this) TapArmed.CancelAim();
+            _pressPointer = e.pointerId;
+            _pressedAt = Time.unscaledTime;
+            Pressed = this;
+            AnimateScale(.96f);
+        }
+
+        public void OnPointerUp(PointerEventData e)
+        {
+            if (_pressPointer != e.pointerId) return;
+            if (Pressed == this) Pressed = null;
+            if (!_dragging) AnimateScale(1f);
+        }
+
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Left || _pressPointer != e.pointerId) return;
+            _pressPointer = int.MinValue;
+            // 꾹 눌러 미리보기를 본 뒤 떼면 카드를 내지 않는다(취소).
+            if (!_bound || _dragging || Time.unscaledTime - _pressedAt > HoldThreshold || !_cardInput.CanUseCard(_handIndex)) return;
+            if (TapArmed == this) { CancelAim(); return; }
+            if (!TryArmSpecial()) PlayTap(SpecialCardRequest.None, null);
+        }
+
+        // A locked camera cannot receive a drop. Retain the selected request as a tap aim.
+        internal static void SuspendForBoss()
+        {
+            var drag = Current;
+            if (drag == null || !drag._dragging) return;
+            drag._pixelTrail?.End();
+            drag.RemovePlaceholder();
+            drag.RestoreToHand();
+            drag.ResetVisualState();
+            if (drag._bound && drag._cardInput != null && drag._cardInput.CanUseCard(drag._handIndex))
+                drag.TryArmSpecial();
+        }
+
+        bool TryArmSpecial()
+        {
+            if (_card != null && _card.Role == CardRole.Special && SpecialAudience.IsAcceptingHits &&
+                SpecialAudienceManager.Instance.RequireDropOnTarget && _card.TargetStage == SpecialAudienceManager.Instance.CurrentRequestType &&
+                !CardUseRestriction.IsBlocked(CardSystem.Instance.GetCard(_handIndex)) &&
+                (CardInput.UseFilter == null || CardInput.UseFilter(_handIndex)))
+            {
+                var target = SpecialAudience.CurrentDropTarget;
+                if (target != null && target.IsActive && target.WorldCamera != null && target.HitCollider != null)
+                {
+                    TapArmed = this;
+                    _aim = CardTapAimView.Create(this, target, _dragLayer);
+                    AnimateScale(hoverScale);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        internal bool AimStillValid(SpecialAudienceDropTarget target) =>
+            TapArmed == this && _bound && _cardInput != null && _cardInput.CanUseCard(_handIndex) &&
+            !CardUseRestriction.IsBlocked(CardSystem.Instance.GetCard(_handIndex)) &&
+            SpecialAudience.IsAcceptingHits && SpecialAudience.CurrentDropTarget == target &&
+            target != null && target.IsActive && _card != null &&
+            _card.TargetStage == SpecialAudienceManager.Instance.CurrentRequestType;
+
+        internal void ConfirmAim(Vector2 screenPosition)
+        {
+            var target = SpecialAudience.CurrentDropTarget;
+            if (!AimStillValid(target)) { CancelAim(); return; }
+            if (!target.ContainsScreenCircle(screenPosition, 0f)) return;
+            var request = SpecialAudience.ResolveDropRequest(screenPosition, 0f);
+            if (!request.IsActive) return;
+            CancelAim();
+            PlayTap(request, screenPosition);
+        }
+
+        bool PlayTap(SpecialCardRequest request, Vector2? screenTarget)
+        {
+            IsTapPlay = true;
+            TapTargetScreen = screenTarget;
+            try { return _cardInput.TryUseCard(_handIndex, request); }
+            finally { IsTapPlay = false; TapTargetScreen = null; }
+        }
+
+        internal void CancelAim()
+        {
+            if (TapArmed == this) TapArmed = null;
+            if (_aim != null) { _aim.gameObject.SetActive(false); Destroy(_aim.gameObject); _aim = null; }
+            if (_bound && isActiveAndEnabled) AnimateScale(1f);
         }
 
         public void OnBeginDrag(PointerEventData eventData)
@@ -159,7 +291,11 @@ namespace ContextStage
                 return;
             }
 
+            _pressPointer = int.MinValue;
+            if (Pressed == this) Pressed = null; // 이제부터는 드래그 중인 카드(Current)로 미리본다
+            if (TapArmed != null) TapArmed.CancelAim();
             _dragging = true;
+            PointerScreenPosition = eventData.position;
             Current = this;   // 드롭 대상이 "지금 무슨 카드를 들고 있는지" 볼 수 있게 한다
             _dragPointerId = eventData.pointerId;
             _originalParent = _rectTransform.parent;
@@ -189,6 +325,7 @@ namespace ContextStage
         public void OnDrag(PointerEventData eventData)
         {
             if (!_dragging || eventData.pointerId != _dragPointerId) return;
+            PointerScreenPosition = eventData.position;
             if (!TryGetPointerLocalPosition(eventData, out var pointerPosition)) return;
 
             _rectTransform.anchoredPosition = pointerPosition + _pointerOffset;
@@ -250,6 +387,9 @@ namespace ContextStage
 
         void ResetVisualState()
         {
+            if (TapArmed == this) CancelAim();
+            if (Pressed == this) Pressed = null;
+            _pressPointer = int.MinValue;
             if (_rectTransform != null)
             {
                 _rectTransform.localScale = Vector3.one;

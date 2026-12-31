@@ -157,6 +157,8 @@ namespace GameJamKit
         public float HypeMultiplier;
         public float CrowdMultiplier;
         public int GainedScore;
+        // Same audience and combo, without the direct card upgrade. Already included in GainedScore.
+        public int UpgradeScoreDelta;
         public float HypeDelta;
         public bool IsSpecialHit;
         public int RawAudienceScore;
@@ -166,6 +168,8 @@ namespace GameJamKit
         public float ComboMultiplier;
         public int FeverAudienceCount;
         public int FeverBonusScore;
+        public bool PlayedDuringFever;
+        public bool ComboBroken; // 이 카드의 실패로 이어지던 콤보가 0이 됐다 (판정 줄의 '콤보 끊김')
     }
 
     // ------------------------------------------------------------------
@@ -205,4 +209,3 @@ namespace GameJamKit
         public bool AlreadyApplied;
     }
 }
-

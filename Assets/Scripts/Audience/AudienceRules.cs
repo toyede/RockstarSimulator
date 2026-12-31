@@ -47,11 +47,10 @@ namespace ContextStage
                 return false;
             }
 
-            if (CalmUpperBound <= 0f ||
-                MiddleUpperBound <= CalmUpperBound ||
-                MiddleUpperBound >= MaxEngagement)
+            // 몰입도는 하(Calm)/상(Excited) 2단계다. MiddleUpperBound 는 더 이상 판정에 쓰지 않는다.
+            if (CalmUpperBound <= 0f || CalmUpperBound >= MaxEngagement)
             {
-                error = "Stage boundaries must satisfy 0 < calm < middle < max.";
+                error = "Stage boundary must satisfy 0 < low/high boundary < max.";
                 return false;
             }
 
@@ -74,12 +73,11 @@ namespace ContextStage
         public float Clamp(float engagement) =>
             Mathf.Clamp(engagement, 0f, MaxEngagement);
 
+        /// <summary>경계 이하는 하(Calm), 초과는 상(Excited). Middle 은 반환하지 않는다.</summary>
         public AudienceEngagementStage ResolveStage(float engagement)
         {
-            float clamped = Clamp(engagement);
-            if (clamped <= CalmUpperBound) return AudienceEngagementStage.Calm;
-            return clamped <= MiddleUpperBound
-                ? AudienceEngagementStage.Middle
+            return Clamp(engagement) <= CalmUpperBound
+                ? AudienceEngagementStage.Calm
                 : AudienceEngagementStage.Excited;
         }
 
@@ -103,8 +101,10 @@ namespace ContextStage
             float moshWeight,
             int randomSeed,
             float arrivalCheckInterval,
-            float arrivalChance)
+            float arrivalChance,
+            bool balancedInitialComposition = false)
         {
+            BalancedInitialComposition = balancedInitialComposition;
             InitialAudienceCount = initialAudienceCount;
             MaximumAudienceCount = maximumAudienceCount;
             ChillWeight = chillWeight;
@@ -123,6 +123,12 @@ namespace ContextStage
         public int RandomSeed { get; }
         public float ArrivalCheckInterval { get; }
         public float ArrivalChance { get; }
+
+        /// <summary>
+        /// true 면 시작 관객을 가중치 추첨 대신 성향별 같은 수(나머지는 무작위 성향에 1명씩)로 만든다.
+        /// 공연 중 유입은 이 값과 무관하게 가중치 추첨이다.
+        /// </summary>
+        public bool BalancedInitialComposition { get; }
 
         public bool TryValidate(out string error)
         {
